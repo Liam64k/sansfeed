@@ -3,17 +3,20 @@ package app.dimmer.core.rules
 import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
+import app.dimmer.core.screen.TapTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What each part of the rule format means, then checks that hold for every app. */
 class RuleDetectorTest {
-    private fun detect(rule: String, screen: ScreenSnapshot, unless: String = "[]"): List<Detection> {
+    private fun detect(rule: String, screen: ScreenSnapshot, unless: String = "[]", section: String = "instagram_reels"): List<Detection> {
         val json = """{"apps":[{"app":"instagram","unless":$unless,"sections":[
-            {"section":"instagram_reels","evidence":["test"],"rules":[$rule]}]}]}"""
+            {"section":"$section","evidence":["test"],"rules":[$rule]}]}]}"""
         return RuleDetector(RuleSet.parse(json)).detect(screen)
     }
 
@@ -97,6 +100,83 @@ class RuleDetectorTest {
         assertEquals("nothing left", null, region(""","above":[{"ids":["first"]}]"""))
         assertEquals(Bounds(100, 700, 1080, 1000), region("", sample.copy(window = Bounds(100, 700, 1080, 1000))))
     }
+
+    // What to tap
+
+    private val feed = node("feed", row(200, 2200))
+    private fun tap(vararg elements: ScreenNode, change: (ScreenSnapshot) -> ScreenSnapshot = { it }): Detection = detect(
+        """{"escape":"TAP","all":[{"ids":["feed"]}],"region":{"of":{"ids":["feed"]}},"tap":{"ids":["following"]}}""",
+        change(screen(INSTAGRAM, feed, *elements)), section = "instagram_suggested",
+    ).single().also {
+        assertEquals(Escape.TAP, it.escape)
+        assertEquals("what to cover if it doesn't help", feed.bounds, it.region)
+    }
+
+    private val word = Bounds(560, 120, 740, 180)
+    private val pill = Bounds(540, 100, 760, 200)
+
+    @Test fun `it taps the element itself, or the nearest one around it that takes the press`() {
+        val button = node("following", pill, type = BUTTON, clickable = true)
+        assertEquals(TapTarget("following", BUTTON, pill), tap(button).tap)
+        assertEquals("itself before the one around it", TapTarget("following", BUTTON, pill), tap(node("bar", row(100, 200), button, clickable = true)).tap)
+
+        val text = node("following", word)
+        val inPill = node("bar", row(100, 200), node(null, pill, node(null, word, text), type = BUTTON, clickable = true), clickable = true)
+        assertEquals(TapTarget(null, BUTTON, pill), tap(inPill).tap)
+        assertEquals("not what is beside or in it", null, tap(node("bar", row(100, 200), node(null, pill, clickable = true), text)).tap)
+        assertNull(tap(node("following", pill, node(null, word, clickable = true))).tap)
+    }
+
+    @Test fun `it never taps something huge`() {
+        val text = node("following", word)
+        assertNull("a page", tap(node("page", PHONE, text, clickable = true)).tap)
+        assertNull("just over a tenth", tap(node("bar", row(100, 341), text, clickable = true)).tap)
+        assertEquals("a tenth", row(100, 340), tap(node("bar", row(100, 340), text, clickable = true)).tap?.bounds)
+        assertNull("itself", tap(node("following", row(100, 1000), clickable = true)).tap)
+        // Another element that matches can still do.
+        assertEquals(pill, tap(node("page", PHONE, text, clickable = true), node("following", pill, clickable = true)).tap?.bounds)
+    }
+
+    @Test fun `without something to tap the section is still reported`() {
+        assertNull("not there", tap().tap)
+        assertNull("nothing takes the press", tap(node("following", pill)).tap)
+        assertNull("hidden", tap(node("following", pill, clickable = true, visible = false)).tap)
+        assertNull("off screen", tap(node("following", Bounds(1100, 100, 1300, 200), clickable = true)).tap)
+        assertNull("no size", tap(node("following", Bounds(540, 100, 540, 200), clickable = true)).tap)
+    }
+
+    @Test fun `the size of what is tapped is compared with the app's own window`() {
+        val bar = node("following", row(100, 300), clickable = true)
+        assertEquals(bar.bounds, tap(bar).tap?.bounds)
+        assertNull(detect(
+            """{"escape":"TAP","all":[{"ids":["feed"]}],"tap":{"ids":["following"]}}""",
+            screen(INSTAGRAM, feed, bar).copy(window = row(0, 1200)), section = "instagram_suggested",
+        ).single().tap)
+    }
+
+    @Test fun `rules that don't tap report nothing to tap`() =
+        assertNull(detect("""{"escape":"GO_BACK","all":[{"ids":["first"]}]}""", sample).single().tap)
+
+    // Buttons
+
+    private fun button(area: Bounds, more: String = "") = detect(
+        """{"escape":"COVER","all":[{"ids":["clips_tab"]}],"region":{"of":{"ids":["clips_tab"]}$more}}""",
+        screen(INSTAGRAM, node("clips_tab", area)), section = "instagram_reels_button",
+    )
+
+    @Test fun `a button is reported only when it is about as large as a button`() {
+        val tab = Bounds(216, 2211, 432, 2337)
+        assertEquals(listOf(Detection(Section.INSTAGRAM_REELS_BUTTON, Escape.COVER, tab)), button(tab))
+        assertEquals("a tenth of the window", 1, button(row(2000, 2240)).size)
+        assertEquals("just over", emptyList<Detection>(), button(row(2000, 2241)))
+        assertEquals("the whole page", emptyList<Detection>(), button(PHONE))
+        assertEquals("no area", emptyList<Detection>(), button(tab, ""","above":[{"ids":["gone"]}]"""))
+    }
+
+    @Test fun `the size limit is only for buttons`() = assertEquals(
+        PHONE,
+        detect("""{"escape":"COVER","all":[{"ids":["page"]}],"region":{"of":{"ids":["page"]}}}""", screen(INSTAGRAM, node("page", PHONE))).single().region,
+    )
 
     @Test fun `empty, unknown and very deep screens`() {
         assertNothing("another app", sample.copy(packageName = "com.example"))

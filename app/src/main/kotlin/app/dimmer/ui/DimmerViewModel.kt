@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.Schedule
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.data.Use
+import app.dimmer.data.UsageStore
 import app.dimmer.data.removeAllData
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.state.Edit
@@ -26,10 +29,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
@@ -41,6 +46,8 @@ import kotlinx.coroutines.withContext
 /** Everything the screens draw from. */
 data class Snapshot(val settings: DimmerSettings, val phone: PhoneFacts, val support: SectionSupport)
 
+data class Used(val today: Long, val uses: List<Use>)
+
 /** Something that was saved, for which the screens may have to move on. [page] is the page it was asked from. */
 sealed interface Done {
     val page: String
@@ -48,6 +55,7 @@ sealed interface Done {
     data class SetUp(override val page: String, val agreed: Boolean) : Done
     data class Added(override val page: String) : Done
     data class Removed(override val page: String) : Done
+    data class ScheduleChanged(override val page: String) : Done
     data class DataRemoved(override val page: String) : Done
 }
 
@@ -90,9 +98,9 @@ class DimmerViewModel(
             val s = services()
             emitAll(
                 combine(
-                    s.settings.settings, asked.filterNotNull(), s.greyscale.availability, greyscaleAllowed,
-                ) { settings, known, greyscale, allowed ->
-                    Snapshot(settings, known.copy(greyscale = statusOf(greyscale, allowed)), s.support)
+                    s.settings.settings, asked.filterNotNull(), s.greyscale.availability, greyscaleAllowed, phone.now,
+                ) { settings, known, greyscale, allowed, now ->
+                    Snapshot(settings, known.copy(greyscale = statusOf(greyscale, allowed), now = now), s.support)
                 },
             )
         }.retryWhen { _, failures ->
@@ -169,6 +177,7 @@ class DimmerViewModel(
                     icons = ask(emptyMap()) { installedIcons() },
                     installed = ask(emptySet()) { installed() },
                     accessOn = ask(false) { accessOn() },
+                    clock24 = ask(false) { clock24() },
                 )
             }
             // A failure here shows up as settings that can't be loaded.
@@ -192,13 +201,13 @@ class DimmerViewModel(
     }
 
     /**
-     * Follows the calendar day, so it starts again at midnight and after a clock or time zone change. Null until
-     * the number of that day has been read.
+     * The use on the days that are kept, today last. Follows the calendar day, so it starts again at midnight and
+     * after a clock or time zone change. Null until it has been read.
      */
-    fun usedToday(app: SocialApp): Flow<Long?> = phone.today.flatMapLatest { day ->
+    val usage: Flow<Used?> = phone.now.map { it.toLocalDate().toEpochDay() }.distinctUntilChanged().flatMapLatest { day ->
         flow {
             emit(null)
-            emitAll(services().usage.used(app, day))
+            emitAll(services().usage.use(day - UsageStore.KEEP_DAYS + 1, day).map { Used(day, it) })
         }
     }
 
@@ -209,33 +218,36 @@ class DimmerViewModel(
         Done.Added(page)
     }
 
-    /**
-     * Unlocks go first. If they can't be, the app stays, so an old unlock never outlives a removed app. They go
-     * again afterwards, because the service may have saved one in between and only stops once the app is gone.
-     */
     fun remove(page: String, app: SocialApp) {
         val before = wipes
-        submit(page) { remove(page, app, canUndo = { wipes == before }) }
+        submit(page) {
+            var old: AppSettings? = null
+            update {
+                old = it.apps[app]
+                SettingsEdits.removeApp(it, app)
+            }
+            old?.let {
+                if (wipes == before) offerUndo(Removal(app, it))
+                Done.Removed(page)
+            }
+        }
     }
 
-    private suspend fun UiServices.remove(page: String, app: SocialApp, canUndo: () -> Boolean): Done? {
-        unlocks.revoke(app)
-        var old: AppSettings? = null
+    /** A schedule without an id of its own yet is a new one. */
+    fun saveSchedule(page: String, schedule: Schedule) = submit(page) {
         update {
-            old = it.apps[app]
-            SettingsEdits.removeApp(it, app)
+            SettingsEdits.putSchedule(it, if (schedule.id == NEW_SCHEDULE) schedule.copy(id = SettingsEdits.newScheduleId(it)) else schedule)
         }
-        try {
-            unlocks.revoke(app)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            // The app is gone, which is what was asked. An unlock left behind ends by itself within the hour.
-        }
-        return old?.let {
-            if (canUndo()) offerUndo(Removal(app, it))
-            Done.Removed(page)
-        }
+        Done.ScheduleChanged(page)
+    }
+
+    fun removeSchedule(page: String, id: Int) = submit(page) {
+        update { SettingsEdits.removeSchedule(it, id) }
+        Done.ScheduleChanged(page)
+    }
+
+    fun turnSchedule(id: Int, on: Boolean) = save {
+        update { s -> s.copy(schedules = s.schedules.map { if (it.id == id) it.copy(enabled = on) else it }) }
     }
 
     fun setPaused(paused: Boolean) = save { update { it.copy(enabled = !paused) } }
@@ -261,7 +273,7 @@ class DimmerViewModel(
         wipes++
         endUndo()
         submit(page, Problem.DATA_NOT_REMOVED) {
-            removeAllData(settings, unlocks, usage)
+            removeAllData(settings, usage)
             Done.DataRemoved(page)
         }
     }
@@ -296,12 +308,15 @@ class DimmerViewModel(
         }
     }
 
-    private companion object {
-        const val LOADING_MILLIS = 3_000L
-        const val LONGEST_RETRY_MILLIS = 60_000L
-        const val UNDO_MILLIS = 10_000L
+    companion object {
+        /** The id of a schedule that isn't saved yet. */
+        const val NEW_SCHEDULE = 0
 
-        fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
+        private const val LOADING_MILLIS = 3_000L
+        private const val LONGEST_RETRY_MILLIS = 60_000L
+        private const val UNDO_MILLIS = 10_000L
+
+        private fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
             GreyscaleAvailability.READY -> GreyStatus.READY
             GreyscaleAvailability.NEEDS_ACCESS -> if (allowed) GreyStatus.MODE_OFF else GreyStatus.NEEDS_ACCESS
             GreyscaleAvailability.UNSUPPORTED -> GreyStatus.UNSUPPORTED

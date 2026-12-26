@@ -1,14 +1,18 @@
 package app.dimmer.core
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogTest {
-    @Test fun `every app has at least one section`() =
-        SocialApp.entries.forEach { assertTrue(it.name, it.sections.isNotEmpty()) }
+    @Test fun `every app has at least one page that can be blocked`() =
+        SocialApp.entries.forEach { app -> assertTrue(app.name, app.sections.any { it.kind == SectionKind.PAGE }) }
 
     @Test fun `no package belongs to two apps`() {
         val all = SocialApp.entries.flatMap { it.packages }
@@ -18,6 +22,40 @@ class CatalogTest {
     @Test fun `package lookup finds the app`() {
         assertEquals(SocialApp.INSTAGRAM, SocialApp.fromPackage("com.instagram.android"))
         assertEquals(null, SocialApp.fromPackage("com.example"))
+        assertEquals(null, SocialApp.fromPackage(null))
         assertEquals(Section.INSTAGRAM_REELS.app, SocialApp.INSTAGRAM)
+    }
+
+    /** Settings files and rules.json hold these names. */
+    @Test fun `the saved name of a section is its own name in small letters`() = Section.entries.forEach {
+        assertEquals("\"${it.name.lowercase()}\"", Json.encodeToString(Section.serializer(), it))
+        assertTrue(it.name, it.name.startsWith(it.app.name + "_"))
+    }
+
+    @Test fun `short videos are pages, never a suggested feed or a button`() =
+        Section.entries.filter { it.isShortVideo }.forEach { assertEquals(it.name, SectionKind.PAGE, it.kind) }
+
+    @Test fun `an app has at most one suggested feed and one button, and a button only beside short videos`() {
+        for (app in SocialApp.entries) {
+            val kinds = app.sections.groupBy { it.kind }
+            val buttons = kinds[SectionKind.BUTTON].orEmpty()
+            assertTrue(app.name, buttons.size <= 1 && kinds[SectionKind.SUGGESTED].orEmpty().size <= 1)
+            if (buttons.isNotEmpty()) assertTrue(app.name, app.sections.any { it.isShortVideo })
+        }
+    }
+
+    @Test fun `every section is in exactly one group, of its own kind`() {
+        for (section in Section.entries) {
+            val group = SectionGroup.all.single { section in it.sections }
+            assertEquals(section.name, group, SectionGroup.of(section))
+            assertEquals(section.name, section.kind, group.kind)
+        }
+        for (group in SectionGroup.all) assertFalse(group.displayName, group.sections.isEmpty())
+    }
+
+    @Test fun `groups start with short videos, then other pages, then the switches`() {
+        assertEquals(SectionGroup.SHORT_VIDEOS, SectionGroup.all.first().displayName)
+        assertEquals(SectionGroup.all.map { it.kind }.sorted(), SectionGroup.all.map { it.kind })
+        assertEquals(listOf(SectionGroup.SUGGESTED, SectionGroup.BUTTONS), SectionGroup.all.takeLast(2).map { it.displayName })
     }
 }

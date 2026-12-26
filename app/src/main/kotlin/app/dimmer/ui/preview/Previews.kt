@@ -40,14 +40,14 @@ private val faces = samples.settings.addedApps().map { faceOf(it, samples.settin
     AccessScreen(AccessState(AccessStep.ASK, mayBeRestricted = true), {}, {}, {}, {}, {})
 }
 
-@Everywhere @Composable private fun Home() = DimmerTheme { HomeScreen(samples.home(), {}, {}, {}, {}, {}, {}) }
+@Everywhere @Composable private fun Home() = DimmerTheme { HomeScreen(samples.home(), {}, {}, {}, {}, {}, {}, {}) }
 
 @Everywhere @Composable private fun HomeAccessOff() = DimmerTheme {
-    HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, {})
+    HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, {}, {})
 }
 
 @Everywhere @Composable private fun HomeEmpty() = DimmerTheme {
-    HomeScreen(samples.home(samples.settings.copy(apps = emptyMap())), {}, {}, {}, {}, {}, {})
+    HomeScreen(samples.home(samples.settings.copy(apps = emptyMap())), {}, {}, {}, {}, {}, {}, {})
 }
 
 @Everywhere @Composable private fun App() = DimmerTheme {

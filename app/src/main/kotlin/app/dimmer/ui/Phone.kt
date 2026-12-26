@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -29,12 +30,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /** What the interface asks the phone. */
 interface PhoneInfo {
     fun installed(): Set<SocialApp>
-    /** The real icons of installed apps. One that can't be loaded is missing, and its app gets a letter instead. */
+    /** The real icons of installed apps. One that can't be loaded is missing, and its app gets its logo instead. */
     fun installedIcons(): Map<SocialApp, ImageBitmap>
     /** True when Dimmer's switch in Android's Accessibility settings is on. */
     fun accessOn(): Boolean
@@ -42,8 +44,9 @@ interface PhoneInfo {
     fun greyscaleAllowed(): Boolean
     /** How long a message with a button stays: [millis], or longer for people who told Android they need more time. */
     fun messageMillis(millis: Long): Long
-    /** The local calendar day as `LocalDate.toEpochDay`. Sends the new one when it changes, for whatever reason. */
-    val today: Flow<Long>
+    fun clock24(): Boolean
+    /** The local time. Sends the new one every minute, and when the clock or time zone is changed. */
+    val now: Flow<ZonedDateTime>
 }
 
 /** Questions to, and doors into, the phone itself. */
@@ -65,7 +68,8 @@ class Phone(private val context: Context) : PhoneInfo {
         // Drawn at the largest size used on screen, so it is never scaled up.
         val px = (48 * context.resources.displayMetrics.density).toInt()
         return SocialApp.entries.mapNotNull { app ->
-            AppPackages.of(app).firstNotNullOfOrNull { name ->
+            // Not those of the practice apps, which have none of their own.
+            app.packages.firstNotNullOfOrNull { name ->
                 try {
                     context.packageManager.getApplicationIcon(name).toBitmap(px, px).asImageBitmap()
                 } catch (_: PackageManager.NameNotFoundException) {
@@ -91,7 +95,9 @@ class Phone(private val context: Context) : PhoneInfo {
             millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
         )?.toLong() ?: millis
 
-    override val today: Flow<Long> = callbackFlow {
+    override fun clock24(): Boolean = DateFormat.is24HourFormat(context)
+
+    override val now: Flow<ZonedDateTime> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 trySend(Unit)
@@ -100,12 +106,12 @@ class Phone(private val context: Context) : PhoneInfo {
         val changes = IntentFilter().apply {
             addAction(Intent.ACTION_TIME_CHANGED)
             addAction(Intent.ACTION_TIMEZONE_CHANGED)
-            addAction(Intent.ACTION_DATE_CHANGED)
+            addAction(Intent.ACTION_TIME_TICK)
         }
         ContextCompat.registerReceiver(context, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED)
         trySend(Unit)
         awaitClose { context.unregisterReceiver(receiver) }
-    }.conflate().map { LocalDate.now().toEpochDay() }.distinctUntilChanged()
+    }.conflate().map { ZonedDateTime.now().truncatedTo(ChronoUnit.MINUTES) }.distinctUntilChanged()
 
     /** Android 13 and newer refuse this permission to apps installed outside a store until the user allows it. */
     fun mayBeRestricted(): Boolean {
@@ -132,7 +138,7 @@ class Phone(private val context: Context) : PhoneInfo {
         open(ModeGreyscale.accessIntent(context), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
 
     /**
-     * Android 12 and newer remember the choice for the whole app, so the launch screen and the pause drawn by
+     * Android 12 and newer remember the choice for the whole app, so the launch screen and the covers drawn by
      * the background service follow it too.
      */
     fun applyTheme(mode: ThemeMode) {
@@ -142,7 +148,7 @@ class Phone(private val context: Context) : PhoneInfo {
             ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
             ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
         }
-        // The pages have the theme already. Without this only the launch screen and the pause miss out.
+        // The pages have the theme already. Without this only the launch screen and the covers miss out.
         runCatching { context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night) }
     }
 
