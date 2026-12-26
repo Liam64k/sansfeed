@@ -1,0 +1,123 @@
+package app.dimmer.ui.state
+
+import androidx.compose.ui.graphics.ImageBitmap
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.SocialApp
+import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.ui.SectionSupport
+import app.dimmer.ui.standin.SettingsEdits
+
+/** What the phone knows, apart from the user's settings. */
+data class PhoneFacts(
+    val icons: Map<SocialApp, ImageBitmap> = emptyMap(),
+    val installed: Set<SocialApp> = emptySet(),
+    val accessOn: Boolean = false,
+    val greyscale: GreyscaleAvailability = GreyscaleAvailability.READY,
+)
+
+/** Apps always appear in the same order, whatever order they were added in. */
+fun DimmerSettings.addedApps(): List<SocialApp> = SocialApp.entries.filter { it in apps }
+
+fun faceOf(app: SocialApp, s: AppSettings?, phone: PhoneFacts, support: SectionSupport) = AppFace(
+    app = app,
+    icon = phone.icons[app],
+    // Only when the screen really will turn grey, so the list never shows something that isn't happening.
+    grey = s != null && phone.greyscale == GreyscaleAvailability.READY &&
+        effectiveGreyscale(app, s, support) != GreyscaleMode.OFF,
+)
+
+fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = HomeState(
+    notice = when {
+        !phone.accessOn || !s.accessibilityConsent -> HomeNotice.ACCESS_OFF
+        !s.enabled -> HomeNotice.PAUSED
+        else -> null
+    },
+    allApps = Words.summary(allAppsState(s, phone, support)),
+    apps = s.addedApps().map { app ->
+        AppLine(
+            face = faceOf(app, s.apps[app], phone, support),
+            summary = if (app in phone.installed) Words.summary(app, s.apps.getValue(app), support) else "Not installed",
+        )
+    },
+    canAdd = phone.installed.any { it !in s.apps },
+)
+
+fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long): RulesState? {
+    val s = all.apps[app] ?: return null
+    return RulesState(
+        app = faceOf(app, s, phone, support),
+        parts = app.sections.filter(support::supports).map { section ->
+            PartLine(
+                key = PartKey.One(section),
+                name = section.displayName,
+                note = if (support.isProven(section)) null else "Not fully tested",
+                mode = Shared.Same(s.modeOf(section)),
+            )
+        },
+        waitBeforeOpening = Shared.Same(s.waitBeforeOpening),
+        waitSeconds = Shared.Same(s.waitSeconds),
+        unlockMinutes = Shared.Same(s.unlockMinutes),
+        greyscale = Shared.Same(s.greyscale),
+        greyscaleChoices = GreyscaleMode.entries.filter {
+            it != GreyscaleMode.SHORT_VIDEOS || hasShortVideos(app, support) || s.greyscale == it
+        },
+        greyscaleAvailability = phone.greyscale,
+        dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
+        usedTodayMinutes = if (s.dailyLimitMinutes == null) null else (usedMillis / 60_000).toInt(),
+    )
+}
+
+fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport): RulesState {
+    fun <T> shared(selector: (AppSettings) -> T): Shared<T> = Shared.of(all.apps.values.map(selector))
+    return RulesState(
+        app = null,
+        parts = SectionGroup.entries.mapNotNull { group ->
+            val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
+            if (here.isEmpty()) return@mapNotNull null
+            PartLine(
+                key = PartKey.Group(group),
+                name = group.displayName,
+                note = null,
+                mode = Shared.of(here.map { all.apps.getValue(it.app).modeOf(it) }),
+            )
+        },
+        waitBeforeOpening = shared { it.waitBeforeOpening },
+        waitSeconds = shared { it.waitSeconds },
+        unlockMinutes = shared { it.unlockMinutes },
+        greyscale = shared { it.greyscale },
+        greyscaleChoices = GreyscaleMode.entries.filter {
+            it != GreyscaleMode.SHORT_VIDEOS || all.apps.keys.any { app -> hasShortVideos(app, support) }
+        },
+        greyscaleAvailability = phone.greyscale,
+        dailyLimitMinutes = shared { it.dailyLimitMinutes },
+        usedTodayMinutes = null,
+    )
+}
+
+/** Installed apps that aren't added yet, with the settings each would start with. */
+fun pickLines(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport): List<PickLine> =
+    SocialApp.entries.filter { it in phone.installed && it !in s.apps }.map { app ->
+        val start = SettingsEdits.addApps(s, listOf(app)).apps.getValue(app)
+        PickLine(faceOf(app, start, phone, support), Words.summary(app, start, support))
+    }
+
+/** [app] null means every app. */
+fun applyEdit(s: DimmerSettings, app: SocialApp?, edit: Edit): DimmerSettings {
+    fun change(transform: (AppSettings) -> AppSettings) =
+        if (app == null) SettingsEdits.editAll(s, transform) else SettingsEdits.editApp(s, app, transform)
+    return when (edit) {
+        is Edit.Mode -> when (val key = edit.key) {
+            is PartKey.One -> SettingsEdits.setSection(s, key.section, edit.mode)
+            is PartKey.Group ->
+                if (key.group == SectionGroup.SHORT_VIDEOS) SettingsEdits.setShortVideosEverywhere(s, edit.mode)
+                else key.group.sections.fold(s) { acc, section -> SettingsEdits.setSection(acc, section, edit.mode) }
+        }
+        is Edit.WaitBeforeOpening -> change { it.copy(waitBeforeOpening = edit.on) }
+        is Edit.WaitSeconds -> change { it.copy(waitSeconds = edit.seconds) }
+        is Edit.UnlockMinutes -> change { it.copy(unlockMinutes = edit.minutes) }
+        is Edit.Greyscale -> change { it.copy(greyscale = edit.mode) }
+        is Edit.DailyLimit -> change { it.copy(dailyLimitMinutes = edit.minutes) }
+    }
+}

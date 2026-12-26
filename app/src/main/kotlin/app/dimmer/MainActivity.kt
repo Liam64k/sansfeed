@@ -1,15 +1,59 @@
 package app.dimmer
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.Text
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.dimmer.core.model.ThemeMode
+import app.dimmer.ui.DimmerUi
+import app.dimmer.ui.DimmerViewModel
+import app.dimmer.ui.Phone
+import app.dimmer.ui.UiServices
+import app.dimmer.ui.standin.StandIns
+import app.dimmer.ui.theme.DimmerTheme
 
 class MainActivity : ComponentActivity() {
+    private val phone by lazy { Phone(applicationContext) }
+    private val model: DimmerViewModel by viewModels {
+        viewModelFactory { initializer { DimmerViewModel(services(), phone) } }
+    }
+
+    /** The one place to swap the stand-ins for the real app graph. */
+    private fun services(): UiServices = StandIns.services
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Text("Dimmer") }
+        setContent {
+            val settings by model.settings.collectAsStateWithLifecycle()
+            val theme = settings?.theme
+            val dark = when (theme) {
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM, null -> isSystemInDarkTheme()
+            }
+            LaunchedEffect(theme) { theme?.let(phone::applyTheme) }
+            DisposableEffect(dark) {
+                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(bars, bars)
+                onDispose {}
+            }
+            DimmerTheme(dark) { DimmerUi(model, phone, BuildConfig.VERSION_NAME) }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        model.refresh()
     }
 }
