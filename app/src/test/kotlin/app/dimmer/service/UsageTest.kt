@@ -122,6 +122,27 @@ class UsageTest {
         assertTrue(h.usage.adds.isEmpty())
     }
 
+    @Test fun `time is saved every minute while the phone rings`() {
+        val h = Harness().start()
+        h.open(); h.pass(55_000)
+        h.phone.call = CallState.RINGING
+        h.session.onClockOrCallChanged(); h.pass(5_000)
+        assertEquals(MINUTE, h.usage.on("2026-03-10"))
+        h.pass(MINUTE)
+        assertEquals(2 * MINUTE, h.usage.on("2026-03-10"))
+    }
+
+    @Test fun `a phone that rings while time should be saved isn't kept busy`() {
+        val h = Harness().start()
+        h.open(); h.pass(55_000)
+        h.phone.call = CallState.RINGING
+        h.session.onClockOrCallChanged(); h.pass(5_000)
+        val looks = h.phone.windowLooks
+        h.pass(MINUTE)
+        // One a second, to see when it stops ringing.
+        assertTrue("${h.phone.windowLooks - looks}", h.phone.windowLooks - looks <= 65)
+    }
+
     @Test fun `other timers don't push back the save`() {
         val h = Harness().start()
         h.open(); h.pass(59_000)

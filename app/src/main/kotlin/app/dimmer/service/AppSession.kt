@@ -547,7 +547,7 @@ internal class AppSession(
             visit.pauseRefused = true
         }
         val call = phone.call()
-        // Before anything that may have to wait for storage.
+        // Before the time used and the unlocks, which may still have to be read from storage.
         if (call == CallState.RINGING) return makeWay(visit, call)
         usage.sync()
         val appSettings = settings?.apps?.get(visit.app) ?: return
@@ -605,6 +605,8 @@ internal class AppSession(
         visit.goingHomeUntil = 0L
         // A call that is only a banner over the app changes nothing.
         if (!mayBeGrey(sceneNow(visit))) setGrey(false)
+        // The app can still be in use under a banner. This only queues the save, so it holds nothing up.
+        usage.sync()
         finish(visit, call, recheckAt = null)
     }
 
