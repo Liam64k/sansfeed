@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 01:08
+Updated: 26 December 2026, 01:24
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,15 +10,15 @@ Updated: 26 December 2026, 01:08
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged, now fixing the final review findings | subagent | t4-service |
-| 5 Overlays | 8898064 merged, now fixing the final review findings (screen stays on while waiting, reopen from a cover) | subagent | t5-overlays |
+| 4 Watcher service | review fixes merged up to 6bfe481. Left: grey through an incomplete read, reopening a pause from a cover, one greyscale retry, then timing on the phone | subagent | t4-service |
+| 5 Overlays | review fixes merged up to 493f6d2. Left: phone checks (60 s wait with a 30 s screen timeout, sound behind a cover, TalkBack) | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged, now fixing the final review findings, then screenshots | subagent | t8-interface |
+| 8 Interface | review fixes merged at 9a9937b. Left: black screen after choosing Dark, then pictures of every screen | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Practice-app check: `bash /d/AndroidDev/e2e-all.sh <folder> [apps]`, then the same with `DIMMER_LIVE=1` | coordinator | main |
-| 12 Adversarial review | four final reviews done, rulings sent to tasks 4, 5 and 8. Failing tests on `final-a` to `final-d`; none may be left failing or merged unread | part owners | |
+| 11 Join together | done. Practice-app check: `bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`, running on 46ce050, no full pass yet. Then the same with `DIMMER_LIVE=1` | coordinator | main |
+| 12 Adversarial review | four final reviews done, most fixes merged. Codex checks those fixes for new bugs (`codex-out/final-e.md`, branch final-e). Failing tests on `final-a` to `final-d` must each be passing on main or rejected | part owners, Codex | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
@@ -57,6 +57,9 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
+- A hardware keyboard or screen reader can still reach what is under a cover.
+- Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
+- The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 
 ## Open decisions
@@ -66,7 +69,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Whole-app review by Codex: `D:/AndroidDev/research/whole-app-review.md`. Rejected: H3 (a visit is one app in front, so a new window keeps the countdown), M2 (debug only), L3 (rare).
 - Storage review by Codex (`D:/AndroidDev/research/storage-review.md`): one of seven findings fixed. The rest need a restart plus a clock change, a full disk, or going back to an older version of the app, and this app isn't meant to be cheat-proof. A restart can cost up to a minute of an unlock.
 
-- Finishing the opening wait seconds before the daily limit gives a second pause soon after. Consider counting the opening pause as the limit pause when under a minute is left.
+- Decided: finishing the opening wait seconds before the daily limit still gives the limit pause too. It is rare, and hiding it would make the limit unclear.
 
 ## Liam's instructions
 
