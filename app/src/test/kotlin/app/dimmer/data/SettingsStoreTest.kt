@@ -228,9 +228,9 @@ class SettingsStoreTest {
     @Test fun `a schedule with times out of range is dropped, and saved ones are brought into range`() {
         fun times(start: String, end: String) =
             schedules("""{"id":1,"start":$start,"end":$end,"apps":null}""").single().let { it.start to it.end }
-        assertEquals(540 to 1439, times("540.9", "1439"))
+        assertEquals(540 to 1439, times("540", "1439"))
         // Two of them brought into range could be equal, and that means all day.
-        for ((start, end) in listOf("-5" to "60", "60" to "1440", "2000" to "2100", "99999999999" to "-1e300", "1e999" to "1"))
+        for ((start, end) in listOf("-5" to "60", "-0.5" to "480", "540.9" to "600", "\"60\"" to "600", "60" to "1440", "2000" to "2100", "99999999999" to "-1e300", "1e999" to "1"))
             assertEquals("$start $end", emptyList<Schedule>(), schedules("""{"id":1,"start":$start,"end":$end,"apps":null,"enabled":true}"""))
         file.delete()
         open { store -> store.update { DimmerSettings(schedules = listOf(Schedule(1, start = -1, end = 5000))) } }

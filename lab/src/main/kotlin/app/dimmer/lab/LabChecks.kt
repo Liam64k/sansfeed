@@ -173,7 +173,8 @@ class LabChecks : Instrumentation() {
         val rawIds = mutableSetOf<String>()
         fun read(node: AccessibilityNodeInfo): ScreenNode {
             node.viewIdResourceName?.let(rawIds::add)
-            val label = node.contentDescription?.toString()
+            // Dimmer reads this one title as well, because it has no description.
+            val label = (node.contentDescription ?: node.text.takeIf { node.viewIdResourceName?.endsWith(":id/title_text") == true })?.toString()
             if (label == "Lab $page" && node.isVisibleToUser) seen = true
             return ScreenNode(
                 viewId = node.viewIdResourceName?.substringAfter(":id/"),

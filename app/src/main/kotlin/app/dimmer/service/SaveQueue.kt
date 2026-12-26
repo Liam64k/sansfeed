@@ -16,19 +16,24 @@ internal class SaveQueue(private val scope: CoroutineScope) {
 
     init {
         scope.launch {
-            for (piece in work) {
-                try {
-                    piece()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    logProblem("Storage failed", e)
-                }
-            }
+            for (piece in work) carryOut(piece)
         }
     }
 
-    fun add(piece: suspend () -> Unit) { work.trySend(piece) }
+    private suspend fun carryOut(piece: suspend () -> Unit) {
+        try {
+            piece()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logProblem("Storage failed", e)
+        }
+    }
+
+    fun add(piece: suspend () -> Unit) {
+        // After [close] only what failed before comes back.
+        if (work.trySend(piece).isFailure) scope.launch { carryOut(piece) }
+    }
 
     /** On the thread of the scope, also after [close]. */
     fun later(millis: Long, action: () -> Unit) { scope.launch { delay(millis); action() } }

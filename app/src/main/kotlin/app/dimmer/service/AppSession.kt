@@ -149,11 +149,19 @@ internal class AppSession(
         var wake: Job? = null
         /** The time that [settings] are for. */
         var decidedAt: ZonedDateTime = clock.now()
-        /** When Dimmer last opened a menu to get to another feed, and how often it did. */
-        var menuAt = Long.MIN_VALUE / 2
+        /** The menu that Dimmer opened to get to another feed, until it is used or gone, and how many there were. */
+        var menu: OwnMenu? = null
         var menusOpened = 0
         /** Feeds that a menu already led away from. Being there again means the user went back. */
         val leftByMenu = mutableSetOf<Section>()
+    }
+
+    /** A menu that Dimmer opened from the window [from]. */
+    private class OwnMenu(val openedAt: Long, val from: Int) {
+        /** The window it turned out to be in. */
+        var window: Int? = null
+        /** Reads in a row that found nothing in it to press. */
+        var strangeReads = 0
     }
 
     /** What to do about the engine's decision after the limits on Back and taps are applied. */
@@ -162,6 +170,8 @@ internal class AppSession(
         data class Cover(val areas: List<CoverArea>) : Wanted
         data class Back(val section: Section, val fallback: Bounds?) : Wanted
         data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds?) : Wanted
+        /** Dimmer opened it and can't use it. */
+        data object CloseMenu : Wanted
     }
 
     private val saveQueue = SaveQueue(saves)
@@ -551,6 +561,7 @@ internal class AppSession(
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
             }
         }
+        if (snapshot != null && seen) followMenu(visit, read, windowId, isScreen = snapshot.windowClass != null)
         if (snapshot != null && seen) {
             visit.captured = true
             captures.onCapture(snapshot, read.detections)
@@ -604,6 +615,22 @@ internal class AppSession(
             found[section] = stay.detection.copy(region = stay.region)
         }
         return found.values.toList()
+    }
+
+    /** Only the menu that Dimmer opened may be used, not one that the user opens after it. */
+    private fun followMenu(visit: Visit, read: Read, windowId: Int, isScreen: Boolean) {
+        val menu = visit.menu ?: return
+        if (read.startedAt < menu.openedAt) return
+        val offers = read.detections.any { it.tap?.step == TapStep.IN_MENU }
+        if (menu.window == null && (offers || windowId != menu.from)) menu.window = windowId
+        // The user went to another page.
+        val elsewhere = isScreen && windowId != menu.from && !offers
+        val gone = elsewhere || when (menu.window) {
+            null -> read.startedAt - menu.openedAt >= MENU_OPENS_MILLIS
+            windowId -> windowId == menu.from && !offers && read.provesAbsence
+            else -> true
+        }
+        if (gone) visit.menu = null else menu.strangeReads = if (offers || !read.provesAbsence) 0 else menu.strangeReads + 1
     }
 
     // Carrying out decisions
@@ -701,7 +728,11 @@ internal class AppSession(
         val underCover = top?.escape != Escape.GO_BACK && visit.covered.any { it.kind == SectionKind.SUGGESTED }
         if (top != null) return top.section.takeUnless { it in visit.covered || underCover }
         // The detector can lose it for a moment.
-        return usage.section?.takeUnless { it in visit.covered || visit.sections[it]?.isOver(clock.elapsed()) != false }
+        return usage.section?.takeUnless { section ->
+            val stay = visit.sections[section]
+            section in visit.covered || stay == null || stay.isOver(clock.elapsed()) ||
+                clock.elapsed() - stay.seenAt >= SECTION_COUNTS_UNSEEN_MILLIS
+        }
     }
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
@@ -709,6 +740,7 @@ internal class AppSession(
         is Wanted.Cover -> showCover(visit, wanted.areas, scene)
         is Wanted.Back -> goBack(visit, wanted, scene, justRead)
         is Wanted.Tap -> tap(visit, wanted, scene, justRead)
+        Wanted.CloseMenu -> closeMenu(visit, scene, justRead)
     }
 
     /** The other half of a split screen is in use. Only the area inside this app may be touched. */
@@ -719,6 +751,7 @@ internal class AppSession(
             is Wanted.Cover -> wanted.areas
             is Wanted.Back -> areaOf(wanted.section, wanted.fallback)
             is Wanted.Tap -> areaOf(wanted.section, wanted.fallback)
+            Wanted.CloseMenu -> emptyList()
         },
         scene,
     )
@@ -810,7 +843,7 @@ internal class AppSession(
     // Leaving a section
 
     private fun wanted(visit: Visit, action: Action): Wanted = when (action) {
-        Action.None -> Wanted.Nothing
+        Action.None -> if (inUselessMenu(visit)) Wanted.CloseMenu else Wanted.Nothing
         is Action.Cover -> Wanted.Cover(action.areas)
         // Back as often as [Arrival] allows for one stay in a section, then its cover.
         is Action.GoBack ->
@@ -818,14 +851,42 @@ internal class AppSession(
             else Wanted.Cover(areaOf(action.section, action.fallback))
         is Action.Tap -> when {
             // A menu that the user opened.
-            action.target.step == TapStep.IN_MENU && clock.elapsed() - visit.menuAt >= MENU_OPENS_MILLIS -> Wanted.Nothing
+            action.target.step == TapStep.IN_MENU && !inOwnMenu(visit) -> Wanted.Nothing
             mayTap(visit, action) -> Wanted.Tap(action.section, action.target, action.fallback)
+            action.target.step == TapStep.IN_MENU -> Wanted.CloseMenu
+            // It is the other feed now, although it looks the same.
+            visit.sections[action.section]?.ledAway == true -> Wanted.Nothing
+            // The press may have worked. That can be seen in a moment.
+            action.section !in visit.covered && (visit.read?.startedAt ?: 0L) < visit.settledAt -> Wanted.Nothing
             else -> Wanted.Cover(areaOf(action.section, action.fallback))
         }
     }
 
-    private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section]?.canTap == true &&
-        (tap.target.step != TapStep.OPENS_MENU || tap.section !in visit.leftByMenu && visit.menusOpened < MOST_MENUS)
+    private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section]?.let { stay ->
+        // Opening a menu takes a second press in it.
+        if (tap.target.step == TapStep.OPENS_MENU) {
+            stay.mayTap(2) && !stay.ledAway && tap.section !in visit.leftByMenu && visit.menusOpened < MOST_MENUS
+        } else stay.mayTap(1)
+    } == true
+
+    private fun inOwnMenu(visit: Visit): Boolean = visit.menu?.window.let { it != null && it == (visit.scene as? Scene.Here)?.window?.id }
+
+    /** It has nothing that Dimmer knows. Twice in a row, because a menu can fill up late. */
+    private fun inUselessMenu(visit: Visit): Boolean = inOwnMenu(visit) &&
+        visit.menu.let { it != null && it.strangeReads >= 2 && clock.elapsed() - it.openedAt < MENU_OPENS_MILLIS }
+
+    /** Leaves the app as it was, without an open menu that the user never asked for. */
+    private fun closeMenu(visit: Visit, scene: Scene.Here, justRead: Boolean) {
+        showCover(visit, emptyList(), scene)
+        val read = visit.read
+        if (!justRead || read == null || read.page != visit.page || read.startedAt < visit.settledAt) return requestRead(visit, visit.settledAt)
+        if (scene.keyboard != null || !scene.focused || inFront(visit, Look.BEFORE_ACTING) != scene) return
+        visit.menu = null
+        visit.menusOpened = MOST_MENUS
+        visit.settledAt = clock.elapsed() + SETTLE_MILLIS
+        attempt("Closing a menu") { phone.back() }
+        readWhenSettled(visit)
+    }
 
     private fun goBack(visit: Visit, back: Wanted.Back, scene: Scene.Here, justRead: Boolean) {
         val stay = surelyIn(visit, back.section, back.fallback, scene, justRead) ?: return
@@ -847,22 +908,23 @@ internal class AppSession(
             // Looking for it takes a moment, in which anything can have happened.
             val same = visit === this@AppSession.visit && visit.tapStands &&
                 settingsNow(visit)?.blocks(tap.section) == true && inFront(visit, Look.BEFORE_ACTING) == scene
-            if (press != null && same && attempt("Pressing a tab", false) { press() }) pressed(visit, tap)
+            if (press != null && same && attempt("Pressing a tab", false) { press() }) pressed(visit, tap, scene.window.id)
             // A slow app takes the press late, and what was read until then says nothing.
             visit.settledAt = clock.elapsed() + SETTLE_MILLIS
             readWhenSettled(visit)
         }
     }
 
-    private fun pressed(visit: Visit, tap: Wanted.Tap) = when (tap.target.step) {
+    private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
         TapStep.ONLY -> Unit
         TapStep.OPENS_MENU -> {
-            visit.menuAt = clock.elapsed()
+            visit.menu = OwnMenu(clock.elapsed(), windowId)
             visit.menusOpened++
         }
         TapStep.IN_MENU -> {
-            visit.menuAt = Long.MIN_VALUE / 2
+            visit.menu = null
             visit.leftByMenu += tap.section
+            visit.sections[tap.section]?.ledAway = true
         }
     }
 

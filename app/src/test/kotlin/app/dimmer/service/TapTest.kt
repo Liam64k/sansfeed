@@ -133,7 +133,7 @@ class TapTest {
         // The app needs a moment after the press as well.
         h.phone.onTap = { h.phone.onTap = {}; pressed = h.now() }
         h.open()
-        while (pressed == 0L) h.play(50)
+        while (pressed == 0L && h.now() < 20_000) h.play(50)
         h.play(400)
         h.show(); h.play(10_000)
         assertEquals("${h.phone.tapsTried}", 1, h.phone.tapsTried.size)
@@ -280,5 +280,112 @@ class TapTest {
         h.open(); h.play(10_000)
         assertEquals(3, h.phone.taps)
         assertTrue(h.cover.areas.isNotEmpty())
+    }
+
+    // A menu in between, as on Instagram
+
+    private val menuOpen = SUGGESTED.copy(region = null, tap = FOLLOWING_ROW)
+
+    /** Shows [sections] in a window that lies over the app, or in the app's own one again. */
+    private fun Harness.window(open: Boolean, vararg sections: app.dimmer.core.screen.Detection) {
+        phone.sections = sections.toList()
+        phone.windowClass = if (open) null else "MainActivity"
+        phone.windows = if (open) listOf(app(INSTAGRAM, layer = 2, id = 77), app(INSTAGRAM, focused = false)) else listOf(app(INSTAGRAM))
+        session.onWindows()
+    }
+
+    private fun withMenu(onRow: Harness.() -> Unit, onTitle: Harness.() -> Unit = { window(true, menuOpen) }): Harness {
+        val h = Harness(following).start()
+        h.phone.sections = listOf(SUGGESTED.copy(tap = MENU))
+        h.phone.onTap = { if (it == MENU) h.onTitle() else h.onRow() }
+        h.phone.onBack = { h.window(false, SUGGESTED.copy(tap = MENU)) }
+        return h
+    }
+
+    @Test fun `a menu that the user opens is left alone`() {
+        val h = Harness(following).start()
+        h.open(); h.pass(10_000)
+        h.window(true, menuOpen); h.play(20_000)
+        assertEquals(0, h.phone.tapsTried.size + h.phone.backs)
+        assertTrue(h.cover.log.isEmpty())
+    }
+
+    @Test fun `closing Dimmer's menu and opening another one at once gets no press`() {
+        val h = withMenu(onRow = {})
+        h.phone.onTap = { h.window(true, menuOpen); h.phone.sections = emptyList() } // Still empty.
+        h.open(); h.play(250)
+        assertEquals(listOf(MENU), h.phone.tapsTried)
+        h.window(false); h.play(700)
+        h.window(true, menuOpen); h.play(3_000)
+        assertEquals(listOf(MENU), h.phone.tapsTried)
+        assertEquals(0, h.phone.backs)
+    }
+
+    @Test fun `another page that opens instead of the menu is no menu to close`() {
+        val h = withMenu(onRow = {}, onTitle = { window(true); phone.windowClass = "ModalActivity" })
+        h.open(); h.play(20_000)
+        assertEquals(0, h.phone.backs)
+    }
+
+    @Test fun `a menu without the row is closed once, and then the feed is covered`() {
+        val h = withMenu(onRow = {}, onTitle = { window(true) })
+        h.open(); h.play(20_000)
+        assertEquals(listOf(MENU), h.phone.tapsTried)
+        assertEquals(1, h.phone.backs)
+        assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
+        assertTrue(h.notices.isEmpty())
+    }
+
+    @Test fun `a menu that ignores the press is closed as well`() {
+        val h = withMenu(onRow = {})
+        h.open(); h.play(30_000)
+        // A press that went through is believed, so the user is asked nothing and nothing is covered.
+        assertEquals(FOLLOWING_ROW, h.phone.tapsTried[1])
+        assertTrue("${h.phone.tapsTried}", h.phone.tapsTried.size <= 3)
+    }
+
+    @Test fun `opening the menu always leaves a press for the row in it`() {
+        val h = withMenu(onRow = { window(false) })
+        // The title moves twice before it can be pressed.
+        fun moved(by: Int) = SUGGESTED.copy(tap = MENU.copy(bounds = MENU.bounds.copy(left = by)))
+        var reads = 0
+        h.phone.sections = listOf(moved(0))
+        h.phone.duringRead = { if (++reads <= 2 && h.phone.taps == 0) h.phone.sections = listOf(moved(reads)) }
+        h.open(); h.play(20_000)
+        val last = h.phone.tapsTried.last()
+        assertTrue("A menu is never left open: ${h.phone.tapsTried}", last == FOLLOWING_ROW || h.phone.windows.size == 1)
+    }
+
+    @Test fun `when the other feed opens in the same place it isn't covered`() {
+        val h = withMenu(onRow = { window(false, SUGGESTED.copy(tap = MENU)) })
+        h.open(); h.play(30_000)
+        assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
+        assertTrue(h.cover.log.isEmpty())
+    }
+
+    @Test fun `going back from the other feed shows a cover, and no menu again`() {
+        val h = withMenu(onRow = { window(false) })
+        h.open(); h.play(10_000)
+        assertTrue(h.cover.log.isEmpty())
+        h.show(SUGGESTED.copy(tap = MENU)); h.play(10_000)
+        assertEquals(2, h.phone.tapsTried.size)
+        assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
+    }
+
+    @Test fun `nothing flashes up while the app still changes to the other feed`() {
+        val h = withMenu(onRow = { window(false, SUGGESTED.copy(tap = MENU)) })
+        h.open()
+        while (h.phone.tapsTried.size < 2 && h.now() < 20_000) h.play(50)
+        h.play(500)
+        h.show(); h.play(5_000)
+        assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+    }
+
+    @Test fun `a read with gaps never leads to a press`() {
+        val h = onSuggested()
+        h.phone.hasGaps = true
+        h.open(); h.play(20_000)
+        assertEquals(0, h.phone.tapsTried.size)
+        assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
     }
 }

@@ -4,9 +4,11 @@ import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
+import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
 
@@ -22,10 +24,15 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
             val unless = if (entry.section.kind == SectionKind.BUTTON) emptyList() else app.unless
             entry.rules.firstOrNull { screen.matches(it, unless) }
                 ?.let { rule ->
-                    val region = rule.region?.let(screen::region)
+                    val region = when {
+                        rule.region != null -> screen.region(rule.region)
+                        // Pages that fill the screen. When Back is no way out, all of it is covered.
+                        rule.escape == Escape.GO_BACK -> snapshot.window
+                        else -> null
+                    }
                     // Much larger than a button, so whatever it is, hiding it would hide something else.
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
-                    Detection(entry.section, rule.escape, region, rule.tap?.let(screen::tapTarget)?.copy(step = rule.tapStep))
+                    Detection(entry.section, rule.escape, region, rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep))
                 }
         }
     }
@@ -82,9 +89,10 @@ private class Screen(private val snapshot: ScreenSnapshot) {
 
     private fun labelIn(element: Element): String? = (element.position..element.last).firstNotNullOfOrNull { elements[it].node.label }
 
-    /** The first element that matches, or the nearest one around it that can be pressed. Never a whole page. */
-    fun tapTarget(match: NodeMatch): TapTarget? = find(match).firstNotNullOfOrNull { found ->
-        generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.takeIf { isSmall(it.area) }
+    /** The first element that matches, or the nearest one around it that can be pressed. Never a whole page,
+     * but a menu can be a window hardly larger than its rows. */
+    fun tapTarget(match: NodeMatch, anySize: Boolean): TapTarget? = find(match).firstNotNullOfOrNull { found ->
+        generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.takeIf { anySize || isSmall(it.area) }
             ?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds, label = labelIn(found)) }
             // Without a name, anything else in its place would do as well.
             ?.takeIf { it.viewId != null || it.label != null }
@@ -104,6 +112,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.scrollable == null || node.scrollable == match.scrollable) &&
             (match.clickable == null || node.clickable == match.clickable) &&
             (match.index == null || index == match.index) &&
+            (match.minIndex == null || index >= match.minIndex) &&
             (match.last == null || (index == (parent?.node?.children?.size ?: 1) - 1) == match.last) &&
             (match.minChildren == null || node.children.size >= match.minChildren) &&
             (match.maxChildren == null || node.children.size <= match.maxChildren) &&

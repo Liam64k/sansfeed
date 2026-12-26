@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -106,7 +107,7 @@ private fun JsonObject.booleanAt(key: String) = (this[key] as? JsonPrimitive)?.b
 /** Read as a decimal so a number too large for an Int becomes the largest Int, and is then brought into range. */
 private fun JsonObject.intAt(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeUnless { it.isNaN() }?.toInt()
 
-private fun JsonObject.minuteAt(key: String) = intAt(key)?.takeIf { it in 0 until Schedule.MINUTES_A_DAY }
+private fun JsonObject.minuteAt(key: String) = (this[key] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull?.takeIf { it in 0 until Schedule.MINUTES_A_DAY }
 
 private fun <T : Any> JsonArray.known(type: DeserializationStrategy<T>): Set<T> = mapNotNullTo(mutableSetOf()) { it.decodeOrNull(type) }
 

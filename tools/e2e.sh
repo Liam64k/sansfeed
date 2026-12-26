@@ -47,7 +47,8 @@ done
 echo $$ > "$builds/pid"
 SECONDS=0
 device() {
-    local budget=$((900 - SECONDS)) limit=$1
+    # Two live passes over nine apps take about half an hour.
+    local budget=$((${DIMMER_LIVE:-0} == 1 ? 3600 - SECONDS : 900 - SECONDS)) limit=$1
     shift
     (( budget > 0 )) || return 1
     if (( budget < limit )); then limit=$budget; fi

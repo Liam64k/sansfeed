@@ -243,7 +243,7 @@ open class LabActivity : Activity() {
             }
             "feed", "following" -> fill(column("sticky_header_list").apply {
                 strip(frame(if (page == "feed") label("Instagram", "action_bar_title_view").apply { setOnClickListener { openMenu(this) } }
-                    else label("Following", "title_text").apply { contentDescription = "Following" }, "main_feed_action_bar"))
+                    else label("Following", "title_text"), "main_feed_action_bar"))
                 strip(label("Stories", "reels_tray_container", "stories"))
                 fill(rows("list"))
             })

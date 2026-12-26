@@ -298,7 +298,7 @@
                   "minHeight": 0.5
                 },
                 { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
-                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "index": 1 }
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [{"minIndex": 1}, {"labels": ["Subs", "Subscriptions"]}] }
               ],
               "region": {
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -333,7 +333,7 @@
                   "minHeight": 0.5
                 },
                 { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
-                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "index": 1 }
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [{"minIndex": 1}, {"labels": ["Subs", "Subscriptions"]}] }
               ],
               "region": {
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -806,7 +806,7 @@
           "rules": [
             {
               "escape": "GO_BACK",
-              "all": [{"ids": ["map_screen_features", "mapview", "map_search_bar", "map_layer_selector"]}],
+              "all": [{ "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 }],
               "unless": [
                 { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 }
               ],

@@ -566,7 +566,7 @@ class SlowPhoneTest {
         h.play(60_000)
         assertTrue("${page.spent - before} ms in a minute", page.spent - before in 20_000..34_000)
         // But at once when a page opens in the middle of such a rest.
-        while (h.phone.reads.last() + 2_500 != h.now()) h.play(50)
+        while (h.now() - h.phone.reads.last() !in 2_450..2_500) h.play(50)
         page.refusesAfter = null
         h.session.onWindows(fresh = true); h.pass(200)
         assertTrue(h.cover.areas.isNotEmpty())

@@ -44,7 +44,9 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     val canGoBack: Boolean get() = backTries < arrival.mostBackTries
     /** How often the app's own way out was pressed. */
     var taps = 0
-    val canTap: Boolean get() = taps < MOST_TAPS
+    fun mayTap(times: Int): Boolean = taps + times <= MOST_TAPS
+    /** A menu led to the other feed, and this one hasn't been away since. So it is that one, in the same place. */
+    var ledAway = false
     private var windowId = sighting.windowId
     private var missingSince: Long? = null
     private var missingForSure = false
@@ -53,6 +55,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
 
     fun seen(detection: Detection, sighting: Sighting) {
         this.detection = detection
+        if (missingForSure) ledAway = false
         windowId = sighting.windowId
         seenAt = sighting.endedAt
         detection.region?.takeUnless { it.isEmpty }?.let {

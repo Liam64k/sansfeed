@@ -53,6 +53,7 @@ class RandomUseTest {
         val random = Random(seed)
         val h = Harness(random.settings()).start()
         var inFront = 0L
+        var menuAt = Long.MIN_VALUE / 2
 
         fun blockedNow(section: Section): Boolean {
             val all = h.settings.value
@@ -65,13 +66,16 @@ class RandomUseTest {
         h.phone.onBack = {
             assertTrue("Back outside the app, seed $seed", mayAct())
             assertTrue("Back from ${h.phone.sections}, seed $seed",
-                h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) })
+                h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) || it.tap == FOLLOWING_ROW } ||
+                    // A menu that Dimmer opened itself and can't use.
+                    h.now() - menuAt < 5_000)
             when (random.nextInt(4)) {
                 0 -> h.show()
                 1 -> h.phone.windows = listOf(app(LAUNCHER))
             }
         }
         h.phone.onTap = { target: TapTarget ->
+            if (target == MENU) menuAt = h.now()
             assertTrue("Tap outside the app, seed $seed", mayAct())
             assertTrue("Tap on ${h.phone.sections}, seed $seed",
                 h.phone.sections.any { it.escape == Escape.TAP && it.tap == target && blockedNow(it.section) })

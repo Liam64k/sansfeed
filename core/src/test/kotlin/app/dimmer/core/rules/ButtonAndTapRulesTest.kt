@@ -136,4 +136,40 @@ class ButtonAndTapRulesTest {
         assertEquals(TapTarget("home_tab_following", VIEW, Bounds(400, 60, 800, 200)), home("home_tab_home").tapFor(Section.REDDIT_SUGGESTED))
         for (open in listOf("home_tab_following", null)) assertEquals("$open", listOf(Section.REDDIT_HOME), home(open).sections())
     }
+
+    // Found in the review of version 2
+
+    @Test fun `the row is found in a menu window hardly larger than it`() {
+        val window = Bounds(40, 280, 521, 610)
+        val items = Array(2) { node("context_menu_item", Bounds(40, 280 + it * 154, 521, 434 + it * 154), type = BUTTON, clickable = true) }
+        val list = node("context_menu_options_list", window, *items, type = RECYCLER)
+        val menu = ScreenSnapshot(INSTAGRAM, null, window, root = node(null, window, list))
+        assertEquals(items[0].bounds, menu.tapFor(Section.INSTAGRAM_SUGGESTED)?.bounds)
+    }
+
+    @Test fun `YouTube's other tabs inside Home are left alone, wherever Subs is`() {
+        fun home(open: String) = screen(YOUTUBE,
+            node("results", row(367, 2200), scrollable = true),
+            node("toolbar_container", row(0, 232), node("youtube_logo", Bounds(0, 97, 363, 232))),
+            node("tabs_bar", row(232, 367), *listOf("Home", "Music", "Subs", "Live").mapIndexed { i, name ->
+                node("tabs_bar_text_tab_view", Bounds(i * 200, 232, i * 200 + 200, 367), type = BUTTON, label = name, clickable = true, selected = name == open)
+            }.toTypedArray()),
+            node("pivot_bar", row(2211, 2337), node(null, row(2211, 2337), *Array(5) {
+                node(null, Bounds(it * 216, 2211, it * 216 + 216, 2337), type = BUTTON, selected = it == 0, clickable = true)
+            }, type = LINEAR)))
+        assertEquals(listOf(Section.YOUTUBE_HOME, Section.YOUTUBE_SUGGESTED), home("Home").sections())
+        for (tab in listOf("Music", "Subs", "Live")) assertEquals(tab, emptyList<Section>(), home(tab).sections())
+    }
+
+    @Test fun `pages known only by their window are covered whole when Back is no way out`() {
+        val live = screen("com.zhiliaoapp.musically", node(null, PHONE), windowClass = "com.ss.android.ugc.aweme.live.LivePlayActivity")
+        assertEquals(PHONE, live.regionOf(Section.TIKTOK_LIVE))
+        val story = screen(FACEBOOK, node(null, row(80, 100), type = "android.widget.ProgressBar"), node(null, row(2200, 2337), type = EDIT_TEXT), windowClass = "com.facebook.stories.viewer.activity.StoryViewerActivity")
+        assertEquals(PHONE, story.regionOf(Section.FACEBOOK_STORIES))
+    }
+
+    @Test fun `a small map on another page of Snapchat isn't the Map`() {
+        assertEquals(listOf(Section.SNAPCHAT_MAP), screen(snapchat, node("mapview", row(0, 2200))).sections())
+        assertEquals(emptyList<Section>(), screen(snapchat, node("mapview", row(900, 1300))).sections())
+    }
 }

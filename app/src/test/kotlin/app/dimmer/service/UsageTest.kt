@@ -129,6 +129,16 @@ class UsageTest {
         assertEquals(listOf(3_000L), h.usage.adds.flatten().map { it.durationMillis })
     }
 
+    @Test fun `what couldn't be saved is tried again after the service stopped`() {
+        val h = Harness().start()
+        h.usage.failing = true
+        h.open(); h.pass(20_000)
+        h.session.stop(); h.pass(1_000)
+        h.usage.failing = false
+        h.pass(3 * MINUTE)
+        assertEquals(20_000L, h.usage.on("2026-03-10"))
+    }
+
     @Test fun `time is saved every minute while the phone rings`() {
         val h = Harness().start()
         h.open(); h.pass(55_000)

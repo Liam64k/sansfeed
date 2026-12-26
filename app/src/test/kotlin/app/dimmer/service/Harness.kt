@@ -17,6 +17,7 @@ import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
+import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.data.SettingsStore
 import app.dimmer.data.Stretch
@@ -71,8 +72,8 @@ internal val REELS_BUTTON = Detection(Section.INSTAGRAM_REELS_BUTTON, Escape.COV
 
 /** The app's own ways to the feed of people you follow. */
 internal val FOLLOWING_TAB = TapTarget("following_tab", "android.widget.TextView", Bounds(540, 100, 1080, 200))
-internal val MENU = TapTarget("title_logo", "android.widget.ImageView", Bounds(300, 100, 780, 200))
-internal val FOLLOWING_ROW = TapTarget("menu_row", "android.widget.Button", Bounds(300, 200, 780, 300))
+internal val MENU = TapTarget("title_logo", "android.widget.ImageView", Bounds(300, 100, 780, 200), TapStep.OPENS_MENU)
+internal val FOLLOWING_ROW = TapTarget("menu_row", "android.widget.Button", Bounds(300, 200, 780, 300), TapStep.IN_MENU)
 internal val SUGGESTED = Detection(Section.INSTAGRAM_SUGGESTED, Escape.TAP, Bounds(0, 200, 1080, 2200), FOLLOWING_TAB)
 
 internal fun app(packageName: String, bounds: Bounds = SCREEN, layer: Int = 1, focused: Boolean = true, pip: Boolean = false, id: Int = packageName.hashCode()) =

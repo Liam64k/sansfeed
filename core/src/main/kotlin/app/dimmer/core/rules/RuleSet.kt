@@ -138,6 +138,8 @@ internal data class NodeMatch(
     val clickable: Boolean? = null,
     /** Position among its siblings, starting at 0. */
     val index: Int? = null,
+    /** Or at least this one. */
+    val minIndex: Int? = null,
     /** Whether it comes last among its siblings. */
     val last: Boolean? = null,
     val minChildren: Int? = null,
@@ -164,7 +166,7 @@ internal data class NodeMatch(
         require(this != EMPTY) { "a matcher without conditions would match everything" }
         require(!says || saysWhatItIs) { "a matcher with only a size, place or \"not selected\" fits almost every screen" }
         require((ids + labelPrefixes + labels + classNames + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
-        require(index == null || index >= 0) { "an index starts at 0" }
+        require(listOfNotNull(index, minIndex).all { it >= 0 }) { "an index starts at 0" }
         require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }

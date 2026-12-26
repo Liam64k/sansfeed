@@ -163,6 +163,17 @@ class SectionUsageTest {
         assertEquals(260_000L, h.usage.total())
     }
 
+    @Test fun `a dialog over a section counts for it only for a moment`() {
+        val h = Harness().start()
+        h.phone.sections = listOf(FEED)
+        h.open(); h.play(20_000)
+        h.phone.sections = emptyList()
+        h.windows(app(INSTAGRAM, layer = 2, id = 77), app(INSTAGRAM, focused = false)); h.play(5 * MINUTE)
+        h.leave(); h.pass(5_000)
+        assertTrue("${h.usage.of(INSTAGRAM_FEED)}", h.usage.of(INSTAGRAM_FEED) in 20_000L..33_000L)
+        assertEquals(320_000L, h.usage.total())
+    }
+
     @Test fun `removing the app discards the time of all its sections`() {
         val h = Harness().start()
         h.phone.sections = listOf(FEED)
