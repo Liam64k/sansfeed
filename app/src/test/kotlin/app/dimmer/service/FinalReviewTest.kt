@@ -7,6 +7,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
 import app.dimmer.data.UsageStore
@@ -480,5 +481,46 @@ class FinalReviewTest {
         h.phone.call = CallState.NONE; h.pass(1_500)
         assertNotNull(h.pause.showing)
         assertEquals(0, h.phone.homes)
+    }
+
+    private val popUp = app(CHROME, Bounds(500, 1200, 1060, 2100), layer = 2, focused = false)
+
+    @Test fun `with a small pop-up window over the app, everything works as usual`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.windows(app(INSTAGRAM), popUp); h.pass(3_000)
+        h.phone.onBack = { h.phone.sections = emptyList() }
+        h.show(REELS); h.pass(500)
+        assertEquals(1, h.phone.backs)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(3_500, h.usage.on("2026-03-10"))
+
+        val waits = Harness(opening).start()
+        waits.windows(app(INSTAGRAM), popUp)
+        assertNotNull(waits.pause.showing)
+        waits.pause.tapNotNow()
+        assertEquals(1, waits.phone.homes)
+    }
+
+    @Test fun `while the pop-up window is being used, nothing is pressed and it isn't covered`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.windows(app(INSTAGRAM), popUp); h.pass(3_000)
+        h.windows(popUp.copy(focused = true), app(INSTAGRAM, focused = false))
+        h.show(REELS); h.play(2_000)
+        assertEquals(0, h.phone.backs)
+        assertTrue(h.cover.areas.isEmpty())
+        h.phone.onBack = { h.phone.sections = emptyList() }
+        h.windows(app(INSTAGRAM), popUp); h.play(1_000)
+        assertEquals(1, h.phone.backs)
+    }
+
+    @Test fun `a full-screen window over the app means it isn't in use, whatever has the focus`() {
+        val h = Harness(blocked(INSTAGRAM_REELS).copy(waitBeforeOpening = true)).start()
+        h.open()
+        assertNotNull(h.pause.showing)
+        h.windows(app(INSTAGRAM), app(DIALER, layer = 2, focused = false))
+        h.show(REELS); h.play(3_000)
+        assertNull(h.pause.showing)
+        assertTrue(h.cover.areas.isEmpty())
+        assertEquals(0, h.phone.backs + h.phone.homes)
     }
 }
