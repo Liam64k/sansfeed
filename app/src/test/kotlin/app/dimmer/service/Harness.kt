@@ -77,7 +77,7 @@ internal class Harness(
     inner class Clock : SessionClock {
         var zoneNow = zone
         var wallOffset = LocalDateTime.parse(this@Harness.startAt).atZone(zone).toInstant().toEpochMilli() - BOOTED
-        override fun elapsed() = BOOTED + scheduler.currentTime
+        override fun elapsed() = BOOTED + scheduler.currentTime + phone.spent
         override fun wall() = elapsed() + wallOffset
         override fun zone() = zoneNow
     }
@@ -92,6 +92,12 @@ internal class Harness(
         var sections = listOf<Detection>()
         /** What Android remembers, when that is out of date. Only a fresh read finds [sections]. */
         var sectionsRemembered: List<Detection>? = null
+        /** Time that reading slow pages has taken, which the scheduler knows nothing about. */
+        val spent get() = pages.sumOf { it.spent }
+        private val pages = mutableSetOf<SlowPage>()
+        /** Used instead of [screen] and read by the real reader. [sections] are found once the element "section" was read. */
+        var page: SlowPage? = null
+            set(value) { field = value; value?.let(pages::add) }
         var complete = true
         var screen = ScreenNode(children = List(40) { ScreenNode() })
         var windowClass: String? = "MainActivity"
@@ -120,6 +126,13 @@ internal class Harness(
         override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
+            page?.let { page ->
+                val shot = SnapshotReader({ clock.elapsed() }).readWindow(
+                    fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
+                )
+                detected = if (shot != null && shot.root.children.any { it.viewId == "section" }) sections else emptyList()
+                return shot
+            }
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections
@@ -195,10 +208,15 @@ internal class Harness(
         fun lateTapNotNow() = callbacks!!.second()
     }
 
-    class FakeCover : CoverOverlay {
+    inner class FakeCover : CoverOverlay {
+        var firstShownAt: Long? = null
         var areas = emptyList<CoverArea>()
         var onOpen: (Section) -> Unit = {}
-        override fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit) { this.areas = areas; this.onOpen = onOpen }
+        override fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit) {
+            if (firstShownAt == null) firstShownAt = clock.elapsed()
+            this.areas = areas
+            this.onOpen = onOpen
+        }
         override fun hide() { areas = emptyList() }
     }
 
@@ -369,3 +387,39 @@ internal class Harness(
 
 internal fun blocked(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.BLOCK })
 internal fun waiting(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.WAIT })
+
+/** A page of an app that takes [millisEach] to answer for every element that Android has no copy of. */
+internal class SlowPage(
+    private val size: Int,
+    private val millisEach: Long,
+    private val visibleFrom: Long = 0L,
+    private val sectionAt: Int = size - 1,
+) {
+    var spent = 0L
+    private val copied = mutableSetOf<Int>()
+    private var rememberedVisible: Boolean? = null
+
+    fun top(fresh: Boolean, now: Long): UiNode {
+        if (fresh) { copied.clear(); rememberedVisible = null }
+        val visible = rememberedVisible ?: (now >= visibleFrom).also { rememberedVisible = it }
+        return Element("root", size, visible)
+    }
+
+    /** The app reports a change, after which Android asks for a few elements again. */
+    fun changed() { copied -= setOf(1, 2, 3) }
+
+    private inner class Element(name: String, override val childCount: Int, override val visible: Boolean = true) : UiNode {
+        override val resourceName = "app:id/$name"
+        override val className = "android.view.View"
+        override val label: String? = null
+        override val editable = false
+        override val bounds = SCREEN
+        override val selected = false
+        override val scrollable = false
+        override val clickable = false
+        override fun child(index: Int): UiNode {
+            if (copied.add(index)) spent += millisEach
+            return Element(if (index == sectionAt) "section" else "item$index", 0)
+        }
+    }
+}

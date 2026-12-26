@@ -578,7 +578,7 @@ class FinalReviewTest {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
         h.phone.screen = ScreenNode(visible = false)
         h.open(); h.pass(60_000)
-        assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 20)
+        assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 35)
         // Android can call a window invisible for a long time and never report that it isn't any more.
         h.phone.screen = ScreenNode(children = List(40) { ScreenNode() })
         h.phone.sections = listOf(REELS); h.pass(6_000)
