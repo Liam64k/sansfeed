@@ -18,6 +18,8 @@ internal class UsageMeter(
     private val saves: SaveQueue,
     private val scope: CoroutineScope,
     private val clock: SessionClock,
+    /** False once an app was removed. Its time may have been deleted, and a late write would bring it back. */
+    private val mayWrite: suspend (SocialApp) -> Boolean,
     /** Saved time has been read or has changed. */
     private val onLoaded: () -> Unit,
 ) {
@@ -57,6 +59,10 @@ internal class UsageMeter(
         val day = day?.takeIf { it.checked } ?: return null
         return (day.saved ?: 0L) + day.unsaved + (stretch?.let { clock.elapsed() - it.startElapsed } ?: 0L)
     }
+
+    /** Counts from the start of the stretch, so other timers can't push it back. */
+    fun millisUntilSave(): Long =
+        stretch?.let { SAVE_EVERY_MILLIS - (clock.elapsed() - it.startElapsed) } ?: SAVE_EVERY_MILLIS
 
     fun open(app: SocialApp) {
         close()
@@ -141,8 +147,8 @@ internal class UsageMeter(
     }
 
     private fun record(piece: Piece) = saves.add {
-        if (piece.day.discarded) return@add
         try {
+            if (piece.day.discarded || !mayWrite(piece.day.app)) return@add
             store.add(piece.day.app, piece.endWall, piece.duration)
         } catch (e: Exception) {
             // Still counted for this visit after the last try, only no longer saved.

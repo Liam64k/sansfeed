@@ -27,7 +27,13 @@ internal interface Phone {
 }
 
 /** How much a list of windows may rely on what Android remembers in this process. */
-internal enum class Look { QUICK, FRESH, BEFORE_ACTING }
+internal enum class Look {
+    QUICK,
+    FRESH,
+    /** Events have had time to name every new window, so one that is still unnamed may be asked. */
+    SETTLED,
+    BEFORE_ACTING,
+}
 
 /** What Android should tell the service about. */
 internal enum class Listening {
@@ -64,6 +70,8 @@ internal data class WindowFacts(
     val layer: Int,
     val focused: Boolean = false,
     val pictureInPicture: Boolean = false,
+    /** An event will probably name the app soon. */
+    val unnamed: Boolean = false,
 )
 
 internal data class AppWindow(val id: Int, val packageName: String, val bounds: Bounds)

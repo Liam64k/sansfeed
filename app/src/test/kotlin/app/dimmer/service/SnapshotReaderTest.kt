@@ -70,6 +70,16 @@ class SnapshotReaderTest {
         assertFalse(read(Node("root", List(10) { Node() }), slow).complete)
     }
 
+    @Test fun `elements that are gone count towards the limit too`() {
+        var calls = 0
+        val root = object : UiNode by Node() {
+            override val childCount = 2_000
+            override fun child(index: Int): UiNode? { calls++; return null }
+        }
+        assertFalse(SnapshotReader({ 0L }).read(root, INSTAGRAM, null, SCREEN).complete)
+        assertTrue("$calls", calls < 600)
+    }
+
     @Test fun `what is typed is left out and long labels are cut`() {
         val shot = read(Node("root", listOf(Node("message", label = "secret", editable = true), Node("post", label = "x".repeat(500)))))
         assertNull(shot.root.find("message")!!.label)

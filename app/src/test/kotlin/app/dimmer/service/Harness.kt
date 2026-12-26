@@ -108,6 +108,7 @@ internal class Harness(
             windowLooks++
             val real = (if (look != Look.QUICK) windowsWhenFresh else null) ?: windows
             if (pause.showing == null) return real
+            if (pause.leaving) return listOf(ownOverlay(focused = false)) + real
             return listOf(ownOverlay()) + real.map { it.copy(focused = false) }
         }
         override fun call() = call
@@ -120,7 +121,12 @@ internal class Harness(
             return snapshot.takeIf { readable }
         }
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
-        override fun back() { log += "back"; onBack() }
+        override fun back() {
+            // As measured on a phone: the pause can keep the focus for a moment after it is gone, and swallows Back.
+            if (pause.goneAt.let { it != null && now() - it < 100 }) { log += "lost back"; return }
+            log += "back"
+            onBack()
+        }
         override fun home() { log += "home"; onHome() }
         override fun listen(level: Listening) { this.level = level }
     }
@@ -139,13 +145,22 @@ internal class Harness(
             showing = request
             callbacks = onUnlock to onLeave
         }
-        override fun hide() { showing = null }
+        var goneAt: Long? = null
+        /** "Not now" was tapped. The real one gives up the focus and calls back a moment later. */
+        var leaving = false
+        override fun hide() {
+            if (showing != null) goneAt = now()
+            showing = null
+            leaving = false
+        }
+        fun startNotNow() { check(showing != null); leaving = true }
+        fun finishNotNow() { if (leaving) tapNotNow() }
         fun tapOpen() = tap { it.first }
         fun tapNotNow() = tap { it.second }
         /** Like the real one, it goes away before the callback runs. */
         private fun tap(which: (Pair<() -> Unit, () -> Unit>) -> () -> Unit) {
             check(showing != null) { "No pause to tap" }
-            showing = null
+            hide()
             which(callbacks!!)()
         }
         /** A tap that was already on its way when the overlay was hidden. */
@@ -235,6 +250,8 @@ internal class Harness(
     val captures = FakeCaptures()
     val notices = mutableListOf<Section>()
     var detected = listOf<Detection>()
+    /** The package names the detector was given. */
+    val detectedIn = mutableListOf<String>()
     var detectorFails = false
     var decisions = 0
     val settings = MutableStateFlow(
@@ -250,7 +267,10 @@ internal class Harness(
         override val usage get() = this@Harness.usage
         override val unlocks get() = this@Harness.unlocks
         override val greyscale get() = grey
-        override val detector = SectionDetector { if (detectorFails) error("bad rule") else detected }
+        override val detector = SectionDetector {
+            detectedIn += it.packageName
+            if (detectorFails) error("bad rule") else detected
+        }
         private val real = DefaultDecisionEngine()
         override val engine = app.dimmer.core.engine.DecisionEngine { decisions++; real.decide(it) }
     }

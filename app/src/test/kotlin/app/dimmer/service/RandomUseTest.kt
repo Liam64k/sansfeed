@@ -46,7 +46,11 @@ class RandomUseTest {
                 10, 11 -> h.show(listOf(REELS, REELS_NO_REGION).random(random))
                 12 -> h.show(EXPLORE)
                 13 -> h.show()
-                14 -> if (h.pause.showing != null) if (random.nextBoolean()) h.pause.tapOpen() else h.pause.tapNotNow()
+                14 -> if (h.pause.showing != null) when (random.nextInt(3)) {
+                    0 -> h.pause.tapOpen()
+                    1 -> h.pause.tapNotNow()
+                    else -> h.pause.startNotNow()
+                }
                 15 -> { h.phone.usable = random.nextBoolean(); h.session.onWindows() }
                 16 -> { h.phone.call = CallState.entries.random(random); h.session.onClockOrCallChanged() }
                 17 -> h.settings.value = if (random.nextInt(3) == 0) removed else added
@@ -65,6 +69,7 @@ class RandomUseTest {
             if (left) assertFalse("Grey after leaving, seed $seed", h.grey.on)
             if (here) inFront += wait
             h.pass(wait)
+            h.pause.finishNotNow()
         }
         h.settings.value = added
         h.phone.usable = true
@@ -74,6 +79,7 @@ class RandomUseTest {
         val backs = h.phone.backs
         h.pass(600_000)
         assertEquals(backs, h.phone.backs)
+        assertFalse("Back while the pause still had the focus, seed $seed", "lost back" in h.phone.log)
         h.session.stop(); h.pass(0)
     }
 }

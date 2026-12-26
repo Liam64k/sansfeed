@@ -112,6 +112,23 @@ class UsageTest {
         assertTrue(h2.usage.adds.isEmpty())
     }
 
+    @Test fun `queued time isn't written after the service stopped and the app was removed`() {
+        val h = Harness().start()
+        h.usage.slow = 2_000
+        h.open(); h.pass(3_000)
+        h.session.stop() // Loading is still under way, so the save waits.
+        h.settings.value = h.settings.value.copy(apps = emptyMap())
+        h.pass(20_000)
+        assertTrue(h.usage.adds.isEmpty())
+    }
+
+    @Test fun `other timers don't push back the save`() {
+        val h = Harness().start()
+        h.open(); h.pass(59_000)
+        h.session.onClockOrCallChanged(); h.pass(1_000)
+        assertEquals(MINUTE, h.usage.on("2026-03-10"))
+    }
+
     @Test fun `the pause, the shade, a dialog, the lock screen and picture in picture don't count`() {
         val h = Harness(AppSettings(waitBeforeOpening = true)).start()
         h.open(); h.pass(30_000)
@@ -316,5 +333,9 @@ class UsageTest {
         h.open(LAUNCHER); h.open(); h.pass(500); h.open(LAUNCHER)
         assertEquals("left", h.captures.log.last())
         assertTrue("capture" in h.captures.log)
+        h.open(); h.pass(500)
+        assertEquals("capture", h.captures.log.last())
+        h.windows(app("com.android.permissioncontroller", layer = 2), app(INSTAGRAM, focused = false))
+        assertEquals("A dialog hides it", "left", h.captures.log.last())
     }
 }
