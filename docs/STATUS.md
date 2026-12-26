@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 02:32
+Updated: 26 December 2026, 02:54
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Updated: 26 December 2026, 02:32
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 110ed36. In work: an outdated page marked invisible must not count as an empty one. Left after that: how fast Reels is left, measured on the phone | subagent | t4-service |
-| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, TalkBack and ringing calls (pause gone in 0.8 and 0.5 s, countdown carries on after) pass. Left: waiting cover with Open, leak test, TalkBack on covers, refused windows | subagent | t5-overlays |
+| 4 Watcher service | merged up to 167809f: a page Android wrongly calls invisible is read again and never counts as empty; covers make way for a pop-up in use. Left, on the phone: what Android reports under a cover and a keyboard, how fast Reels is left | subagent | t4-service |
+| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, ringing calls and the leak test pass. Left: waiting cover with Open, TalkBack on the pause and on a cover, refused windows, then removing its test apps | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | merged up to 3bce597: no more empty page after choosing Dark or at the start. Left: a recording of that on the phone, then pictures of every screen | subagent | t8-interface |

@@ -25,6 +25,6 @@ Codex read 110ed36 (small windows of other apps) and 3bce597 (change of theme) a
 
 | Finding | Verdict |
 |---|---|
-| A cover can take taps meant for a small window that overlaps it a little | Accepted, being fixed: a fixed tolerance instead of 2% of the cover |
+| A cover can take taps meant for a small window that overlaps it a little | Fixed: a fixed tolerance instead of 2% of the cover |
 | A pause doesn't make way for a small window that opens without focus | Rejected: the pause would come straight back and flicker. "Not now" works |
 | White start on Android 10 and 11 with Dark chosen | Known gap: Android draws it before Dimmer runs |

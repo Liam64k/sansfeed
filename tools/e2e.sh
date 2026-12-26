@@ -41,6 +41,8 @@ device() {
     timeout -k 3 "$limit" "$adb" -s emulator-5554 "$@" | tr -d '\r'
 }
 [[ $(device 10 shell getprop ro.kernel.qemu) == 1 ]] || fail 'requires emulator-5554'
+# Android's own error message in front of everything would fail every check.
+[[ $(device 20 shell dumpsys window) != *"mCurrentFocus="*"Not Responding"* ]] || fail 'the virtual phone itself is stuck, restart it'
 install_debug() {
     local result
     result=$(device 45 install -r -t "$2") && [[ $result == *Success* ]] || return 1
