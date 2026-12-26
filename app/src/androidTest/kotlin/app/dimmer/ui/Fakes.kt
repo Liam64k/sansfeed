@@ -49,6 +49,7 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override fun isProven(section: Section) = true
     }
     private val phone = object : PhoneInfo {
+        override fun installed() = installed
         override fun installedIcons() = installed.associateWith { ImageBitmap(8, 8) }
         override fun accessOn() = accessOn
         override fun greyscaleAllowed() = true

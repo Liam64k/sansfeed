@@ -33,7 +33,8 @@ import java.time.LocalDate
 
 /** What the interface asks the phone. */
 interface PhoneInfo {
-    /** The real icon of every supported app on this phone. An app that isn't installed is missing from the map. */
+    fun installed(): Set<SocialApp>
+    /** The real icons of installed apps. One that can't be loaded is missing, and its app gets a letter instead. */
     fun installedIcons(): Map<SocialApp, ImageBitmap>
     /** True when Dimmer's switch in Android's Accessibility settings is on. */
     fun accessOn(): Boolean
@@ -49,6 +50,17 @@ interface PhoneInfo {
 class Phone(private val context: Context) : PhoneInfo {
     private val service = ComponentName(context.packageName, SERVICE_CLASS)
 
+    override fun installed(): Set<SocialApp> = SocialApp.entries.filterTo(mutableSetOf()) { app ->
+        AppPackages.of(app).any { name ->
+            try {
+                context.packageManager.getApplicationInfo(name, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+    }
+
     override fun installedIcons(): Map<SocialApp, ImageBitmap> {
         // Drawn at the largest size used on screen, so it is never scaled up.
         val px = (48 * context.resources.displayMetrics.density).toInt()
@@ -59,7 +71,7 @@ class Phone(private val context: Context) : PhoneInfo {
                 } catch (_: PackageManager.NameNotFoundException) {
                     null
                 } catch (_: RuntimeException) {
-                    // An icon that can't be drawn hides one app, not all of them.
+                    // Costs one app its icon, not all of them.
                     null
                 }
             }?.let { app to it }

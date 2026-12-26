@@ -1,5 +1,6 @@
 package app.dimmer.ui
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -80,6 +81,19 @@ class AppPageTest {
         waitFor(hasText("used 0\u00A0min today", substring = true))
         fakes.usedMillis.value = 24 * 60_000L
         waitFor(hasText("used 24\u00A0min today", substring = true))
+    }
+
+    /** At this density an icon has no size, so none can be drawn. */
+    @Test fun anAppWhoseIconCannotBeDrawnIsStillInstalled() {
+        val here = Phone(rule.activity).installedIcons().keys
+        assertTrue("needs an app or practice app", here.isNotEmpty())
+        val tiny = Configuration(rule.activity.resources.configuration).apply { densityDpi = 1 }
+        val phone = Phone(rule.activity.createConfigurationContext(tiny))
+        assertTrue(phone.installedIcons().isEmpty())
+        saved.value = saved.value.copy(apps = here.associateWith { AppSettings() })
+        start(fakes.model(phone))
+        waitFor(hasText(here.first().displayName))
+        assertEquals(0, count("Not installed"))
     }
 
     private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size

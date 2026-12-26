@@ -95,7 +95,8 @@ class DimmerViewModelTest {
     private var refusing = false
     private fun <T> answer(value: T): T = if (refusing) throw SecurityException("service unavailable") else value
     private val phone = object : PhoneInfo {
-        override fun installedIcons(): Map<SocialApp, ImageBitmap> = answer(emptyMap())
+        override fun installed() = answer(setOf(SocialApp.INSTAGRAM))
+        override fun installedIcons(): Map<SocialApp, ImageBitmap> = throw IllegalStateException("no icon can be drawn")
         override fun accessOn() = answer(true)
         override fun greyscaleAllowed() = answer(allowed)
         override fun messageMillis(millis: Long) = answer(millis)
@@ -275,6 +276,12 @@ class DimmerViewModelTest {
         refusing = false
         model.refresh()
         assertTrue(model.snapshot.value!!.phone.accessOn)
+    }
+
+    @Test fun `an app without an icon is still installed`() = test {
+        val facts = model().snapshot.value!!.phone
+        assertEquals(setOf(SocialApp.INSTAGRAM), facts.installed)
+        assertTrue(facts.icons.isEmpty())
     }
 
     @Test fun `used today follows the calendar day`() = test {

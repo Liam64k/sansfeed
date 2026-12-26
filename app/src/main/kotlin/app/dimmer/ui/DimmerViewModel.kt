@@ -166,8 +166,11 @@ class DimmerViewModel(
         viewModelScope.launch {
             asked.value = withContext(background) {
                 greyscaleAllowed.value = ask(false) { greyscaleAllowed() }
-                val icons = ask(emptyMap()) { installedIcons() }
-                PhoneFacts(icons = icons, installed = icons.keys, accessOn = ask(false) { accessOn() })
+                PhoneFacts(
+                    icons = ask(emptyMap()) { installedIcons() },
+                    installed = ask(emptySet()) { installed() },
+                    accessOn = ask(false) { accessOn() },
+                )
             }
             // A failure here shows up as settings that can't be loaded.
             servicesOrNull()?.greyscale?.refresh()
