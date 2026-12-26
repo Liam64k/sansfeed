@@ -12,8 +12,18 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+/** The ways to turn this phone grey, the best first. [mode] is null where Android has none. */
+internal fun greyRoutes(colorCorrection: GreyRoute, mode: GreyRoute?, manufacturer: String): List<GreyRoute> =
+    listOfNotNull(colorCorrection, if (mode != null && manufacturer.equals("samsung", ignoreCase = true)) OffOnly(mode) else mode)
+
+/** Samsung accepts the mode but leaves the screen in colour. Version 0.2.0 may have left it on, so it can still be ended. */
+private class OffOnly(private val route: GreyRoute) : GreyRoute by route {
+    override fun availability() = GreyscaleAvailability.UNSUPPORTED
+    override fun turnOn() = false
+}
+
 /**
- * Turns the whole screen grey, with an Android mode where possible and colour correction where a computer allowed it.
+ * Turns the whole screen grey, with colour correction where a computer allowed it and otherwise with an Android mode.
  *
  * Both outlive our process, so grey is undone in several places: before a crash or shutdown ends the process, and
  * by [recover] when it starts again, which [GreyscaleLifeline] and [GreyscaleRecoveryReceiver] make happen.
@@ -35,11 +45,8 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
                     threads.schedule(task, delayMillis, TimeUnit.MILLISECONDS)
                 }
             }
-            val routes = buildList {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) add(ModeRoute(context))
-                add(ColorCorrectionRoute(context))
-            }
-            return GreyscaleController(routes, worker).also {
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) ModeRoute(context) else null
+            return GreyscaleController(greyRoutes(ColorCorrectionRoute(context), mode, Build.MANUFACTURER), worker).also {
                 endBeforeCrash(it)
                 watch(context, it)
             }

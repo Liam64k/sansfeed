@@ -383,6 +383,7 @@ class StateTest {
             GreyStatus.READY to "Greyscale",
             GreyStatus.NEEDS_ACCESS to "Greyscale needs access",
             GreyStatus.MODE_OFF to "Greyscale is off in Android",
+            GreyStatus.NEEDS_COMPUTER to "Greyscale needs a computer",
             GreyStatus.UNSUPPORTED to null,
         )
         assertEquals(GreyStatus.entries.toSet(), expected.keys)
@@ -394,6 +395,13 @@ class StateTest {
             assertEquals(words ?: Words.ALL_APPS, homeState(both, phone.copy(greyscale = status), few).allApps)
             assertEquals(status == GreyStatus.READY, home.apps.single().face.grey)
         }
+    }
+
+    @Test fun `the command names the build that is running`() {
+        assertEquals(
+            "adb shell pm grant app.dimmer.debug android.permission.WRITE_SECURE_SETTINGS",
+            Words.greyscaleCommand("app.dimmer.debug"),
+        )
     }
 
     @Test fun `short video greyscale isn't mentioned while those videos are blocked`() {

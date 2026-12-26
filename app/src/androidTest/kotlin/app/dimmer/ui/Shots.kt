@@ -121,6 +121,7 @@ fun shots(s: Samples): List<Shot> {
         Shot("app-one-part") { Rules(s, SocialApp.TIKTOK) },
         Shot("app-greyscale-needs-access", up("Greyscale")) { Rules(s, SocialApp.INSTAGRAM, GreyStatus.NEEDS_ACCESS) },
         Shot("app-greyscale-mode-off", up("Greyscale")) { Rules(s, SocialApp.INSTAGRAM, GreyStatus.MODE_OFF) },
+        Shot("app-greyscale-needs-computer", up("Greyscale")) { Rules(s, SocialApp.INSTAGRAM, GreyStatus.NEEDS_COMPUTER) },
         Shot("app-greyscale-unsupported", up("Greyscale")) { Rules(s, SocialApp.INSTAGRAM, GreyStatus.UNSUPPORTED) },
         Shot("app-sheet-greyscale", open("Greyscale")) { Rules(s, SocialApp.INSTAGRAM) },
         Shot("app-sheet-greyscale-videos-blocked", open("Greyscale")) { Rules(s, SocialApp.REDDIT) },
@@ -135,6 +136,7 @@ fun shots(s: Samples): List<Shot> {
         Shot("schedules-empty") { SchedulesScreen(emptyList(), {}, { _, _ -> }, {}, {}) },
         Shot("schedule-new") { ScheduleNew(s) },
         Shot("schedule-new-no-access", open("Greyscale")) { ScheduleNew(s, GreyStatus.NEEDS_ACCESS) },
+        Shot("schedule-dialog-greyscale-computer", open("Greyscale")) { ScheduleNew(s, GreyStatus.NEEDS_COMPUTER) },
         Shot("schedule-new-24h") { ScheduleNew(s, clock24 = true) },
         Shot("schedule-edit") { ScheduleEdit(s) },
         Shot("schedule-edit-bottom", bottom) { ScheduleEdit(s) },
@@ -153,6 +155,7 @@ fun shots(s: Samples): List<Shot> {
         Shot("home-no-icons") { HomeScreen(homeState(everyApp, Samples().phone, s.laterSupport), {}, {}, {}, {}, {}, {}, {}) },
         Shot("icons") { Icons() },
         Shot("settings") { Settings() },
+        Shot("settings-needs-computer") { Settings(GreyStatus.NEEDS_COMPUTER) },
         Shot("settings-bottom", bottom) { Settings() },
         Shot("licences") {
             val assets = LocalContext.current.assets
@@ -168,8 +171,8 @@ private fun Rules(s: Samples, app: SocialApp, greyscale: GreyStatus = GreyStatus
     RulesScreen(s.app(app, greyscale), emptyList(), {}, {}, {}, {})
 
 @Composable
-private fun Settings() = SettingsScreen(
-    SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {}, {},
+private fun Settings(greyscale: GreyStatus = GreyStatus.NEEDS_ACCESS) = SettingsScreen(
+    SettingsState(false, true, greyscale, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {}, {},
 )
 
 private fun scheduleFacts(s: Samples, clock24: Boolean, greyscale: GreyStatus) =

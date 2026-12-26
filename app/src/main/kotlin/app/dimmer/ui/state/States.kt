@@ -36,6 +36,8 @@ enum class GreyStatus {
     NEEDS_ACCESS,
     /** Dimmer is allowed to, but its mode was turned off in Android's settings. */
     MODE_OFF,
+    /** Works after one command from a computer. */
+    NEEDS_COMPUTER,
     UNSUPPORTED,
 }
 

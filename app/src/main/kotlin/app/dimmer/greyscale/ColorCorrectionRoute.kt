@@ -6,8 +6,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.provider.Settings
+import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_COMPUTER
 import app.dimmer.greyscale.GreyscaleAvailability.READY
-import app.dimmer.greyscale.GreyscaleAvailability.UNSUPPORTED
 
 /**
  * Uses Android's colour correction setting. Works on every version, but only after a computer has granted
@@ -40,7 +40,7 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
      */
     private var restored = false
 
-    override fun availability() = if (phone.granted) READY else UNSUPPORTED
+    override fun availability() = if (phone.granted) READY else NEEDS_COMPUTER
 
     override fun turnOn(): Boolean {
         if (!phone.granted) return false

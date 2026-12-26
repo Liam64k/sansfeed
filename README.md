@@ -36,7 +36,7 @@ Greyscale, schedules and usage work for all nine. Instagram's Live and Shop, Tik
 
 ## Install
 
-You need Android 10 or newer. Greyscale without a computer needs Android 15 or newer.
+You need Android 10 or newer. Greyscale needs a computer once on Samsung phones and on Android 10 to 14, see [Greyscale](#greyscale).
 
 These steps were seen on a virtual phone with Android 16, not on a real one. Names and order can differ on your phone.
 
@@ -57,9 +57,33 @@ These steps were seen on a virtual phone with Android 16, not on a real one. Nam
    - Tap the three dots in the top corner, then **Allow restricted settings**.
    - Go back to Dimmer and tap **Open settings**.
 4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission. What Dimmer does with it is under Privacy.
-5. For greyscale, choose it in an app's page in Dimmer. Dimmer then asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
+5. For greyscale, choose it in an app's page in Dimmer. On a Samsung phone or Android 10 to 14, follow [Greyscale](#greyscale). On other phones Dimmer asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
 
 If Dimmer says "Access is off" while its switch in Android is on, turn that switch off and on again.
+
+## Greyscale
+
+Dimmer can turn the screen grey in two ways:
+
+- **Android's colour correction.** Works from Android 10, after one command from a computer. Dimmer uses this whenever it is allowed.
+- **An Android mode.** Needs no computer, but only exists from Android 15. Samsung phones accept it and then stay in colour, so Dimmer doesn't use it there.
+
+To allow colour correction from Windows:
+
+1. On the phone, open **Settings**, **About phone**, on Samsung then **Software information**, and tap **Build number** seven times. This turns on **Developer options**.
+2. In **Developer options**, turn on **USB debugging**. If Samsung's Auto Blocker prevents that, it has to be off for these steps.
+3. Connect the phone with a USB cable and accept the question about USB debugging on the phone.
+4. Download [SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) from Google, unpack it, open a terminal in that folder and run:
+
+   ```
+   .\adb shell pm grant app.dimmer android.permission.WRITE_SECURE_SETTINGS
+   ```
+
+5. Open Dimmer once.
+
+With this project on the computer, `powershell -ExecutionPolicy Bypass -File tools\allow-greyscale.ps1` does step 4 and checks the result.
+
+Afterwards turn USB debugging off, and Auto Blocker on again if you use it. The permission stays through restarts and updates, until you uninstall Dimmer. It lets Dimmer change Android's protected settings. Dimmer only uses it for the two of colour correction, and puts your own choice back when you leave the app.
 
 ## Privacy
 
@@ -83,7 +107,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 ## Known limits
 
 - Only tested on a virtual phone with Android 16. Real phones, and brands that stop background apps, are untested.
-- Greyscale on Android 10 to 14 needs a permission that only a computer can give, and is untested.
+- Greyscale through colour correction, for Samsung and Android 10 to 14, is untested on a real phone.
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Sound can keep playing behind a covered section.

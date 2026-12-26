@@ -56,8 +56,8 @@ private enum class Sheet { GREYSCALE, GREYSCALE_ACCESS }
 
 private const val VIDEOS_BLOCKED = "Short videos are blocked, so there is nothing to turn grey."
 
-/** Something in Android's settings would fix it. */
-private val BLOCKED = setOf(GreyStatus.NEEDS_ACCESS, GreyStatus.MODE_OFF)
+/** The user can fix it. */
+private val BLOCKED = setOf(GreyStatus.NEEDS_ACCESS, GreyStatus.MODE_OFF, GreyStatus.NEEDS_COMPUTER)
 
 /** The page for one app and for all of them. Every change is saved as it is made. */
 @Composable
@@ -91,6 +91,7 @@ fun RulesScreen(
             note = when (state.greyscaleStatus) {
                 GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
                 GreyStatus.MODE_OFF -> "Turned off in Android's settings"
+                GreyStatus.NEEDS_COMPUTER -> Words.NEEDS_COMPUTER
                 GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
             }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF || state.greyscaleNote != null }
                 ?: state.greyscaleNote

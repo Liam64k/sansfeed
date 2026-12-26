@@ -1,5 +1,7 @@
 package app.dimmer.ui.parts
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -29,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -183,9 +187,10 @@ fun TimeDialog(title: String, minute: Int, clock24: Boolean, onPick: (Int) -> Un
     )
 }
 
-/** Asks for what greyscale needs from Android's settings. */
+/** Asks for what greyscale needs, from Android's settings or from a computer. */
 @Composable
 fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    if (status == GreyStatus.NEEDS_COMPUTER) return GreyscaleCommand(onDismiss)
     val off = status == GreyStatus.MODE_OFF
     Ask(
         title = if (off) "Turn on Dimmer's greyscale mode" else "Allow ${Words.greyscaleAccess()}",
@@ -195,5 +200,34 @@ fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss
         dismiss = "Not now",
         onConfirm = { onDismiss(); onOpenSettings() },
         onDismiss = onDismiss,
+    )
+}
+
+@Composable
+private fun GreyscaleCommand(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val command = Words.greyscaleCommand(context.packageName)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Dimmer.colors.raised,
+        tonalElevation = 0.dp,
+        title = { Text("Allow greyscale", style = DimmerType.title, color = Dimmer.colors.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "This phone only lets an app turn the screen grey after one command from a computer.",
+                    style = DimmerType.body,
+                    color = Dimmer.colors.secondaryText,
+                )
+                Spacer(Modifier.height(16.dp))
+                SelectionContainer { Text(command, style = DimmerType.body, color = Dimmer.colors.text) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Command", command))
+                onDismiss()
+            }) { Text("Copy command", style = DimmerType.bodyMedium) }
+        },
     )
 }

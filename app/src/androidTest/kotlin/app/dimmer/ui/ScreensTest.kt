@@ -203,6 +203,33 @@ class ScreensTest {
         assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
     }
 
+    @Test fun greyscaleShowsTheCommandForAComputer() {
+        showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_COMPUTER)
+        pick("Greyscale", "Whole app")
+        copyCommand()
+        assertEquals(listOf<Any?>(Edit.Greyscale(GreyscaleMode.WHOLE_APP)), calls)
+    }
+
+    @Test fun settingsShowTheCommandForAComputer() {
+        show {
+            SettingsScreen(
+                SettingsState(false, true, GreyStatus.NEEDS_COMPUTER, ThemeMode.SYSTEM, "1"),
+                {}, {}, { calls += "open access" }, {}, {}, {}, {},
+            )
+        }
+        rule.onNodeWithText("Needs a computer once").performScrollTo().performClick()
+        copyCommand()
+        assertTrue(calls.isEmpty())
+    }
+
+    /** Copying closes it. What was copied can't be read back on every version of Android. */
+    private fun copyCommand() {
+        val command = rule.onNodeWithText(Words.greyscaleCommand(rule.activity.packageName))
+        command.assertExists()
+        rule.onNodeWithText("Copy command").performClick()
+        command.assertDoesNotExist()
+    }
+
     @Test fun greyscaleCannotBeTappedWhereItDoesNotExist() {
         showApp(SocialApp.YOUTUBE, GreyStatus.UNSUPPORTED)
         rule.onNodeWithText("Greyscale").assertHasNoClickAction()
@@ -444,6 +471,13 @@ class ScreensTest {
         tap("Open settings")
         assertEquals(listOf<Any?>("open access"), calls)
         rule.onNodeWithText("Needs ${Words.greyscaleAccess()}").assertExists()
+    }
+
+    @Test fun greyscaleInAScheduleShowsTheCommandForAComputer() {
+        showSchedule(grey = GreyStatus.NEEDS_COMPUTER)
+        rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
+        copyCommand()
+        rule.onNodeWithText("Needs a computer once").assertExists()
     }
 
     @Test fun aScheduleOpensWithItsTextAndTurnsWithItsSwitch() {

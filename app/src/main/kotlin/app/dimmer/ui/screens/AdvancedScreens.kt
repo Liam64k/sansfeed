@@ -161,6 +161,7 @@ fun ScheduleScreen(
             value = when (facts.greyscaleStatus) {
                 GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
                 GreyStatus.MODE_OFF -> "Turned off in Android's settings"
+                GreyStatus.NEEDS_COMPUTER -> Words.NEEDS_COMPUTER
                 GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
             }.takeIf { draft.greyscale },
             state = ToggleableState(draft.greyscale),

@@ -48,6 +48,9 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
 
     /** What this process last did to the phone. Null when unknown: nothing done yet, or it failed. */
     @Volatile private var applied: Boolean? = null
+
+    /** The first ready route when grey was last turned on, even if a later one had to do it. */
+    private var firstReady: GreyRoute? = null
     private var retries = 0
     private var retryWaiting = false
     private var restores = 0
@@ -114,17 +117,24 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
             newVisit = false
             queued = false
         }
-        if (restart && applied == true) turnOff()
+        if (on && applied == true && (restart || otherRouteFirst())) turnOff()
         if (applied != on) if (on) turnOn() else turnOff()
         if (stopped && applied != false) turnOff()
     }
 
     private fun turnOn() {
-        val worked = routes.any { route ->
-            attempt { route.availability() == GreyscaleAvailability.READY && route.turnOn() }
-        }
+        firstReady = routes.firstOrNull(::isReady)
+        val worked = routes.any { route -> isReady(route) && attempt { route.turnOn() } }
         applied = if (worked) true else null
     }
+
+    /** Access was given or taken away since grey was turned on, so another route has to take over. */
+    private fun otherRouteFirst(): Boolean {
+        val first = routes.firstOrNull(::isReady)
+        return first != null && first !== firstReady
+    }
+
+    private fun isReady(route: GreyRoute) = attempt { route.availability() == GreyscaleAvailability.READY }
 
     /** Uses every route, because access may have changed since grey was turned on. */
     private fun turnOff() {

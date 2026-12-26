@@ -5,7 +5,7 @@
     <!-- Greyscale: a mode that only turns the screen grey, and undoing it after a restart. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- Greyscale on older phones. Only a computer can grant this. -->
+    <!-- Greyscale on Samsung and older phones. Only a computer can grant this. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
