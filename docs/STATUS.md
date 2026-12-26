@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 08:23
+Updated: 26 December 2026, 08:48
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Updated: 26 December 2026, 08:23
 | 8 Interface | done and merged (a28f800), with every accepted review point and all pictures. On the phone: ScreensTest 17 of 17, DamagedSettingsTest 4, AppPageTest 3, AccessRouteTest 3, AddAppsTest 3, all passed; Undo survived turning the phone. Not proven: a page restored after a real kill with a damaged file | done | main |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | the final round on ef3187b, all nine apps: live pass clean (110 checks); normal and slowed-down pass still running | coordinator | t11-join |
+| 11 Join together | the final round on ef3187b, all nine apps: live pass clean (110 checks), normal pass clean (240). Slowed-down pass (three endless loops on the phone): 81 passed, 6 failed. Three of those were Android on the virtual phone hanging again at 08:37 (Reddit unfinished, Pinterest and Threads not run). The other three are the first cover after Dimmer starts, on Instagram, Facebook and Reddit: with the debug build it was drawn 7.5 to 9.3 s after opening the app, and the check allows 10 s with half a second of rest. Being measured now with a build shrunk like the release: `D:\AndroidDev\slow-check` | coordinator | t11-join |
 | 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048); the storage tests also pass on the phone (StorageMainThreadTest 1, StorageDeviceTest 3). **Last review**, everything except the reading: ten findings, eight accepted, fixed and merged. A check of what changed since then found seven small points, four accepted (`docs/review-results.md`). The reading has had its own reviews; what is merged last gets one more look | Codex, subagents | main |
 | 13 Release version and README | merged (8a279d8). On the Android 16 virtual phone, by taps: install from Files, setup, and in the old real YouTube the wait before opening, greyscale and "Pause everything"; settings survive a killed process. A practice build shrunk like the release passed all 36 live checks on Instagram, YouTube and TikTok. Not tried: update over an installed version, a phone restart, the daily limit in the release | done | main |
 | 14 Untidy pages | merged, tests only. On upright phones of three sizes, with gestures or buttons, with up to 2,500 extra elements and other odd layouts, every rule still finds its section and nothing else | done | main |
