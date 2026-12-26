@@ -102,7 +102,7 @@ internal class Harness(
         private fun run(turn: Turn) { turn.mine.release(); turn.over.acquire() }
 
         fun sleep(millis: Long) {
-            val mine = turn.get()
+            val mine = turn.get()!!
             alarms.launch { delay(millis); run(mine) }
             mine.over.release()
             mine.mine.acquire()

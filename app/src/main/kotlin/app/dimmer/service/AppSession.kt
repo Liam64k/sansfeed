@@ -477,7 +477,7 @@ internal class AppSession(
         if (!seen) {
             visit.failedReads++
             // Android doesn't always report that a window can be read again.
-            if (snapshot == null) readAgainLater(visit) else requestRead(visit, clock.elapsed() + UNSEEN_CHECK_MILLIS)
+            readAgainLater(visit, atMost = if (snapshot == null) Long.MAX_VALUE else UNSEEN_CHECK_MILLIS)
             // One failed read says nothing. After more, what was seen before is too old to act on.
             if (visit.failedReads == 1) return
             // It may really be invisible under our own pause.
@@ -518,9 +518,10 @@ internal class AppSession(
     }
 
     /** Even if Android reports nothing, but less and less often. */
-    private fun readAgainLater(visit: Visit) {
-        val wait = AFTER_PARTIAL_READS_MILLIS[minOf(visit.partialReads++, AFTER_PARTIAL_READS_MILLIS.size - 1)]
-        requestRead(visit, clock.elapsed() + wait)
+    private fun readAgainLater(visit: Visit, atMost: Long = Long.MAX_VALUE) {
+        val wait = AFTER_PARTIAL_READS_MILLIS[minOf(visit.partialReads, AFTER_PARTIAL_READS_MILLIS.size - 1)]
+        if (wait < atMost) visit.partialReads++
+        requestRead(visit, clock.elapsed() + minOf(wait, atMost))
     }
 
     private fun arrival(visit: Visit, section: Section, now: Long): Arrival {
@@ -663,10 +664,7 @@ internal class AppSession(
                 hidePause(visit)
                 showCover(visit, wanted.areas, scene)
             }
-            is Wanted.Back -> {
-                hideOverlays(visit)
-                goBack(visit, wanted, scene, justRead)
-            }
+            is Wanted.Back -> goBack(visit, wanted, scene, justRead)
         }
     }
 
@@ -808,8 +806,19 @@ internal class AppSession(
     private fun goBack(visit: Visit, back: Wanted.Back, scene: Scene.Here, justRead: Boolean) {
         val now = clock.elapsed()
         val read = visit.read
-        if (!justRead || read == null || read.startedAt < visit.settledAt) return requestRead(visit, visit.settledAt)
-        if (!stillThere(visit, read, back.section)) return requestRead(visit)
+            ?.takeIf { justRead && it.startedAt >= visit.settledAt }
+        if (read == null || !stillThere(visit, read, back.section)) {
+            // On a slow page that keeps changing it can take long to be sure, or for ever.
+            val slow = read != null && (read.part || now - read.startedAt > NORMAL_READ_MILLIS)
+            if (back.fallback != null && (slow || back.section in visit.covered)) {
+                hidePause(visit)
+                showCover(visit, listOf(CoverArea(back.section, back.fallback, back.waiting)), scene)
+            } else {
+                hideOverlays(visit)
+            }
+            return requestRead(visit, visit.settledAt)
+        }
+        hideOverlays(visit)
         // Back would only close the keyboard. Closing it changes the scene, which leads here again.
         if (scene.keyboard != null) return
         // The pause that was just taken down can still have the focus.
@@ -834,7 +843,11 @@ internal class AppSession(
      * for a read without any change would take forever, because a playing video reports one all the time.
      */
     private fun stillThere(visit: Visit, read: Read, section: Section): Boolean {
+        // It may only be remembered, because it is covered.
+        if (read.detections.none { it.section == section }) return false
         if (read.change == visit.change) return true
+        // A slow read may have found it before they went to another page.
+        if (read.part || clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS) return false
         val before = visit.readBefore ?: return false
         return before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
@@ -944,7 +957,9 @@ internal class AppSession(
         /** Only for trying again without a reported change. */
         val AFTER_PARTIAL_READS_MILLIS = listOf(500L, 1_000L, 2_000L, 5_000L, 10_000L, 30_000L)
         /** For an invisible window, which is quick to find out. */
-        const val UNSEEN_CHECK_MILLIS = 1_000L
+        const val UNSEEN_CHECK_MILLIS = 2_000L
+        /** Longer means a slow phone or a very big page. */
+        const val NORMAL_READ_MILLIS = 400L
         /** As long as a [SnapshotReader] may take. */
         const val READ_LASTS_MILLIS = 5_000L
         val FIRST_READS_MILLIS = listOf(300L, 1_000L)

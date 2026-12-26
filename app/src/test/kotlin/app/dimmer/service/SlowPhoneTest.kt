@@ -271,8 +271,10 @@ class SlowPhoneTest {
     @Test fun `one missing window after a series of invisible ones doesn't end the checks`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
         h.show(SlowPage(50, 0, visibleFrom = h.clock.elapsed() + 14_000)); h.pass(11_000)
-        h.phone.readable = false; h.pass(2_500)
-        h.phone.readable = true; h.pass(4_000)
+        h.phone.readable = false
+        val reads = h.phone.reads.size
+        while (h.phone.reads.size == reads) h.pass(50)
+        h.phone.readable = true; h.pass(6_000)
         assertTrue(h.cover.areas.isNotEmpty())
     }
 
