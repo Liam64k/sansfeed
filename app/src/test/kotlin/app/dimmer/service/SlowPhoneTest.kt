@@ -155,16 +155,65 @@ class SlowPhoneTest {
         }
     }
 
-    @Test fun `what one read found counts once`() {
-        val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.show(SlowPage(50, 0, hasSection = false)); h.pass(3_000)
-        // The section is read early, the end of the page much later, and it changes in between.
-        h.phone.duringPart = { h.session.onContent(INSTAGRAM) }
-        h.phone.page = SlowPage(300, 5, sectionAt = 10)
-        h.session.onContent(INSTAGRAM)
-        val reads = h.phone.reads.size
-        while (h.phone.backs == 0) h.pass(10)
-        assertTrue("Back after ${h.phone.reads.size - reads} read", h.phone.reads.size - reads >= 2)
+    /** The app shows [from], and half a second into a read of it the user swipes to [to] in the same window. */
+    private fun Harness.swipe(from: SlowPage, to: SlowPage, settled: Boolean) {
+        show(from)
+        if (settled) { pass(6_000); session.onWindows(fresh = true) }
+        pass(500)
+        phone.page = to
+        session.onContent(INSTAGRAM)
+    }
+
+    @Test fun `a swipe to a section in the middle of a slow read is noticed soon`() {
+        val limits = mapOf((100 to 100) to 1_500L, (400 to 100) to 3_000L, (400 to 400) to 5_000L, (600 to 100) to 4_000L)
+        val took = mutableListOf<String>()
+        var late = false
+        for ((sizes, within) in limits) for (events in listOf(false, true)) for (settled in listOf(false, true)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val reels = SlowPage(sizes.second, 6)
+            h.swipe(SlowPage(sizes.first, 6, hasSection = false), reels, settled)
+            h.phone.onBack = { h.phone.page = SlowPage(100, 6, hasSection = false) }
+            val from = h.clock.elapsed()
+            while (h.phone.backs == 0 && h.cover.areas.isEmpty() && h.clock.elapsed() < from + 20_000) {
+                if (events) { reels.changed(); h.session.onContent(INSTAGRAM) }
+                h.pass(50)
+            }
+            val time = h.clock.elapsed() - from
+            took += "$sizes events=$events settled=$settled: $time ms"
+            if (time > within) late = true
+        }
+        println("SWIPE\n" + took.joinToString("\n"))
+        assertTrue(took.joinToString("\n"), !late)
+    }
+
+    @Test fun `what was found before a swipe away never leads to Back on the next page`() {
+        val wrong = mutableListOf<String>()
+        for (millisEach in listOf(2L, 6L)) for (sectionAt in listOf(10, 60, 150)) for (after in 50L..2_500L step 50) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(100, millisEach, hasSection = false)); h.pass(6_000)
+            h.phone.page = SlowPage(300, millisEach, sectionAt = sectionAt)
+            // A video plays, so something changes all the time and each read needs most of the page anew.
+            repeat((after / 50).toInt()) { h.phone.page?.forget(); h.session.onContent(INSTAGRAM); h.pass(50) }
+            if (h.phone.backs > 0) continue
+            h.phone.page = SlowPage(100, millisEach, hasSection = false)
+            h.play(4_000)
+            if (h.phone.backs > 0) wrong += "$millisEach ms each, section at $sectionAt, swiped after $after ms"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test fun `a slow section that never stops changing doesn't stay open`() {
+        for (millisEach in listOf(2L, 4L, 6L)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(100, millisEach, hasSection = false)); h.pass(6_000)
+            h.phone.page = SlowPage(300, millisEach)
+            val from = h.clock.elapsed()
+            while (h.phone.backs == 0 && h.cover.areas.isEmpty() && h.clock.elapsed() < from + 20_000) {
+                h.phone.page?.forget(); h.session.onContent(INSTAGRAM); h.pass(50)
+            }
+            val took = h.clock.elapsed() - from
+            assertTrue("$millisEach ms each: $took ms", took <= 4_000)
+        }
     }
 
     @Test fun `one slow but complete read doesn't end the fresh reads`() {

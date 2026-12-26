@@ -23,6 +23,7 @@ import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.overlay.CoverOverlay
 import app.dimmer.overlay.PauseOverlay
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,12 +32,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.Semaphore
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 
 internal const val INSTAGRAM = "com.instagram.android"
 internal const val YOUTUBE = "com.google.android.youtube"
@@ -74,10 +79,41 @@ internal class Harness(
     private val dispatcher = StandardTestDispatcher(scheduler)
     private fun newScope() = CoroutineScope(dispatcher + SupervisorJob() + CoroutineExceptionHandler { _, e -> problems += e })
 
+    /**
+     * Reads a [SlowPage] on a thread of its own that sleeps on the test's clock. Meanwhile the test goes on, like the
+     * main thread of a phone. Only one of the two ever runs.
+     */
+    private inner class Reader : CoroutineDispatcher() {
+        private inner class Turn { val mine = Semaphore(0); val over = Semaphore(0) }
+        private val turn = ThreadLocal<Turn>()
+        private val alarms = newScope()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (phone.page == null) return dispatcher.dispatch(context, block)
+            val new = Turn()
+            thread(isDaemon = true) {
+                new.mine.acquire()
+                turn.set(new)
+                try { block.run() } finally { new.over.release() }
+            }
+            alarms.launch { run(new) }
+        }
+
+        private fun run(turn: Turn) { turn.mine.release(); turn.over.acquire() }
+
+        fun sleep(millis: Long) {
+            val mine = turn.get()
+            alarms.launch { delay(millis); run(mine) }
+            mine.over.release()
+            mine.mine.acquire()
+        }
+    }
+    private val reader = Reader()
+
     inner class Clock : SessionClock {
         var zoneNow = zone
         var wallOffset = LocalDateTime.parse(this@Harness.startAt).atZone(zone).toInstant().toEpochMilli() - BOOTED
-        override fun elapsed() = BOOTED + scheduler.currentTime + phone.spent
+        override fun elapsed() = BOOTED + scheduler.currentTime
         override fun wall() = elapsed() + wallOffset
         override fun zone() = zoneNow
     }
@@ -92,12 +128,9 @@ internal class Harness(
         var sections = listOf<Detection>()
         /** What Android remembers, when that is out of date. Only a fresh read finds [sections]. */
         var sectionsRemembered: List<Detection>? = null
-        /** Time that reading slow pages has taken, which the scheduler knows nothing about. */
-        val spent get() = pages.sumOf { it.spent }
-        private val pages = mutableSetOf<SlowPage>()
         /** Used instead of [screen] and read by the real reader. [sections] are found once the element "section" was read. */
         var page: SlowPage? = null
-            set(value) { field = value; value?.let(pages::add) }
+            set(value) { field = value; value?.sleep = reader::sleep }
         var complete = true
         var screen = ScreenNode(children = List(40) { ScreenNode() })
         var windowClass: String? = "MainActivity"
@@ -108,7 +141,6 @@ internal class Harness(
         /** The reads that didn't use what Android remembers. */
         val freshReads = mutableListOf<Long>()
         var duringRead: () -> Unit = {}
-        var duringPart: () -> Unit = {}
         var onBack: () -> Unit = {}
         var onHome: () -> Unit = {}
         val backs get() = log.count { it == "back" }
@@ -140,7 +172,7 @@ internal class Harness(
                 }
                 return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
-                    onPart = { detect(it); duringPart(); onPart(it) },
+                    onPart = { detect(it); onPart(it) },
                 ).also(::detect)
             }
             // Like SnapshotReader: an invisible top element proves nothing.
@@ -341,7 +373,7 @@ internal class Harness(
     var session = newSession()
 
     private fun newSession() = AppSession(
-        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, dispatcher,
+        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, reader,
     )
 
     fun now() = scheduler.currentTime
@@ -411,7 +443,9 @@ internal class SlowPage(
     /** Window checks forget Android's copy this often, also in the middle of a read. */
     private val forgottenEvery: Long = Long.MAX_VALUE,
 ) {
+    /** How long it has been read in all. */
     var spent = 0L
+    var sleep: (Long) -> Unit = {}
     private val copied = mutableMapOf<Int, String>()
     private var rememberedVisible: Boolean? = null
     private var forgottenAt = 0L
@@ -441,6 +475,7 @@ internal class SlowPage(
             if (spent - forgottenAt >= forgottenEvery) { forget(); forgottenAt = spent }
             val name = copied.getOrPut(index) {
                 spent += millisEach
+                if (millisEach > 0) sleep(millisEach)
                 if (index == sectionAt && hasSection) "section" else "item$index"
             }
             return Element(name, 0)
