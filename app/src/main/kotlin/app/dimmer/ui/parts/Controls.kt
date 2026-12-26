@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,44 +59,60 @@ fun ModeSelector(
     modifier: Modifier = Modifier,
     /** Null shares the available width equally. */
     segmentWidth: Dp? = null,
+    /** One choice per line, for when they don't fit beside each other. */
+    vertical: Boolean = false,
 ) {
-    Row(modifier.selectableGroup()) {
-        SectionMode.entries.forEach { mode ->
-            val on = mode == selected
-            val source = remember { MutableInteractionSource() }
-            val fill by animateColorAsState(
-                if (on) Dimmer.colors.text else Dimmer.colors.text.copy(alpha = 0f), tween(MOTION), label = "fill",
+    val choice: @Composable (SectionMode, Modifier) -> Unit = { mode, m ->
+        ModeChoice("$name, ${Words.mode(mode)}", Words.mode(mode), mode == selected, { onSelect(mode) }, vertical, m)
+    }
+    if (vertical) Column(modifier.selectableGroup()) {
+        SectionMode.entries.forEach { choice(it, Modifier.fillMaxWidth()) }
+    } else Row(modifier.selectableGroup()) {
+        SectionMode.entries.forEach { choice(it, if (segmentWidth != null) Modifier.width(segmentWidth) else Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun ModeChoice(
+    spoken: String,
+    label: String,
+    on: Boolean,
+    onClick: () -> Unit,
+    vertical: Boolean,
+    modifier: Modifier,
+) {
+    val source = remember { MutableInteractionSource() }
+    val fill by animateColorAsState(
+        if (on) Dimmer.colors.text else Dimmer.colors.text.copy(alpha = 0f), tween(MOTION), label = "fill",
+    )
+    val ink by animateColorAsState(
+        if (on) Dimmer.colors.background else Dimmer.colors.secondaryText, tween(MOTION), label = "ink",
+    )
+    val place = if (vertical) Alignment.CenterStart else Alignment.Center
+    Box(
+        modifier
+            .heightIn(min = DimmerSize.touch)
+            .selectable(on, source, indication = null, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = spoken },
+        contentAlignment = place,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp)
+                .clip(Pill)
+                .background(fill)
+                .indication(source, ripple())
+                .padding(horizontal = if (vertical) 16.dp else 0.dp, vertical = 6.dp),
+            contentAlignment = place,
+        ) {
+            Text(
+                text = label,
+                style = DimmerType.secondaryMedium,
+                color = ink,
+                maxLines = 1,
+                modifier = Modifier.clearAndSetSemantics { },
             )
-            val ink by animateColorAsState(
-                if (on) Dimmer.colors.background else Dimmer.colors.secondaryText, tween(MOTION), label = "ink",
-            )
-            Box(
-                Modifier
-                    .then(if (segmentWidth != null) Modifier.width(segmentWidth) else Modifier.weight(1f))
-                    .heightIn(min = DimmerSize.touch)
-                    .selectable(on, source, indication = null, role = Role.RadioButton) { onSelect(mode) }
-                    .semantics { contentDescription = "$name, ${Words.mode(mode)}" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .clip(Pill)
-                        .background(fill)
-                        .indication(source, ripple())
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = Words.mode(mode),
-                        style = DimmerType.secondaryMedium,
-                        color = ink,
-                        maxLines = 1,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                }
-            }
         }
     }
 }

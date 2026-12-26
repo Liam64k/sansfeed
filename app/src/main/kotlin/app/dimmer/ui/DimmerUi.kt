@@ -27,7 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,10 +38,10 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
+import app.dimmer.ui.screens.LoadFailedScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
 import app.dimmer.ui.screens.SettingsScreen
@@ -76,8 +76,13 @@ private object Route {
 @Composable
 fun DimmerUi(model: DimmerViewModel, snapshot: Snapshot?, phone: Phone, version: String) {
     Box(Modifier.fillMaxSize().background(Dimmer.colors.background)) {
-        // Loading takes a moment. An empty page is calmer than a spinner that flashes past.
-        if (snapshot != null) Screens(model, phone, version, snapshot)
+        if (snapshot != null) {
+            Screens(model, phone, version, snapshot)
+        } else {
+            // Loading takes a moment. An empty page is calmer than a spinner that flashes past.
+            val loading by model.loading.collectAsStateWithLifecycle()
+            if (loading != Loading.QUIET) LoadFailedScreen(loading == Loading.RETRYING, model::retryLoading)
+        }
     }
 }
 
@@ -85,19 +90,68 @@ fun DimmerUi(model: DimmerViewModel, snapshot: Snapshot?, phone: Phone, version:
 private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snapshot: Snapshot) {
     val (s, facts, support) = snapshot
     val nav = rememberNavController()
-    val scope = rememberCoroutineScope()
     val messages = remember { SnackbarHostState() }
-    var picked by rememberSaveable { mutableStateOf(emptySet<SocialApp>()) }
+    var chosen by rememberSaveable { mutableStateOf(emptySet<SocialApp>()) }
+    // An app can be uninstalled after it was chosen.
+    val picked = chosen.filterTo(mutableSetOf()) { it in facts.installed }
     // Decided once. Finishing setup navigates by itself.
     val start = rememberSaveable { if (s.onboardingDone) Route.HOME else Route.WELCOME }
-    val toggle = { app: SocialApp -> picked = if (app in picked) picked - app else picked + app }
+    val toggle = { app: SocialApp -> chosen = if (app in picked) picked - app else picked + app }
 
     fun home() = nav.navigate(Route.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
 
+    fun isOn(page: String) = nav.currentBackStackEntry?.id == page
+
+    /** Does nothing when [page] is already on its way out, so a quick second tap can't leave two pages. */
+    fun leave(page: String) {
+        if (isOn(page)) nav.popBackStack()
+    }
+
     LaunchedEffect(model) {
-        model.saveFailed.collect {
+        model.problem.collect { problem ->
             messages.currentSnackbarData?.dismiss()
-            launch { messages.showSnackbar("Couldn't save. Try again.") }
+            launch {
+                messages.showSnackbar(
+                    when (problem) {
+                        Problem.NOT_SAVED -> "Couldn't save. Try again."
+                        Problem.DATA_NOT_REMOVED -> "Some data wasn't removed. Choose Remove all data again."
+                    },
+                    duration = SnackbarDuration.Long,
+                )
+            }
+        }
+    }
+    val accessOn by rememberUpdatedState(facts.accessOn)
+    LaunchedEffect(model) {
+        model.done.collect { done ->
+            val stillThere = isOn(done.page)
+            when (done) {
+                is Done.SetUp -> {
+                    // Also after going back a page: setting up is over, so its pages lead nowhere.
+                    home()
+                    if (done.agreed && stillThere && !accessOn) phone.openAccessibilitySettings()
+                }
+                is Done.Agreed -> if (stillThere && !accessOn) phone.openAccessibilitySettings()
+                is Done.Added -> {
+                    // An Undo from before could be about one of these.
+                    messages.currentSnackbarData?.dismiss()
+                    leave(done.page)
+                }
+                is Done.Removed -> {
+                    leave(done.page)
+                    messages.currentSnackbarData?.dismiss()
+                    launch {
+                        val result = messages.showSnackbar(
+                            "${done.app.displayName} removed", "Undo", duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) model.putBack(done.app, done.old)
+                    }
+                }
+                is Done.DataRemoved -> {
+                    chosen = emptySet()
+                    nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
+                }
+            }
         }
     }
 
@@ -113,22 +167,22 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         },
     ) {
         composable(Route.WELCOME) {
-            WelcomeScreen(
-                installed = SocialApp.entries.filter { it in facts.installed }.map { faceOf(it, null, facts, support) },
-                onStart = { nav.go(Route.CHOOSE) },
-            )
+            WelcomeScreen(onStart = { nav.go(Route.CHOOSE) })
         }
-        composable(Route.CHOOSE) {
+        composable(Route.CHOOSE) { entry ->
             PickAppsScreen(
-                apps = pickLines(DimmerSettings(), facts, support),
+                apps = pickLines(s, facts, support),
                 picked = picked,
                 settingUp = true,
                 onToggle = toggle,
-                onDone = { nav.go(Route.ACCESS) },
-                onBack = { nav.popBackStack() },
+                onDone = {
+                    // With nothing to control there is nothing to ask access for.
+                    if (picked.isEmpty()) model.finishSetup(entry.id, emptySet(), agreed = false) else nav.go(Route.ACCESS)
+                },
+                onBack = { leave(entry.id) },
             )
         }
-        composable(Route.ACCESS) {
+        composable(Route.ACCESS) { entry ->
             AccessScreen(
                 state = AccessState(
                     step = when {
@@ -137,19 +191,17 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                         else -> AccessStep.ON
                     },
                     mayBeRestricted = remember { phone.mayBeRestricted() },
+                    accessOn = facts.accessOn,
                 ),
                 onAgree = {
-                    val next = { if (!facts.accessOn) phone.openAccessibilitySettings() }
-                    if (s.onboardingDone) model.agree(saved = next)
-                    else model.finishSetup(picked, agreed = true) { home(); next() }
+                    if (s.onboardingDone) model.agree(entry.id) else model.finishSetup(entry.id, picked, agreed = true)
                 },
                 onNotNow = {
-                    if (s.onboardingDone) nav.popBackStack()
-                    else model.finishSetup(picked, agreed = false) { home() }
+                    if (s.onboardingDone) leave(entry.id) else model.finishSetup(entry.id, picked, agreed = false)
                 },
                 onOpenSettings = phone::openAccessibilitySettings,
                 onOpenAppInfo = phone::openAppInfo,
-                onBack = { nav.popBackStack() },
+                onBack = { leave(entry.id) },
             )
         }
         composable(Route.HOME) {
@@ -157,68 +209,61 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 state = homeState(s, facts, support),
                 onOpenAll = { nav.go(Route.ALL) },
                 onOpenApp = { nav.go(Route.app(it)) },
-                onAdd = { picked = emptySet(); nav.go(Route.ADD) },
+                onAdd = { chosen = emptySet(); nav.go(Route.ADD) },
                 onSettings = { nav.go(Route.SETTINGS) },
                 onTurnOnAccess = { nav.go(Route.ACCESS) },
                 onResume = { model.setPaused(false) },
             )
         }
-        composable(Route.ADD) {
+        composable(Route.ADD) { entry ->
+            // The list stays as it is while the page slides away after adding.
+            val before = remember { s }
             PickAppsScreen(
-                apps = pickLines(s, facts, support),
+                apps = pickLines(before, facts, support),
                 picked = picked,
                 settingUp = false,
                 onToggle = toggle,
-                onDone = { model.addApps(picked) { nav.popBackStack() } },
-                onBack = { nav.popBackStack() },
+                onDone = { model.addApps(entry.id, picked) },
+                onBack = { leave(entry.id) },
             )
         }
-        composable(Route.ALL) {
+        composable(Route.ALL) { entry ->
             RulesScreen(
                 state = allAppsState(s, facts, support),
                 allFaces = s.addedApps().map { faceOf(it, s.apps[it], facts, support) },
                 onEdit = { model.edit(null, it) },
                 onOpenGreyscaleAccess = phone::openGreyscaleAccess,
                 onRemove = {},
-                onBack = { nav.popBackStack() },
+                onBack = { leave(entry.id) },
             )
         }
         composable(Route.APP) { entry ->
-            val app = SocialApp.valueOf(entry.arguments?.getString("name")!!)
+            val app = SocialApp.entries.find { it.name == entry.arguments?.getString("name") } ?: return@composable
             val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle(0L)
             // Kept while the page slides away after its app was removed.
             var last by remember { mutableStateOf(appState(app, s, facts, support, used)) }
             appState(app, s, facts, support, used)?.let { last = it }
-            last?.let { state ->
-                RulesScreen(
-                    state = state,
-                    allFaces = emptyList(),
-                    onEdit = { model.edit(app, it) },
-                    onOpenGreyscaleAccess = phone::openGreyscaleAccess,
-                    onRemove = {
-                        s.apps[app]?.let { old ->
-                            model.remove(app) {
-                                nav.popBackStack()
-                                scope.launch {
-                                    messages.currentSnackbarData?.dismiss()
-                                    val result = messages.showSnackbar(
-                                        "${app.displayName} removed", "Undo", duration = SnackbarDuration.Long,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) model.putBack(app, old)
-                                }
-                            }
-                        }
-                    },
-                    onBack = { nav.popBackStack() },
-                )
+            val state = last
+            if (state == null) {
+                // Android brought back the page of an app that is gone.
+                LaunchedEffect(Unit) { home() }
+                return@composable
             }
+            RulesScreen(
+                state = state,
+                allFaces = emptyList(),
+                onEdit = { model.edit(app, it) },
+                onOpenGreyscaleAccess = phone::openGreyscaleAccess,
+                onRemove = { model.remove(entry.id, app) },
+                onBack = { leave(entry.id) },
+            )
         }
-        composable(Route.SETTINGS) {
+        composable(Route.SETTINGS) { entry ->
             SettingsScreen(
                 state = SettingsState(
                     paused = !s.enabled,
                     accessOn = facts.accessOn && s.accessibilityConsent,
-                    greyscaleAvailability = facts.greyscale,
+                    greyscaleStatus = facts.greyscale,
                     theme = s.theme,
                     version = version,
                 ),
@@ -226,10 +271,8 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 onAccess = { nav.go(Route.ACCESS) },
                 onGreyscaleAccess = phone::openGreyscaleAccess,
                 onTheme = model::setTheme,
-                onRemoveData = {
-                    model.removeData { nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } }
-                },
-                onBack = { nav.popBackStack() },
+                onRemoveData = { model.removeData(entry.id) },
+                onBack = { leave(entry.id) },
             )
         }
     }

@@ -1,6 +1,7 @@
 package app.dimmer.ui
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.NotificationManager
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
@@ -20,6 +21,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.greyscale.ModeGreyscale
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -34,6 +36,8 @@ interface PhoneInfo {
     fun installedIcons(): Map<SocialApp, ImageBitmap>
     /** True when Dimmer's switch in Android's Accessibility settings is on. */
     fun accessOn(): Boolean
+    /** True when Dimmer may change Android's modes, which is how it turns the screen grey. */
+    fun greyscaleAllowed(): Boolean
     /** The local calendar day as `LocalDate.toEpochDay`. Sends the new one when it changes, for whatever reason. */
     val today: Flow<Long>
 }
@@ -60,6 +64,9 @@ class Phone(private val context: Context) : PhoneInfo {
         ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         .orEmpty()
         .any { info -> info.resolveInfo?.serviceInfo?.let { ComponentName(it.packageName, it.name) } == service }
+
+    override fun greyscaleAllowed(): Boolean =
+        context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
 
     override val today: Flow<Long> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
@@ -97,7 +104,9 @@ class Phone(private val context: Context) : PhoneInfo {
     fun openAppInfo() =
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
 
-    fun openGreyscaleAccess() = open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+    /** Dimmer's own access page, or its mode if that was turned off. */
+    fun openGreyscaleAccess() =
+        open(ModeGreyscale.accessIntent(context), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
 
     /**
      * Android 12 and newer remember the choice for the whole app, so the launch screen and the pause drawn by
@@ -114,11 +123,17 @@ class Phone(private val context: Context) : PhoneInfo {
         )
     }
 
-    private fun open(intent: Intent) {
-        try {
-            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: ActivityNotFoundException) {
-            context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    /** Opens the first of these this phone has. */
+    private fun open(vararg intents: Intent) {
+        for (intent in intents.toList() + Intent(Settings.ACTION_SETTINGS)) {
+            try {
+                return context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: ActivityNotFoundException) {
+                continue
+            } catch (_: SecurityException) {
+                // Some phones have the page but keep it to themselves.
+                continue
+            }
         }
     }
 

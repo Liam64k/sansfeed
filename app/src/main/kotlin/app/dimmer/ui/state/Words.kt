@@ -2,7 +2,9 @@ package app.dimmer.ui.state
 
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.SectionGroup
 import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.ui.SectionSupport
@@ -12,6 +14,10 @@ object Words {
     const val MIXED = "Mixed"
     const val NOTHING_SET = "Everything allowed"
     const val ALL_APPS = "Change every app at once"
+
+    /** For when none of them is there. */
+    val WORKS_WITH: String get() =
+        "Dimmer works with ${list(SocialApp.entries.map { it.displayName })}. Install one and it will show up here."
 
     fun mode(mode: SectionMode): String = when (mode) {
         SectionMode.ALLOW -> "Allow"
@@ -53,13 +59,13 @@ object Words {
     }
 
     /** Such as "Reels blocked, greyscale". */
-    fun summary(app: SocialApp, s: AppSettings, support: SectionSupport): String {
+    fun summary(app: SocialApp, s: AppSettings, grey: GreyStatus, support: SectionSupport): String {
         val shown = app.sections.filter(support::supports)
         return phrases(
             blocked = shown.filter { s.modeOf(it) == SectionMode.BLOCK }.map { it.displayName },
             waits = shown.filter { s.modeOf(it) == SectionMode.WAIT }.map { it.displayName },
             waitBeforeOpening = s.waitBeforeOpening,
-            greyscale = effectiveGreyscale(app, s, support),
+            greyscale = greyscale(SettingsEdits.greyscaleOf(app, s, support::supports), grey),
             limitMinutes = s.dailyLimitMinutes,
         ) ?: NOTHING_SET
     }
@@ -72,36 +78,34 @@ object Words {
             blocked = named(SectionMode.BLOCK),
             waits = named(SectionMode.WAIT),
             waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
-            greyscale = all.greyscale.valueOrNull ?: GreyscaleMode.OFF,
+            greyscale = greyscale(all.greyscale.valueOrNull ?: GreyscaleMode.OFF, all.greyscaleStatus),
             limitMinutes = all.dailyLimitMinutes.valueOrNull,
         ) ?: ALL_APPS
+    }
+
+    /** Never says the screen turns grey while it can't. */
+    private fun greyscale(mode: GreyscaleMode, status: GreyStatus): String? = when {
+        mode == GreyscaleMode.OFF || status == GreyStatus.UNSUPPORTED -> null
+        status == GreyStatus.NEEDS_ACCESS -> "greyscale needs access"
+        status == GreyStatus.MODE_OFF -> "greyscale is off in Android"
+        mode == GreyscaleMode.WHOLE_APP -> "greyscale"
+        else -> "greyscale in short videos"
     }
 
     private fun phrases(
         blocked: List<String>,
         waits: List<String>,
         waitBeforeOpening: Boolean,
-        greyscale: GreyscaleMode,
+        greyscale: String?,
         limitMinutes: Int?,
     ): String? = listOfNotNull(
         blocked.takeIf { it.isNotEmpty() }?.let { "${list(it)} blocked" },
         waits.takeIf { it.isNotEmpty() }?.let { "wait before ${list(it)}" },
         "wait before opening".takeIf { waitBeforeOpening },
-        when (greyscale) {
-            GreyscaleMode.OFF -> null
-            GreyscaleMode.WHOLE_APP -> "greyscale"
-            GreyscaleMode.SHORT_VIDEOS -> "greyscale in short videos"
-        },
-        limitMinutes?.let { "${minutes(it)} a day" },
+        greyscale,
+        // A number stays with its unit.
+        limitMinutes?.let { "${minutes(it).replace(' ', '\u00A0')} a day" },
     ).takeIf { it.isNotEmpty() }
-        // Lines break between phrases, never inside a short one.
-        ?.joinToString(", ") { if (it.length <= 24) it.replace(' ', '\u00A0') else it }
+        ?.joinToString(", ")
         ?.replaceFirstChar { it.uppercase() }
 }
-
-/** Off for "only in short videos" in an app that has none. */
-fun effectiveGreyscale(app: SocialApp, s: AppSettings, support: SectionSupport): GreyscaleMode =
-    if (s.greyscale == GreyscaleMode.SHORT_VIDEOS && !hasShortVideos(app, support)) GreyscaleMode.OFF else s.greyscale
-
-fun hasShortVideos(app: SocialApp, support: SectionSupport): Boolean =
-    app.sections.any { it.isShortVideo && support.supports(it) }

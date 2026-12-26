@@ -1,11 +1,14 @@
 package app.dimmer.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -24,12 +27,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
+import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.core.rules.RuleSet
-import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
@@ -40,6 +43,7 @@ import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.PartKey
+import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.theme.DimmerTheme
 import org.junit.Assert.assertEquals
@@ -54,7 +58,7 @@ class ScreensTest {
 
     private fun show(content: @Composable () -> Unit) = rule.setContent { DimmerTheme { content() } }
 
-    private fun showApp(app: SocialApp, greyscale: GreyscaleAvailability = GreyscaleAvailability.READY) = show {
+    private fun showApp(app: SocialApp, greyscale: GreyStatus = GreyStatus.READY) = show {
         RulesScreen(samples.app(app, greyscale), emptyList(), { calls += it }, { calls += "open access" }, { calls += "remove" }, {})
     }
 
@@ -69,7 +73,7 @@ class ScreensTest {
             ) { shot?.let { key(it.name) { DimmerTheme { it.content() } } } }
         }
         val problems = mutableListOf<String>()
-        for (d in listOf(false, true)) for (f in listOf(1f, 2f)) shots(samples, emptySet()).filter { "sheet" !in it.name }.forEach { s ->
+        for (d in listOf(false, true)) for (f in listOf(1f, 2f)) shots(samples).filter { "sheet" !in it.name }.forEach { s ->
             shot = null
             dark = d
             scale = f
@@ -107,7 +111,7 @@ class ScreensTest {
         showApp(SocialApp.INSTAGRAM)
         rule.onNodeWithText("Wait before opening").performScrollTo().performClick()
         pick("Wait length", "45 sec")
-        pick("Unlock for", "5 min")
+        pick("Open for", "5 min")
         pick("Greyscale", "Only in short videos")
         pick("Daily limit", "1 hour 30 min")
         rule.onNodeWithText("Remove Instagram").performScrollTo().performClick()
@@ -121,25 +125,35 @@ class ScreensTest {
     }
 
     @Test fun greyscaleExplainsTheAccessItNeeds() {
-        showApp(SocialApp.YOUTUBE, GreyscaleAvailability.NEEDS_ACCESS)
+        showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_ACCESS)
         pick("Greyscale", "Whole app")
         rule.onNodeWithText("Allow Do Not Disturb access").assertExists()
         rule.onNodeWithText("Open settings").performClick()
         assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
     }
 
+    @Test fun greyscaleLeadsBackToAModeThatWasTurnedOff() {
+        showApp(SocialApp.YOUTUBE, GreyStatus.MODE_OFF)
+        pick("Greyscale", "Whole app")
+        rule.onNodeWithText("Turn on Dimmer's greyscale mode").assertExists()
+        rule.onNodeWithText("Open settings").performClick()
+        assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
+    }
+
     @Test fun greyscaleCannotBeTappedWhereItDoesNotExist() {
-        showApp(SocialApp.YOUTUBE, GreyscaleAvailability.UNSUPPORTED)
+        showApp(SocialApp.YOUTUBE, GreyStatus.UNSUPPORTED)
         rule.onNodeWithText("Greyscale").assertHasNoClickAction()
-        rule.onNodeWithText("Needs Android 15 or newer").assertExists()
+        rule.onNodeWithText("Unavailable on this phone").assertExists()
     }
 
     @Test fun anAppWithoutSectionsShowsOnlyItsOtherSettings() {
         val rules = RuleSet.bundled().asSupport()
-        show { RulesScreen(samples.app(SocialApp.THREADS, rules = rules), emptyList(), {}, {}, {}, {}) }
+        show { RulesScreen(samples.app(SocialApp.THREADS, rules = rules), emptyList(), { calls += it }, {}, {}, {}) }
         assertTrue(rule.onAllNodesWithText("Wait shows", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("tested", substring = true).fetchSemanticsNodes().isEmpty())
-        listOf("Wait before opening", "Wait length", "Unlock for", "Daily limit").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("Wait before opening", "Daily limit").forEach { rule.onNodeWithText(it).assertExists() }
+        // Nothing here pauses, so how long a pause lasts isn't asked.
+        listOf("Wait length", "Open for").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
         rule.onNodeWithText("Greyscale").performScrollTo().performClick()
         rule.onNodeWithText("Whole app").assertExists()
         assertTrue(rule.onAllNodesWithText("Only in short videos").fetchSemanticsNodes().isEmpty())
@@ -181,6 +195,27 @@ class ScreensTest {
         assertEquals(listOf<Any?>("add"), calls)
     }
 
+    @Test fun nothingToAddMeansNoButton() {
+        val none = samples.phone.copy(installed = emptySet())
+        show { HomeScreen(samples.home(facts = none), {}, {}, {}, {}, {}, {}) }
+        assertTrue(rule.onAllNodesWithText("Add app").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test fun choicesBecomeAListWhenTheyDoNotFit() {
+        rule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                DimmerTheme { Box(Modifier.width(220.dp)) { RulesScreen(samples.app(SocialApp.TIKTOK), emptyList(), { calls += it }, {}, {}, {}) } }
+            }
+        }
+        val (allow, wait) = listOf("Allow", "Wait").map {
+            rule.onNodeWithContentDescription("Video feed, $it").performScrollTo().fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(allow.left, wait.left)
+        assertTrue(wait.top >= allow.bottom)
+        rule.onNodeWithContentDescription("Video feed, Block").performScrollTo().performClick()
+        assertEquals(SectionMode.BLOCK, (calls.single() as Edit.Mode).mode)
+    }
+
     @Test fun addWaitsForAChoice() {
         show { PickAppsScreen(emptyList(), emptySet(), false, {}, {}, {}) }
         assertTrue(rule.onAllNodesWithText("Add").fetchSemanticsNodes().isEmpty())
@@ -189,7 +224,7 @@ class ScreensTest {
     @Test fun removingDataAsksFirst() {
         show {
             SettingsScreen(
-                SettingsState(false, true, GreyscaleAvailability.READY, ThemeMode.SYSTEM, "1"),
+                SettingsState(false, true, GreyStatus.READY, ThemeMode.SYSTEM, "1"),
                 {}, {}, {}, {}, { calls += "remove" }, {},
             )
         }

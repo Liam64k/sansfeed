@@ -1,9 +1,6 @@
 package app.dimmer.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,42 +20,52 @@ import app.dimmer.ui.parts.FilledButton
 import app.dimmer.ui.parts.Heading
 import app.dimmer.ui.parts.OutlinedButton
 import app.dimmer.ui.parts.Page
+import app.dimmer.ui.parts.PageTitle
 import app.dimmer.ui.parts.Paragraph
 import app.dimmer.ui.parts.RowFrame
 import app.dimmer.ui.parts.RowText
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
-import app.dimmer.ui.state.AppFace
 import app.dimmer.ui.state.PickLine
 import app.dimmer.ui.state.Words
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WelcomeScreen(installed: List<AppFace>, onStart: () -> Unit) = Page(
+fun WelcomeScreen(onStart: () -> Unit) = Page(
     title = "Dimmer",
     header = {
-        Column(Modifier.padding(horizontal = DimmerSize.margin).padding(top = 24.dp, bottom = 16.dp)) {
-            if (installed.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { installed.forEach { AppIcon(it, size = 48.dp) } }
-                Spacer(Modifier.height(24.dp))
-            }
-            Text(
-                "Block, delay or grey out the parts of social apps that pull you in.",
-                style = DimmerType.title,
-                color = Dimmer.colors.text,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
+        Text(
+            "Choose what to block, delay or turn grey.",
+            style = DimmerType.title,
+            color = Dimmer.colors.text,
+            modifier = Modifier
+                .padding(horizontal = DimmerSize.margin)
+                .padding(top = 24.dp, bottom = 16.dp)
+                .semantics { heading() },
+        )
     },
     bottom = { FilledButton("Get started", onStart, Modifier.fillMaxWidth()) },
     anchorBottom = true,
 ) {}
+
+/** Instead of a page that stays empty when the settings can't be read. */
+@Composable
+fun LoadFailedScreen(retrying: Boolean, onRetry: () -> Unit) = Page(
+    title = "Couldn't load your settings",
+    header = { PageTitle("Couldn't load your settings", Modifier.padding(top = 56.dp)) },
+    bottom = {
+        FilledButton(if (retrying) "Retrying" else "Retry", onRetry, Modifier.fillMaxWidth(), enabled = !retrying)
+    },
+) {
+    Text(
+        "If Retry doesn't help, restart your phone.",
+        style = DimmerType.body,
+        color = Dimmer.colors.secondaryText,
+        modifier = Modifier.padding(horizontal = DimmerSize.margin),
+    )
+}
 
 /** Used while setting up, and later to add more apps. */
 @Composable
@@ -79,16 +86,13 @@ fun PickAppsScreen(
 ) {
     if (apps.isEmpty()) {
         Text(
-            if (settingUp) "None of the apps Dimmer works with are on this phone."
-            else "Every app Dimmer works with on this phone is already added.",
+            if (settingUp) "No supported apps installed."
+            else "All supported apps on this phone are already added.",
             style = DimmerType.body,
             color = Dimmer.colors.text,
             modifier = Modifier.padding(horizontal = DimmerSize.margin),
         )
-        Paragraph(
-            "It works with ${Words.list(SocialApp.entries.map { it.displayName })}. Install one and it will show up here.",
-            Modifier.padding(top = 8.dp),
-        )
+        if (settingUp) Paragraph(Words.WORKS_WITH, Modifier.padding(top = 8.dp))
         return@Page
     }
     Paragraph("Each app starts with the setting shown under it. You can change everything later.")
@@ -158,7 +162,10 @@ fun AccessScreen(
         "Nowhere. Nothing leaves this phone, and Dimmer has no internet access. It never saves messages, names or " +
             "anything you type.",
     )
-    if (state.step == AccessStep.ASK) Paragraph("Agree opens Android's Accessibility settings, where you turn Dimmer on.")
+    if (state.step == AccessStep.ASK) Paragraph(
+        if (state.accessOn) "Dimmer is already on in Android's Accessibility settings, so it starts working when you agree."
+        else "Agree opens Android's Accessibility settings, where you turn Dimmer on.",
+    )
 }
 
 @Composable
