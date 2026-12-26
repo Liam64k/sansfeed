@@ -254,14 +254,6 @@ internal class OverlayWindow(
     }
 }
 
-/** The part of this area inside [other]. Empty when they don't meet. */
-internal fun Bounds.clipTo(other: Bounds) = Bounds(
-    left = maxOf(left, other.left),
-    top = maxOf(top, other.top),
-    right = minOf(right, other.right),
-    bottom = minOf(bottom, other.bottom),
-)
-
 /**
  * Runs a call into Android that may fail for reasons Dimmer can't control, such as a service that
  * was just switched off. Null means it failed. Only the kind of failure is logged.

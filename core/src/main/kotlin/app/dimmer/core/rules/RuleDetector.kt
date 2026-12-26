@@ -6,6 +6,7 @@ import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
+import app.dimmer.core.screen.within
 
 /** Finds sections by comparing the screen with [rules]. Each section is reported at most once. */
 class RuleDetector(private val rules: RuleSet) : SectionDetector {
@@ -92,7 +93,3 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
             (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
 }
-
-private fun Bounds.within(other: Bounds) = Bounds(
-    maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom),
-)

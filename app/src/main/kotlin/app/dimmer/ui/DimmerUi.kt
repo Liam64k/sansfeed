@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
@@ -41,6 +42,7 @@ import androidx.navigation.compose.rememberNavController
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
+import app.dimmer.ui.screens.LicencesScreen
 import app.dimmer.ui.screens.LoadFailedScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
@@ -55,6 +57,7 @@ import app.dimmer.ui.state.appState
 import app.dimmer.ui.state.faceOf
 import app.dimmer.ui.state.homeState
 import app.dimmer.ui.state.pickLines
+import app.dimmer.ui.state.readLicences
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
@@ -69,6 +72,7 @@ private object Route {
     const val ADD = "add"
     const val ALL = "all"
     const val SETTINGS = "settings"
+    const val LICENCES = "licences"
     const val APP = "app/{name}"
     fun app(app: SocialApp) = "app/${app.name}"
 }
@@ -274,8 +278,13 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 onGreyscaleAccess = phone::openGreyscaleAccess,
                 onTheme = model::setTheme,
                 onRemoveData = { model.removeData(entry.id) },
+                onLicences = { nav.go(Route.LICENCES) },
                 onBack = { leave(entry.id) },
             )
+        }
+        composable(Route.LICENCES) { entry ->
+            val assets = LocalContext.current.assets
+            LicencesScreen(remember { readLicences(assets) }, onBack = { leave(entry.id) })
         }
     }
 

@@ -26,19 +26,6 @@ internal object OverlayText {
         }
     }
 
-    /** Worded like the settings: "30 min", "1 hour". */
-    fun open(minutes: Int): String {
-        val hours = minutes / 60
-        val rest = minutes % 60
-        val hourText = if (hours == 1) "1 hour" else "$hours hours"
-        val length = when {
-            hours == 0 -> "$rest min"
-            rest == 0 -> hourText
-            else -> "$hourText $rest min"
-        }
-        return "Open for $length"
-    }
-
     fun blocked(section: Section): String = "${section.displayName} blocked"
 
     /** For a section set to Wait whose pause was turned down. It isn't blocked. */

@@ -11,6 +11,11 @@ data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) 
     val isEmpty: Boolean get() = width == 0 || height == 0
 }
 
+/** The part of this area inside [other]. Empty when they don't meet. */
+fun Bounds.within(other: Bounds) = Bounds(
+    maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom),
+)
+
 /** One element on screen. Never holds what the user reads or types: only [label], which rules may match. */
 @Serializable
 data class ScreenNode(
