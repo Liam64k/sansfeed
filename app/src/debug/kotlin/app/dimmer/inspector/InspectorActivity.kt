@@ -34,12 +34,12 @@ class InspectorActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Inspector(File(noBackupFilesDir, CAPTURE_DIRECTORY)) }
+        setContent { Inspector { File(applicationContext.noBackupFilesDir, CAPTURE_DIRECTORY) } }
     }
 }
 
 @Composable
-private fun Inspector(directory: File) {
+private fun Inspector(directory: () -> File) {
     val dark = isSystemInDarkTheme()
     val background = if (dark) Color.Black else Color.White
     val primary = if (dark) Color(0xFFF2F2F2) else Color.Black
@@ -51,7 +51,7 @@ private fun Inspector(directory: File) {
     var times by remember { mutableStateOf(emptyList<Long>()) }
     var message by remember { mutableStateOf("Loading…") }
     LaunchedEffect(InspectorState.revision.value) {
-        val result = withContext(Dispatchers.IO) { runCatching { captureTimes(directory) } }
+        val result = withContext(Dispatchers.IO) { runCatching { captureTimes(directory()) } }
         times = result.getOrDefault(emptyList())
         message = if (result.isFailure) "Could not read captures" else "No saved captures"
     }
