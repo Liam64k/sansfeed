@@ -218,7 +218,8 @@ private fun PartRow(part: PartLine, modifier: Modifier, control: @Composable () 
     Modifier
         .fillMaxWidth()
         .then(modifier)
-        .heightIn(min = if (noteOf(part) == null) DimmerSize.oneLineRow else DimmerSize.twoLineRow),
+        .heightIn(min = if (noteOf(part) == null) DimmerSize.oneLineRow else DimmerSize.twoLineRow)
+        .padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {

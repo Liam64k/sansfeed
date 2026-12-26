@@ -37,7 +37,7 @@ fun WelcomeScreen(resetAfterDamage: Boolean = false, onStart: () -> Unit) = Page
     title = "Dimmer",
     header = {
         Text(
-            "Choose what to block, delay or turn grey.",
+            "Choose what to block or turn grey.",
             style = DimmerType.title,
             color = Dimmer.colors.text,
             modifier = Modifier

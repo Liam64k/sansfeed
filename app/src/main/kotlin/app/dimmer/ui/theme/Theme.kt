@@ -117,6 +117,9 @@ fun DimmerTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -
         copy(
             headlineSmall = DimmerType.title, titleLarge = DimmerType.title,
             bodyLarge = DimmerType.body, bodyMedium = DimmerType.secondary, labelLarge = DimmerType.secondaryMedium,
+            // The time picker's.
+            displayLarge = displayLarge.copy(fontFamily = GoogleSansFlex), displayMedium = displayMedium.copy(fontFamily = GoogleSansFlex),
+            titleMedium = titleMedium.copy(fontFamily = GoogleSansFlex), bodySmall = bodySmall.copy(fontFamily = GoogleSansFlex),
         )
     }
     MaterialTheme(colorScheme = scheme, typography = type) {

@@ -202,13 +202,10 @@ class DimmerViewModel(
 
     /**
      * The use on the days that are kept, today last. Follows the calendar day, so it starts again at midnight and
-     * after a clock or time zone change. Null until it has been read.
+     * after a clock or time zone change. Says nothing until it has been read, so coming back keeps what was there.
      */
-    val usage: Flow<Used?> = phone.now.map { it.toLocalDate().toEpochDay() }.distinctUntilChanged().flatMapLatest { day ->
-        flow {
-            emit(null)
-            emitAll(services().usage.use(day - UsageStore.KEEP_DAYS + 1, day).map { Used(day, it) })
-        }
+    val usage: Flow<Used> = phone.now.map { it.toLocalDate().toEpochDay() }.distinctUntilChanged().flatMapLatest { day ->
+        flow { emitAll(services().usage.use(day - UsageStore.KEEP_DAYS + 1, day).map { Used(day, it) }) }
     }
 
     fun edit(app: SocialApp?, edit: Edit) = save { update { applyEdit(it, app, edit, support::supports) } }
@@ -280,17 +277,21 @@ class DimmerViewModel(
 
     private suspend fun UiServices.update(change: (DimmerSettings) -> DimmerSettings) = settings.update(change)
 
-    /** Pages with a save under way. A second tap on the same page does nothing. Main thread only. */
+    /**
+     * Pages with a save under way, or that are over since one. A second tap does nothing there, also while the page
+     * slides away. Main thread only.
+     */
     private val saving = mutableSetOf<String>()
 
     /** For buttons that leave their page. What [work] returns is sent to [done] once everything is stored. */
     private fun submit(page: String, problem: Problem = Problem.NOT_SAVED, work: suspend UiServices.() -> Done?) {
         if (!saving.add(page)) return
         save(problem) {
+            var over = false
             try {
-                work()?.let { finished.trySend(it) }
+                work()?.let { over = true; finished.trySend(it) }
             } finally {
-                saving -= page
+                if (!over) saving -= page
             }
         }
     }

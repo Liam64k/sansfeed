@@ -2,7 +2,6 @@ package app.dimmer.ui
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.viewModelScope
-import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.rules.RuleSet
@@ -22,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
+import java.time.ZonedDateTime
 
 /** The interface removes while the real service logic is still saving. Nothing removed may come back. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,26 +53,12 @@ class RemovalTest {
             override fun accessOn() = true
             override fun greyscaleAllowed() = true
             override fun messageMillis(millis: Long) = millis
-            override val today = MutableStateFlow(0L)
+            override fun clock24() = true
+            override val now = MutableStateFlow(ZonedDateTime.now())
         }
         return DimmerViewModel(phone, dispatcher) {
-            UiServices(store, usage, unlocks, grey, RuleSet.bundled().asSupport())
+            UiServices(store, usage, grey, RuleSet.bundled().asSupport())
         }.also { model = it; pass(0) }
-    }
-
-    @Test fun `an unlock saved during a removal does not outlive it`() {
-        for (unlockDelay in listOf(0L, 100L, 299L)) with(Harness(AppSettings(waitBeforeOpening = true)).start()) {
-            val model = interfaceModel(settingsDelay = 300)
-            open()
-            pass(10_000)
-            unlocks.slow = unlockDelay
-            pause.tapOpen()
-            model.remove("page", SocialApp.INSTAGRAM)
-            pass(5_000)
-            assertTrue("after $unlockDelay ms", unlocks.unlocks.value.isEmpty())
-            assertTrue(settings.value.apps.isEmpty())
-            model.viewModelScope.cancel()
-        }
     }
 
     @Test fun `usage does not come back after removing all data`() {
@@ -84,7 +70,6 @@ class RemovalTest {
             model.removeData("page")
             pass(120_000)
             assertTrue(usage.saved.value.isEmpty())
-            assertTrue(unlocks.unlocks.value.isEmpty())
         }
     }
 }
