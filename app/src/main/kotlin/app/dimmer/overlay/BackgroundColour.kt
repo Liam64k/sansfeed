@@ -35,7 +35,8 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
     SocialApp.YOUTUBE -> if (dark) 0xFF0F0F0F.toInt() else WHITE
     SocialApp.REDDIT -> if (dark) 0xFF0E1113.toInt() else WHITE
     SocialApp.SNAPCHAT -> if (dark) 0xFF121212.toInt() else WHITE
-    SocialApp.X, SocialApp.PINTEREST -> if (dark) BLACK else WHITE
+    SocialApp.X -> if (dark) 0xFF030303.toInt() else WHITE
+    SocialApp.PINTEREST -> if (dark) BLACK else WHITE
 }
 
 /** A strip of the app's top bar and one of its tab bar. */
