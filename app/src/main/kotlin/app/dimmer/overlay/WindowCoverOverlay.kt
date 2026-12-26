@@ -31,8 +31,8 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
 
 /**
- * Hides areas and takes the touches inside them, with one window for each area. A section's window
- * is moved when its area changes, so the app underneath doesn't show through in between.
+ * Hides areas and takes the touches inside them, with one window for each area. Windows are
+ * moved and used again when the areas change, so the app underneath doesn't show through in between.
  *
  * The status bar and navigation buttons are never covered. Only touches are taken: a hardware
  * keyboard or a screen reader can still reach what is underneath.
@@ -49,25 +49,18 @@ class WindowCoverOverlay(
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
-        val old = covers.toMutableList()
-        val new = mutableListOf<Cover>()
-        for (area in areas) {
-            val visible = area.region.clipTo(screen)
-            if (visible.isEmpty) continue
-            val existing = old.firstOrNull { it.section == area.section }
-            if (existing != null) {
-                old -= existing
-                existing.waiting = area.waiting
-                existing.moveTo(visible)
-                new += existing
-            } else {
-                new += Cover(area.section, visible, area.waiting).also { it.open() }
-            }
+        val visible = areas.map { it.copy(region = it.region.clipTo(screen)) }.filterNot { it.region.isEmpty }
+        val spare = covers.toMutableList()
+        val kept = visible.map { area ->
+            spare.firstOrNull { it.section == area.section }?.also { spare -= it }
         }
-        // Old ones go last, so an area that only changed section is never bare. One that turned
-        // out to be gone when it was moved is dropped, and comes back with the next decision.
-        covers = new.filter { it.isWanted }
-        old.forEach { it.close() }
+        // A window left over from another section is used again. A new one takes a moment to draw,
+        // and the app underneath would show in between.
+        covers = visible.mapIndexed { i, area ->
+            (kept[i] ?: spare.removeFirstOrNull())?.also { it.change(area) } ?: Cover(area).also { it.open() }
+        }.filter { it.isWanted }
+        // One that turned out to be gone is dropped, and comes back with the next decision.
+        spare.forEach { it.close() }
     }
 
     override fun hide() {
@@ -77,20 +70,21 @@ class WindowCoverOverlay(
         old.forEach { it.close() }
     }
 
-    private inner class Cover(val section: Section, private var region: Bounds, waiting: Boolean) {
-        var waiting by mutableStateOf(waiting)
+    private inner class Cover(area: CoverArea) {
+        private var area by mutableStateOf(area)
+        val section: Section get() = area.section
 
         private val params = OverlayWindow.params(
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL,
             format = PixelFormat.OPAQUE,
-        ).apply { place(region) }
+        ).apply { place(area.region) }
 
         private val retry = WindowRetry()
         private var window: OverlayWindow? = null
 
         private fun newWindow() = OverlayWindow(service, onGone = ::drop) {
             val colors = theme.colors()
-            if (waiting) {
+            if (this.area.waiting) {
                 WaitingCover(OverlayText.paused(section), colors) { onOpen(section) }
             } else {
                 BlockedCover(OverlayText.blocked(section), colors)
@@ -109,10 +103,11 @@ class WindowCoverOverlay(
             covers = covers - this
         }
 
-        fun moveTo(region: Bounds) {
-            if (region == this.region) return
-            this.region = region
-            params.place(region)
+        fun change(area: CoverArea) {
+            val moved = area.region != this.area.region
+            this.area = area
+            if (!moved) return
+            params.place(area.region)
             window?.update(params)
         }
 
