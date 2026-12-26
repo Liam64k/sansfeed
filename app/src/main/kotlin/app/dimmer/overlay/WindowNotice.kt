@@ -46,7 +46,6 @@ class WindowNotice(private val service: AccessibilityService) : Notice {
 
     private fun open(): OverlayWindow? {
         val params = OverlayWindow.params(
-            title = "Dimmer",
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE,
         ).apply {
             width = LayoutParams.WRAP_CONTENT

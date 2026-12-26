@@ -1,5 +1,7 @@
 package app.dimmer.overlay
 
+import app.dimmer.core.engine.Action
+
 /** A wait that started at [startedAt]. Times are milliseconds since boot, so clock changes don't matter. */
 internal data class Countdown(val waitSeconds: Int, val startedAt: Long) {
 
@@ -17,3 +19,17 @@ internal data class Countdown(val waitSeconds: Int, val startedAt: Long) {
         return if (left == 0L) 0L else (left - 1) % 1000 + 1
     }
 }
+
+/**
+ * The countdown for [next], shown while [current] is up with [running]. A pause for the same app
+ * and wait length carries on, even if it moves from a section to the whole app, so nobody waits
+ * twice. Anything else starts fresh.
+ */
+internal fun countdownFor(
+    next: Action.ShowPause,
+    current: Action.ShowPause?,
+    running: Countdown?,
+    now: Long,
+): Countdown = running?.takeIf {
+    current != null && current.target.app == next.target.app && current.waitSeconds == next.waitSeconds
+} ?: Countdown(next.waitSeconds, now)

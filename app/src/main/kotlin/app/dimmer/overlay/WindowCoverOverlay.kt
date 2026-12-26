@@ -1,6 +1,7 @@
 package app.dimmer.overlay
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager.LayoutParams
@@ -10,75 +11,86 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
 
 /**
- * Hides one area and takes the touches inside it. The same window is moved when the area
- * changes, so the app underneath doesn't show through in between.
+ * Hides areas and takes the touches inside them, with one window for each area. A section's window
+ * is moved when its area changes, so the app underneath doesn't show through in between.
+ *
+ * The status bar and navigation buttons are never covered.
  */
 class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverlay {
-    private var section by mutableStateOf<Section?>(null)
-    private var window: OverlayWindow? = null
-    private var params: LayoutParams? = null
-    private var region: Bounds? = null
+    private var covers = emptyList<Cover>()
 
-    /** [region] is in screen pixels. The status bar and navigation buttons are never covered. */
-    override fun show(section: Section, region: Bounds) {
-        val visible = region.clipTo(OverlayWindow.usableScreen(service))
-        if (visible.isEmpty) return hide()
-
-        this.section = section
-        val window = window
-        if (window == null) {
-            open(visible)
-        } else if (visible != this.region) {
-            this.region = visible
-            window.update(params!!.apply { place(visible) })
+    override fun show(areas: List<CoverArea>) {
+        if (areas.isEmpty()) return hide()
+        val screen = OverlayWindow.usableScreen(service)
+        val old = covers.toMutableList()
+        val new = mutableListOf<Cover>()
+        for (area in areas) {
+            val visible = area.region.clipTo(screen)
+            if (visible.isEmpty) continue
+            val existing = old.firstOrNull { it.section == area.section }
+            if (existing != null) {
+                old -= existing
+                existing.moveTo(visible)
+                new += existing
+            } else {
+                Cover(area.section, visible).takeIf { it.open() }?.let { new += it }
+            }
         }
+        // Old ones go last, so an area that only changed section is never bare. One that turned
+        // out to be gone when it was moved is dropped, and comes back with the next decision.
+        covers = new.filter { it.isOpen }
+        old.forEach { it.close() }
     }
 
     override fun hide() {
-        window?.close()
-        window = null
-        params = null
-        region = null
-        section = null
+        val old = covers
+        covers = emptyList()
+        old.forEach { it.close() }
     }
 
-    private fun open(visible: Bounds) {
-        val params = OverlayWindow.params(
-            title = "Dimmer",
+    private inner class Cover(val section: Section, private var region: Bounds) {
+        private val params = OverlayWindow.params(
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL,
             format = PixelFormat.OPAQUE,
-        ).apply { place(visible) }
-        val opened = OverlayWindow(service, onGone = ::hide) { section?.let { CoverContent(OverlayText.blocked(it)) } }
-        if (opened.open(params)) {
-            window = opened
-            this.params = params
-            region = visible
-        } else {
-            hide()
-        }
-    }
+        ).apply { place(region) }
 
-    @android.annotation.SuppressLint("RtlHardcoded") // Screen pixels count from the left in every language.
-    private fun LayoutParams.place(area: Bounds) {
-        gravity = Gravity.TOP or Gravity.LEFT
-        x = area.left
-        y = area.top
-        width = area.width
-        height = area.height
+        private val window = OverlayWindow(service, onGone = { covers = covers - this }) {
+            CoverContent(OverlayText.blocked(section))
+        }
+
+        val isOpen: Boolean get() = window.isOpen
+
+        fun open(): Boolean = window.open(params)
+
+        fun moveTo(region: Bounds) {
+            if (region == this.region) return
+            this.region = region
+            params.place(region)
+            window.update(params)
+        }
+
+        fun close() = window.close()
     }
+}
+
+@SuppressLint("RtlHardcoded") // Screen pixels count from the left in every language.
+private fun LayoutParams.place(area: Bounds) {
+    gravity = Gravity.TOP or Gravity.LEFT
+    x = area.left
+    y = area.top
+    width = area.width
+    height = area.height
 }
 
 @Composable

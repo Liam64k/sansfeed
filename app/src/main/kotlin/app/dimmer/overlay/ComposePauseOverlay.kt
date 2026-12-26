@@ -12,83 +12,79 @@ import androidx.compose.runtime.setValue
 import app.dimmer.core.engine.Action
 
 /**
- * The full-screen pause. It stays up after a tap until [hide] is called, so the app underneath
- * doesn't flash into view while the caller is still leaving it.
+ * The full-screen pause. It takes itself down before it runs a callback, so [showing] is null by
+ * then, and a Back press made by the callback reaches the app underneath instead of this window.
  */
 class ComposePauseOverlay(private val service: AccessibilityService) : PauseOverlay {
 
-    private class Shown(val request: Action.ShowPause, val countdown: Countdown)
+    private data class Shown(
+        val request: Action.ShowPause,
+        val countdown: Countdown,
+        val onUnlock: () -> Unit,
+        val onLeave: () -> Unit,
+    )
 
     private var shown by mutableStateOf<Shown?>(null)
     private var window: OverlayWindow? = null
-    private var onUnlock: () -> Unit = {}
-    private var onLeave: () -> Unit = {}
-    private var lastChoiceAt = NEVER
     private val media = MediaPause(service)
 
     override val showing: Action.ShowPause? get() = shown?.request
 
     override fun show(request: Action.ShowPause, onUnlock: () -> Unit, onLeave: () -> Unit) {
-        this.onUnlock = onUnlock
-        this.onLeave = onLeave
+        shown = Shown(
+            request = request,
+            countdown = countdownFor(request, shown?.request, shown?.countdown, SystemClock.elapsedRealtime()),
+            onUnlock = onUnlock,
+            onLeave = onLeave,
+        )
+        if (window == null) openWindow()
+    }
 
-        val current = shown
-        if (current != null && current.request.target == request.target) {
-            if (current.request != request) shown = Shown(request, current.countdown)
-            return
+    override fun hide() {
+        takeDown()
+        media.stop()
+    }
+
+    private fun openWindow() {
+        val opened = OverlayWindow(service, onBack = ::leave, onGone = ::hide) {
+            shown?.let { PauseScreen(it.request, it.countdown, onOpen = ::unlock, onLeave = ::leave) }
         }
-
-        shown = Shown(request, Countdown(request.waitSeconds, SystemClock.elapsedRealtime()))
-        lastChoiceAt = NEVER
-        if (window != null) return
-
-        val window = OverlayWindow(service, onBack = ::leave, onGone = ::hide) {
-            shown?.let {
-                PauseScreen(
-                    name = OverlayText.name(it.request.target),
-                    unlockMinutes = it.request.unlockMinutes,
-                    countdown = it.countdown,
-                    onOpen = ::open,
-                    onLeave = ::leave,
-                )
-            }
-        }
-        if (window.open(windowParams())) {
-            this.window = window
+        if (opened.open(windowParams())) {
+            window = opened
             media.start()
         } else {
             hide()
         }
     }
 
-    override fun hide() {
-        media.stop()
+    private fun takeDown() {
+        shown = null
         window?.close()
         window = null
-        shown = null
-        onUnlock = {}
-        onLeave = {}
     }
 
-    private fun open() {
-        val over = shown?.countdown?.isOver(SystemClock.elapsedRealtime()) ?: return
-        if (over) choose(onUnlock)
+    private fun unlock() {
+        val current = shown ?: return
+        if (current.countdown.isOver(SystemClock.elapsedRealtime())) finish(current.onUnlock)
     }
 
     private fun leave() {
-        if (shown != null) choose(onLeave)
+        finish((shown ?: return).onLeave)
     }
 
-    /** A double tap must not press Back twice in the app underneath, but a later tap still works. */
-    private fun choose(action: () -> Unit) {
-        val now = SystemClock.elapsedRealtime()
-        if (lastChoiceAt != NEVER && now - lastChoiceAt < REPEAT_GUARD_MILLIS) return
-        lastChoiceAt = now
-        action()
+    private fun finish(callback: () -> Unit) {
+        takeDown()
+        try {
+            callback()
+        } finally {
+            // Last, so a video doesn't start again before the callback has left it. The callback
+            // may have shown the next pause, which still needs the focus.
+            if (shown == null) media.stop()
+        }
     }
 
     private fun windowParams(): LayoutParams =
-        OverlayWindow.params(title = "Dimmer", flags = 0, format = PixelFormat.OPAQUE).apply {
+        OverlayWindow.params(flags = 0, format = PixelFormat.OPAQUE).apply {
             softInputMode = LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             // Leave the navigation buttons usable: this window would sit on top of them.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -96,9 +92,4 @@ class ComposePauseOverlay(private val service: AccessibilityService) : PauseOver
                 fitInsetsSides = WindowInsets.Side.LEFT or WindowInsets.Side.RIGHT or WindowInsets.Side.BOTTOM
             }
         }
-
-    private companion object {
-        const val NEVER = -1L
-        const val REPEAT_GUARD_MILLIS = 1000L
-    }
 }

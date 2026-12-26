@@ -13,7 +13,8 @@ import android.util.Log
  *
  * An app that starts a video while the pause screen is already up takes the focus for itself.
  * That is taken back a few times, then left alone. A phone call or alarm only borrows the
- * focus, and is never interrupted.
+ * focus, and is never interrupted. Nothing here starts playback: an app decides that itself when
+ * it gets the focus back.
  */
 internal class MediaPause(context: Context) {
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -34,6 +35,8 @@ internal class MediaPause(context: Context) {
     }
 
     private fun request() {
+        // Ringing, a phone call or a call in another app.
+        if (audio.mode != AudioManager.MODE_NORMAL) return
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(
                 AudioAttributes.Builder()

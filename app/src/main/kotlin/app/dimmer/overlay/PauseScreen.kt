@@ -43,17 +43,19 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.dimmer.core.engine.Action
+import app.dimmer.core.engine.PauseReason
 import kotlinx.coroutines.delay
 
 @Composable
 internal fun PauseScreen(
-    name: String,
-    unlockMinutes: Int,
+    request: Action.ShowPause,
     countdown: Countdown,
     onOpen: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val colors = overlayColors()
+    val name = OverlayText.name(request.target)
     var secondsLeft by remember(countdown) {
         mutableIntStateOf(countdown.secondsLeft(SystemClock.elapsedRealtime()))
     }
@@ -84,6 +86,13 @@ internal fun PauseScreen(
                 style = OverlayType.title.copy(color = colors.text, textAlign = TextAlign.Center),
                 modifier = Modifier.semantics { heading() },
             )
+            if (request.reason == PauseReason.DAILY_LIMIT) {
+                BasicText(
+                    text = OverlayText.LIMIT_REACHED,
+                    style = OverlayType.secondary.copy(color = colors.secondaryText, textAlign = TextAlign.Center),
+                    modifier = Modifier.padding(top = OverlaySize.step),
+                )
+            }
             Spacer(Modifier.height(OverlaySize.step))
             BasicText(
                 text = secondsLeft.toString(),
@@ -98,7 +107,7 @@ internal fun PauseScreen(
             )
             Spacer(Modifier.height(if (short) OverlaySize.step * 2 else OverlaySize.step * 5))
 
-            val open = OverlayText.open(unlockMinutes)
+            val open = OverlayText.open(request.unlockMinutes)
             if (short) {
                 Row(
                     modifier = Modifier.widthIn(max = OverlaySize.buttonsMaxWidthInRow),

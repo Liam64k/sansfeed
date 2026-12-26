@@ -44,7 +44,10 @@ internal class OverlayWindow(
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val owners = Owners()
     private var backCallback: Any? = null
+    private var opened = false
     private var closed = false
+
+    val isOpen: Boolean get() = opened && !closed
 
     private val composeView = ComposeView(service).apply { setContent(content) }
 
@@ -81,6 +84,7 @@ internal class OverlayWindow(
         owners.start()
         return try {
             windowManager.addView(root, params)
+            opened = true
             true
         } catch (e: RuntimeException) {
             // BadTokenException, or IllegalStateException while the service is shutting down.
@@ -164,10 +168,9 @@ internal class OverlayWindow(
         private const val TAG = "OverlayWindow"
 
         /**
-         * [title] names the window to TalkBack. The window ignores the system bars unless the
-         * caller fits it to them.
+         * Covers the whole screen, system bars included, unless the caller changes that.
          */
-        fun params(title: String, flags: Int, format: Int = PixelFormat.TRANSLUCENT): LayoutParams =
+        fun params(flags: Int, format: Int = PixelFormat.TRANSLUCENT): LayoutParams =
             LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.MATCH_PARENT,
@@ -175,7 +178,7 @@ internal class OverlayWindow(
                 flags or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 format,
             ).apply {
-                this.title = title
+                title = "Dimmer"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                     fitInsetsTypes = 0

@@ -63,6 +63,9 @@ internal object OverlayType {
         lineHeight = 1.1.em,
         fontFeatureSettings = "tnum",
     )
+    val secondary = TextStyle(
+        fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 1.4.em,
+    )
     val label = TextStyle(
         fontFamily = GoogleSansFlex, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 1.5.em,
     )
