@@ -23,7 +23,8 @@ internal interface Phone {
 
     fun back()
     fun home()
-    fun listen(level: Listening)
+    /** False if Android refused, so it has to be asked again. */
+    fun listen(level: Listening): Boolean
 }
 
 /** How much a list of windows may rely on what Android remembers in this process. */

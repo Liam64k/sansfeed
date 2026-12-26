@@ -262,4 +262,86 @@ class FinalReviewTest {
             assertEquals(1, phone.backs)
         }
     }
+
+    @Test fun rejectedGlobalActionDoesNotEscapeTheMainCoroutine() {
+        with(beforeReels()) {
+            phone.onBack = { throw SecurityException("access withdrawn") }
+            show(REELS)
+            pass(0) // Harness reports uncaught exceptions here.
+            assertEquals(1, phone.backs)
+        }
+    }
+
+    @Test fun oldQueuedUnlockCannotSurviveRemovalAndUndo() {
+        with(Harness(opening).start()) {
+            open()
+            pass(11000)
+            usage.slow = 2000
+            usage.saved.value = mapOf((SocialApp.INSTAGRAM to clock.epochDay()) to 1L)
+            pass(0) // Hold the queue in a usage query ahead of the grant.
+            pause.tapOpen()
+            pass(0)
+            val before = settings.value
+            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
+            settings.value = before.copy(apps = emptyMap())
+            pass(0)
+            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
+            settings.value = before
+            pass(3000)
+            assertTrue(unlocks.unlocks.value.isEmpty())
+        }
+    }
+
+    @Test fun stoppedServiceDoesNotDrainObsoleteVisitQueriesAheadOfWrites() {
+        val h = Harness()
+        val dispatcher = StandardTestDispatcher(h.scheduler)
+        val lasting = CoroutineScope(dispatcher)
+        val session = CoroutineScope(dispatcher)
+        val queue = SaveQueue(lasting)
+        var queries = 0
+        val store = object : UsageStore by h.usage {
+            override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long {
+                queries++
+                return h.usage.usedMillis(app, epochDay)
+            }
+        }
+        val meter = UsageMeter(store, queue, session, h.clock, { true }, {})
+        try {
+            h.usage.slow = 1000
+            repeat(20) {
+                meter.open(SocialApp.INSTAGRAM)
+                h.pass(0)
+                meter.close()
+            }
+            assertEquals(1, queries)
+            session.cancel()
+            queue.close()
+            h.pass(5000)
+            assertEquals("Only the already running query should finish", 1, queries)
+        } finally {
+            lasting.cancel()
+            session.cancel()
+            h.pass(0)
+        }
+    }
+
+    @Test fun `every clean-up step runs even if one fails`() {
+        val h = Harness(opening.copy(greyscale = GreyscaleMode.WHOLE_APP)).start()
+        h.open(); h.pass(3_000)
+        assertTrue(h.grey.on)
+        h.pause.failsToHide = true
+        h.session.stop(); h.pass(0)
+        assertFalse(h.grey.on)
+        assertEquals(Listening.NOTHING, h.phone.level)
+        assertEquals("close", h.captures.log.last())
+    }
+
+    @Test fun `if Android refuses the choice of events it is asked again`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.phone.refusesToListen = true
+        h.open(); h.pass(1_000)
+        h.phone.refusesToListen = false
+        h.session.onWindows(); h.pass(0)
+        assertEquals(Listening.SCREEN, h.phone.level)
+    }
 }

@@ -108,6 +108,8 @@ internal class AppSession(
     private var savedUnlocks: Map<Target, Long>? = null
     /** Unlocks the store hasn't confirmed yet. Without these, the pause would come straight back. */
     private val newUnlocks = mutableMapOf<Target, Long>()
+    /** How often each app was removed, so an unlock from before can't return with "Undo". */
+    private val removals = mutableMapOf<SocialApp, Int>()
 
     private var visit: Visit? = null
     /** The app in front before this one. */
@@ -134,8 +136,8 @@ internal class AppSession(
         stopped = true
         endVisit()
         listen(Listening.NOTHING)
-        graph.greyscale.set(false)
-        captures.close()
+        attempt("Ending greyscale") { graph.greyscale.set(false) }
+        attempt("Closing the capture hook") { captures.close() }
         scope.cancel()
         saveQueue.close()
     }
@@ -230,13 +232,13 @@ internal class AppSession(
         val ended = visit ?: return
         visit = null
         ended.scope.cancel()
-        overlays.pause.hide()
-        overlays.cover.hide()
-        overlays.hideNotice()
-        setGrey(false)
+        attempt("Hiding the pause") { overlays.pause.hide() }
+        attempt("Hiding the cover") { overlays.cover.hide() }
+        attempt("Hiding the notice") { overlays.hideNotice() }
+        attempt("Ending greyscale") { setGrey(false) }
         usage.close()
         phone.forgetScreen(ended.packageName)
-        captures.onLeft()
+        attempt("Clearing the capture hook") { captures.onLeft() }
     }
 
     private fun update(visit: Visit, scene: Scene) {
@@ -268,8 +270,7 @@ internal class AppSession(
 
     private fun listen(level: Listening) {
         if (level == listening) return
-        listening = level
-        phone.listen(level)
+        listening = level.takeIf { phone.listen(it) }
     }
 
     // Settings and unlocks
@@ -282,6 +283,7 @@ internal class AppSession(
         // The interface revokes the unlocks and may clear saved time. Nothing may be written after that.
         for (app in removed) {
             newUnlocks.keys.removeAll { it.app == app }
+            removals.merge(app, 1, Int::plus)
             usage.discard(app)
         }
         // The app may have been open already, and then no event will name it.
@@ -641,7 +643,7 @@ internal class AppSession(
         val stay = visit.sections[back.section] ?: return
         stay.backTries++
         visit.settledAt = now + SETTLE_MILLIS
-        phone.back()
+        attempt("Pressing Back") { phone.back() }
         if (back.announce && stay.backTries == 1) overlays.notice.show(back.section)
         visit.scope.launch {
             delay(SETTLE_MILLIS)
@@ -670,10 +672,11 @@ internal class AppSession(
         // A section unlocked for longer earlier keeps its own end.
         val targets = (request.grants + request.target).filterTo(mutableSetOf()) { (unlocks()?.get(it) ?: 0L) < end }
         targets.forEach { newUnlocks[it] = end }
+        val removalsBefore = removals[visit.app]
         saveQueue.add {
             // The unlock started with the tap, however long this waited. The app may have been removed since.
             val left = end - clock.elapsed()
-            if (left > 0 && isStillControlled(visit.app)) graph.unlocks.unlock(targets, left)
+            if (left > 0 && isStillControlled(visit.app) && removals[visit.app] == removalsBefore) graph.unlocks.unlock(targets, left)
         }
         apply(visit)
     }
@@ -701,7 +704,7 @@ internal class AppSession(
         if (visit !== this.visit) return
         val here = visit.scene as? Scene.Here
         if (here?.standing == Standing.IN_FRONT && here.focused) {
-            phone.home()
+            attempt("Pressing Home") { phone.home() }
         } else if (here == null || here.standing == Standing.BESIDE || clock.elapsed() >= lastTry) {
             visit.goingHomeUntil = 0L
         } else {

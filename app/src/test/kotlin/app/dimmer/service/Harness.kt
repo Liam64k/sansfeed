@@ -128,7 +128,11 @@ internal class Harness(
             onBack()
         }
         override fun home() { log += "home"; onHome() }
-        override fun listen(level: Listening) { this.level = level }
+        var refusesToListen = false
+        override fun listen(level: Listening): Boolean {
+            if (!refusesToListen) this.level = level
+            return !refusesToListen
+        }
     }
 
     inner class FakePause : PauseOverlay {
@@ -156,7 +160,9 @@ internal class Harness(
         var goneAt: Long? = null
         /** "Not now" was tapped. The real one gives up the focus and calls back a moment later. */
         var leaving = false
+        var failsToHide = false
         override fun hide() {
+            if (failsToHide) throw IllegalStateException("window gone")
             if (showing != null) {
                 goneAt = now()
                 interrupted = showing

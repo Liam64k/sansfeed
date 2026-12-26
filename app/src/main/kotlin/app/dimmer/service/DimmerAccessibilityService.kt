@@ -41,6 +41,7 @@ class DimmerAccessibilityService : AccessibilityService() {
                 else -> session.onWindows(fresh = true)
             }
         }
+        private var stopReceiver: () -> Unit = {}
         private var stopCallUpdates: () -> Unit = {}
 
         fun start() {
@@ -53,10 +54,13 @@ class DimmerAccessibilityService : AccessibilityService() {
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(Intent.ACTION_DATE_CHANGED)
             }
-            ContextCompat.registerReceiver(
-                this@DimmerAccessibilityService, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED,
-            )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            attempt("Watching the clock and screen") {
+                ContextCompat.registerReceiver(
+                    this@DimmerAccessibilityService, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                stopReceiver = { unregisterReceiver(receiver) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) attempt("Watching calls") {
                 val audio: AudioManager? = getSystemService(AudioManager::class.java)
                 val listener = AudioManager.OnModeChangedListener { session.onClockOrCallChanged() }
                 audio?.addOnModeChangedListener(mainExecutor, listener)
@@ -65,10 +69,10 @@ class DimmerAccessibilityService : AccessibilityService() {
         }
 
         fun stop() {
-            session.stop()
-            stopCallUpdates()
-            unregisterReceiver(receiver)
-            reading.close()
+            attempt("Stopping") { session.stop() }
+            attempt("Leaving calls") { stopCallUpdates() }
+            attempt("Leaving the clock and screen") { stopReceiver() }
+            attempt("Ending the reader") { reading.close() }
         }
     }
 
