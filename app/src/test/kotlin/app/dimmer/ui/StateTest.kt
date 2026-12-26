@@ -1,0 +1,331 @@
+package app.dimmer.ui
+
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleSet
+import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.ui.preview.Samples
+import app.dimmer.ui.state.Edit
+import app.dimmer.ui.state.HomeNotice
+import app.dimmer.ui.state.PartKey
+import app.dimmer.ui.state.PhoneFacts
+import app.dimmer.ui.state.SectionGroup
+import app.dimmer.ui.state.Shared
+import app.dimmer.ui.state.Words
+import app.dimmer.ui.state.allAppsState
+import app.dimmer.ui.state.appState
+import app.dimmer.ui.state.applyEdit
+import app.dimmer.ui.state.faceOf
+import app.dimmer.ui.state.homeState
+import app.dimmer.ui.state.pickLines
+import app.dimmer.ui.state.valueOrNull
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StateTest {
+    private val all = object : SectionSupport {
+        override fun supports(section: Section) = true
+        override fun isProven(section: Section) = true
+    }
+    private fun without(vararg hidden: Section) = object : SectionSupport {
+        override fun supports(section: Section) = section !in hidden
+        override fun isProven(section: Section) = false
+    }
+    private val phone = PhoneFacts(installed = SocialApp.entries.toSet(), accessOn = true)
+    private val samples = Samples()
+
+    /** Phrases are held together with non-breaking spaces. */
+    private fun plain(text: String) = text.replace('\u00A0', ' ')
+
+    private fun settings(vararg apps: Pair<SocialApp, AppSettings>) =
+        DimmerSettings(apps = mapOf(*apps), onboardingDone = true, accessibilityConsent = true)
+
+    // Words
+
+    @Test fun `times read naturally`() {
+        assertEquals(
+            listOf("5 min", "45 min", "1 hour", "1 hour 30 min", "2 hours", "4 hours"),
+            listOf(5, 45, 60, 90, 120, 240).map(Words::minutes),
+        )
+        assertEquals("None", Words.limit(null))
+    }
+
+    @Test fun `summary names what is set`() {
+        assertEquals("Everything allowed", Words.summary(SocialApp.INSTAGRAM, AppSettings(), all))
+        assertEquals(
+            "Reels blocked, greyscale",
+            plain(Words.summary(
+                SocialApp.INSTAGRAM,
+                AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK), greyscale = GreyscaleMode.WHOLE_APP), all,
+            )),
+        )
+        assertEquals(
+            "Reels and Explore blocked, wait before Stories, 1 hour a day",
+            plain(Words.summary(
+                SocialApp.INSTAGRAM,
+                AppSettings(
+                    mapOf(
+                        Section.INSTAGRAM_REELS to SectionMode.BLOCK, Section.INSTAGRAM_EXPLORE to SectionMode.BLOCK,
+                        Section.INSTAGRAM_STORIES to SectionMode.WAIT,
+                    ),
+                    dailyLimitMinutes = 60,
+                ),
+                all,
+            )),
+        )
+        assertEquals("Wait before opening", plain(Words.summary(SocialApp.TIKTOK, AppSettings(waitBeforeOpening = true), all)))
+    }
+
+    @Test fun `summary never mentions a hidden section`() {
+        val s = AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK))
+        assertEquals("Everything allowed", Words.summary(SocialApp.INSTAGRAM, s, without(Section.INSTAGRAM_REELS)))
+    }
+
+    @Test fun `no copy shouts, jokes or uses emoji`() {
+        val shown = SocialApp.entries.map { Words.summary(it, samples.settings.apps[it] ?: AppSettings(), all) } +
+            Words.summary(samples.all())
+        shown.forEach { text ->
+            assertFalse(text, text.contains('!'))
+            assertTrue(text, text.all { it.code < 0x2000 })
+        }
+    }
+
+    // App page
+
+    @Test fun `every supported section has a line and unproven ones say so`() {
+        SocialApp.entries.forEach { app ->
+            val state = appState(app, settings(app to AppSettings()), phone, all, 0)!!
+            assertEquals(app.sections, state.parts.map { (it.key as PartKey.One).section })
+            assertTrue(state.parts.all { it.note == null })
+        }
+        val hidden = appState(
+            SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, without(Section.INSTAGRAM_FEED), 0,
+        )!!
+        assertEquals(3, hidden.parts.size)
+        val mixed = appState(SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, samples.support, 0)!!
+        assertEquals(listOf("Home feed", "Explore"), mixed.parts.filter { it.note == "Not fully tested" }.map { it.name })
+        assertFalse(mixed.noneProven)
+    }
+
+    @Test fun `when nothing is proven it is said once`() {
+        val s = settings(SocialApp.INSTAGRAM to AppSettings(), SocialApp.REDDIT to AppSettings())
+        val page = appState(SocialApp.INSTAGRAM, s, phone, samples.earlySupport, 0)!!
+        assertTrue(page.noneProven)
+        assertTrue(page.parts.all { it.note == null })
+        assertTrue(allAppsState(s, phone, samples.earlySupport).noneProven)
+        // An app without any rules has nothing to call untested.
+        assertFalse(appState(SocialApp.REDDIT, s, phone, samples.earlySupport, 0)!!.noneProven)
+    }
+
+    @Test fun `an app that was removed has no page`() {
+        assertNull(appState(SocialApp.X, settings(), phone, all, 0))
+    }
+
+    @Test fun `used time shows only with a limit`() {
+        val s = settings(SocialApp.X to AppSettings(dailyLimitMinutes = 30), SocialApp.REDDIT to AppSettings())
+        assertEquals(12, appState(SocialApp.X, s, phone, all, 12 * 60_000L + 59_000)!!.usedTodayMinutes)
+        assertNull(appState(SocialApp.REDDIT, s, phone, all, 12 * 60_000L)!!.usedTodayMinutes)
+    }
+
+    @Test fun `short video greyscale is offered only where there are short videos`() {
+        val s = settings(SocialApp.THREADS to AppSettings(), SocialApp.YOUTUBE to AppSettings())
+        assertFalse(GreyscaleMode.SHORT_VIDEOS in appState(SocialApp.THREADS, s, phone, all, 0)!!.greyscaleChoices)
+        assertTrue(GreyscaleMode.SHORT_VIDEOS in appState(SocialApp.YOUTUBE, s, phone, all, 0)!!.greyscaleChoices)
+    }
+
+    // Nothing is offered that would do nothing
+
+    private val rules = RuleSet.bundled().asSupport()
+
+    @Test fun `sections without a rule are never shown`() {
+        SocialApp.entries.forEach { app ->
+            val shown = appState(app, settings(app to AppSettings()), phone, rules, 0)!!.parts.map { (it.key as PartKey.One).section }
+            assertEquals(app.sections.filter(rules::supports), shown)
+        }
+        listOf(Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_HOME).forEach {
+            assertFalse(it.name, rules.supports(it))
+        }
+    }
+
+    @Test fun `an app without sections keeps its other settings and says nothing about sections`() {
+        val page = appState(SocialApp.THREADS, settings(SocialApp.THREADS to AppSettings(dailyLimitMinutes = 30)), phone, rules, 0)!!
+        assertTrue(page.parts.isEmpty())
+        assertFalse(page.noneProven)
+        assertEquals(Shared.Same(30), page.dailyLimitMinutes)
+        assertEquals(listOf(GreyscaleMode.OFF, GreyscaleMode.WHOLE_APP), page.greyscaleChoices)
+    }
+
+    @Test fun `short video greyscale is hidden for every app without a short video rule`() {
+        SocialApp.entries.forEach { app ->
+            val s = settings(app to AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS))
+            val page = appState(app, s, phone, rules, 0)!!
+            val has = app.sections.any { it.isShortVideo && rules.supports(it) }
+            assertEquals(app.name, has, GreyscaleMode.SHORT_VIDEOS in page.greyscaleChoices)
+            // Set through All apps, it does nothing here, so the page says Off.
+            assertEquals(app.name, if (has) GreyscaleMode.SHORT_VIDEOS else GreyscaleMode.OFF, page.greyscale.valueOrNull)
+        }
+    }
+
+    @Test fun `all apps offers only what does something for the apps chosen`() {
+        val threads = allAppsState(settings(SocialApp.THREADS to AppSettings()), phone, rules)
+        assertTrue(threads.parts.isEmpty())
+        assertFalse(GreyscaleMode.SHORT_VIDEOS in threads.greyscaleChoices)
+
+        // Neither of these has a short video rule.
+        val none = allAppsState(settings(SocialApp.X to AppSettings(), SocialApp.PINTEREST to AppSettings()), phone, rules)
+        assertFalse(none.parts.any { it.name == SectionGroup.SHORT_VIDEOS || it.name == "Explore" })
+        assertFalse(GreyscaleMode.SHORT_VIDEOS in none.greyscaleChoices)
+
+        // Whatever apps are chosen, each line covers at least one section that works.
+        SocialApp.entries.forEach { first ->
+            SocialApp.entries.forEach { second ->
+                val apps = setOf(first, second)
+                val page = allAppsState(settings(*apps.map { it to AppSettings() }.toTypedArray()), phone, rules)
+                page.parts.forEach { line ->
+                    assertTrue(line.name, (line.key as PartKey.Group).group.sections.any { it.app in apps && rules.supports(it) })
+                }
+            }
+        }
+    }
+
+    @Test fun `an app without short videos doesn't make short video greyscale mixed`() {
+        val videos = AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)
+        val both = settings(SocialApp.INSTAGRAM to videos, SocialApp.THREADS to videos)
+        assertEquals(Shared.Same(GreyscaleMode.SHORT_VIDEOS), allAppsState(both, phone, rules).greyscale)
+        val whole = settings(
+            SocialApp.INSTAGRAM to videos, SocialApp.THREADS to AppSettings(greyscale = GreyscaleMode.WHOLE_APP),
+        )
+        assertEquals(Shared.Mixed, allAppsState(whole, phone, rules).greyscale)
+        assertEquals(Shared.Same(GreyscaleMode.OFF), allAppsState(settings(SocialApp.THREADS to videos), phone, rules).greyscale)
+    }
+
+    // Icon
+
+    @Test fun `icon is grey only when the screen will be`() {
+        val grey = AppSettings(greyscale = GreyscaleMode.WHOLE_APP)
+        val videos = AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)
+        assertTrue(faceOf(SocialApp.INSTAGRAM, grey, phone, all).grey)
+        assertTrue(faceOf(SocialApp.INSTAGRAM, videos, phone, all).grey)
+        assertFalse(faceOf(SocialApp.THREADS, videos, phone, all).grey)
+        assertFalse(faceOf(SocialApp.INSTAGRAM, AppSettings(), phone, all).grey)
+        val noAccess = phone.copy(greyscale = GreyscaleAvailability.NEEDS_ACCESS)
+        assertFalse(faceOf(SocialApp.INSTAGRAM, grey, noAccess, all).grey)
+    }
+
+    // Home
+
+    @Test fun `home says when access is off, then when paused`() {
+        val s = samples.settings
+        assertNull(homeState(s, phone, all).notice)
+        assertEquals(HomeNotice.PAUSED, homeState(s.copy(enabled = false), phone, all).notice)
+        val off = phone.copy(accessOn = false)
+        assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(enabled = false), off, all).notice)
+        // Android's switch is on, but the user never agreed.
+        assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(accessibilityConsent = false), phone, all).notice)
+    }
+
+    @Test fun `home keeps apps in one order and marks missing ones`() {
+        val s = settings(SocialApp.YOUTUBE to AppSettings(), SocialApp.INSTAGRAM to AppSettings())
+        val home = homeState(s, phone.copy(installed = setOf(SocialApp.YOUTUBE)), all)
+        assertEquals(listOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE), home.apps.map { it.face.app })
+        assertEquals("Not installed", home.apps[0].summary)
+        assertFalse(home.canAdd)
+    }
+
+    // All apps
+
+    @Test fun `all apps shows mixed only where apps differ`() {
+        val s = settings(
+            SocialApp.INSTAGRAM to AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK), dailyLimitMinutes = 30),
+            SocialApp.YOUTUBE to AppSettings(mapOf(Section.YOUTUBE_SHORTS to SectionMode.BLOCK)),
+        )
+        val state = allAppsState(s, phone, all)
+        assertEquals(Shared.Same(SectionMode.BLOCK), state.parts.first { it.name == SectionGroup.SHORT_VIDEOS }.mode)
+        assertEquals(Shared.Mixed, state.dailyLimitMinutes)
+        assertEquals(Shared.Same(10), state.waitSeconds)
+        assertEquals("Short videos blocked", plain(Words.summary(state)))
+        assertEquals("Change every app at once", Words.summary(samples.all()))
+    }
+
+    @Test fun `a section only one app has says which app`() {
+        val s = settings(SocialApp.REDDIT to AppSettings(), SocialApp.INSTAGRAM to AppSettings())
+        val notes = allAppsState(s, phone, all).parts.associate { it.name to it.note }
+        assertEquals("Reddit", notes["Popular"])
+        assertNull(notes["Home feed"])
+    }
+
+    @Test fun `no limit on every app is not mixed`() {
+        val s = settings(SocialApp.INSTAGRAM to AppSettings(), SocialApp.YOUTUBE to AppSettings())
+        assertEquals(Shared.Same(null), allAppsState(s, phone, all).dailyLimitMinutes)
+    }
+
+    @Test fun `a hidden section never makes a group mixed`() {
+        val s = settings(
+            SocialApp.TIKTOK to AppSettings(),
+            SocialApp.YOUTUBE to AppSettings(mapOf(Section.YOUTUBE_SHORTS to SectionMode.BLOCK)),
+        )
+        val state = allAppsState(s, phone, without(Section.TIKTOK_FEED))
+        assertEquals(Shared.Same(SectionMode.BLOCK), state.parts.first { it.name == SectionGroup.SHORT_VIDEOS }.mode)
+    }
+
+    @Test fun `every section belongs to exactly one group`() {
+        Section.entries.forEach { section ->
+            assertEquals(section.name, 1, SectionGroup.all.count { section in it.sections })
+        }
+    }
+
+    @Test fun `changing all apps reaches every app and nothing else`() {
+        SectionGroup.all.forEach { group ->
+            val before = samples.settings
+            val after = applyEdit(before, null, Edit.Mode(PartKey.Group(group), SectionMode.WAIT))
+            before.apps.keys.forEach { app ->
+                app.sections.forEach { section ->
+                    val expected = if (section in group.sections) SectionMode.WAIT else before.apps.getValue(app).modeOf(section)
+                    assertEquals(section.name, expected, after.apps.getValue(app).modeOf(section))
+                }
+            }
+            assertEquals(before.apps.keys, after.apps.keys)
+        }
+    }
+
+    @Test fun `each edit changes one app or all of them`() {
+        val edits = mapOf<Edit, (AppSettings) -> Any?>(
+            Edit.WaitBeforeOpening(true) to { it.waitBeforeOpening },
+            Edit.WaitSeconds(45) to { it.waitSeconds },
+            Edit.UnlockMinutes(5) to { it.unlockMinutes },
+            Edit.Greyscale(GreyscaleMode.WHOLE_APP) to { it.greyscale },
+            Edit.DailyLimit(120) to { it.dailyLimitMinutes },
+        )
+        val wanted = listOf(true, 45, 5, GreyscaleMode.WHOLE_APP, 120)
+        edits.entries.zip(wanted).forEach { (edit, value) ->
+            val one = applyEdit(samples.even, SocialApp.YOUTUBE, edit.key)
+            assertEquals(value, edit.value(one.apps.getValue(SocialApp.YOUTUBE)))
+            assertEquals(samples.even.apps - SocialApp.YOUTUBE, one.apps - SocialApp.YOUTUBE)
+            assertTrue(applyEdit(samples.even, null, edit.key).apps.values.all { edit.value(it) == value })
+        }
+        val none = applyEdit(applyEdit(samples.even, null, Edit.DailyLimit(60)), null, Edit.DailyLimit(null))
+        assertTrue(none.apps.values.all { it.dailyLimitMinutes == null })
+    }
+
+    // Choosing apps
+
+    @Test fun `only installed apps that are not added are offered`() {
+        val s = settings(SocialApp.YOUTUBE to AppSettings())
+        val facts = phone.copy(installed = setOf(SocialApp.YOUTUBE, SocialApp.TIKTOK, SocialApp.INSTAGRAM))
+        assertEquals(listOf(SocialApp.INSTAGRAM, SocialApp.TIKTOK), pickLines(s, facts, all).map { it.face.app })
+    }
+
+    @Test fun `each app says what it starts with`() {
+        val lines = pickLines(DimmerSettings(), phone, all).associate { it.face.app to plain(it.startsWith) }
+        assertEquals("Reels blocked", lines[SocialApp.INSTAGRAM])
+        assertEquals("Wait before opening", lines[SocialApp.TIKTOK])
+        assertEquals("Everything allowed", lines[SocialApp.PINTEREST])
+    }
+}

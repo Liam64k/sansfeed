@@ -1,0 +1,102 @@
+package app.dimmer.service
+
+import app.dimmer.core.screen.Bounds
+
+/** Where the user is, seen from the controlled app they are visiting. */
+internal sealed interface Scene {
+    /** Not in a controlled app. [front] is where they are instead, if known. */
+    data class Away(val front: String?) : Scene
+
+    /** Android lists no app or a nameless one: the notification shade, the phone turning or a window just opening. */
+    data object Unclear : Scene
+
+    /** A dialog from Android or another app is in front. The user hasn't left, but nothing may be done. */
+    data object Behind : Scene
+
+    data class Here(
+        val window: AppWindow,
+        val standing: Standing,
+        /** Back goes to whatever has the focus, so it is only safe when this is true. */
+        val focused: Boolean,
+        val keyboard: Bounds?,
+    ) : Scene
+}
+
+internal enum class Standing {
+    IN_FRONT,
+    /** On screen next to the app being used, in split screen. */
+    BESIDE,
+    /** The notification shade or a bubble has the focus. */
+    UNDER_SYSTEM,
+}
+
+internal object SceneReader {
+
+    /** [current] is the package being visited now. */
+    fun read(windows: List<WindowFacts>, controlled: Set<String>, current: String?): Scene {
+        val apps = windows.filter { it.kind == WindowKind.APP && !it.pictureInPicture }.sortedByDescending { it.layer }
+        // A new window is listed a moment before Android names its app. That is no reason to restart a pause.
+        if (apps.isEmpty() || current != null && apps.first().unnamed) return Scene.Unclear
+        val focus = windows.firstOrNull { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }
+
+        if (focus?.kind == WindowKind.APP) {
+            if (focus.packageName in controlled) return focus.here(windows, Standing.IN_FRONT, focused = true)
+            val behind = apps.firstOrNull { it.packageName == current && current in controlled }
+                ?: apps.firstOrNull { it.packageName in controlled }
+            return when {
+                behind != null && !behind.isUnder(focus) -> behind.here(windows, Standing.BESIDE)
+                current != null && (behind?.packageName == current || focus.mayBeDialog()) -> Scene.Behind
+                else -> Scene.Away(focus.packageName)
+            }
+        }
+
+        // Something without an app has the focus: the pause screen, the shade, or nothing during a switch.
+        val mine = apps.firstOrNull { it.packageName == current && current in controlled }
+            ?: apps.firstOrNull { it.packageName in controlled }
+            ?: return if (current != null && apps.first().mayBeDialog()) Scene.Behind
+            else Scene.Away(apps.first().packageName)
+        val above = apps.firstOrNull { it.layer > mine.layer && it.packageName != mine.packageName && mine.isUnder(it) }
+        return when {
+            // The pause screen keeps the focus when a call or another app opens beneath it.
+            above != null && mine.packageName == current -> Scene.Behind
+            above != null -> Scene.Away(above.packageName)
+            focus?.kind == WindowKind.OVERLAY -> mine.here(windows, Standing.IN_FRONT)
+            else -> mine.here(windows, Standing.UNDER_SYSTEM)
+        }
+    }
+
+    /** When even asking didn't tell whose window it is, nothing may be done, but it is no proof that they left. */
+    private fun WindowFacts.mayBeDialog() = packageName == null || packageName in DIALOG_PACKAGES
+
+    private fun WindowFacts.here(windows: List<WindowFacts>, standing: Standing, focused: Boolean = false) = Scene.Here(
+        AppWindow(id, packageName!!, bounds),
+        standing,
+        focused,
+        // A thin bar, such as the one shown with a physical keyboard, isn't typing.
+        keyboard = windows.firstOrNull { it.kind == WindowKind.KEYBOARD && it.bounds.height * 10 > bounds.height }?.bounds,
+    )
+
+    /** Split screen windows can share an edge or rounded corners, so a sliver doesn't count. */
+    private fun WindowFacts.isUnder(other: WindowFacts): Boolean {
+        val shared = bounds.within(other.bounds)
+        return shared.area * 10 > bounds.area
+    }
+
+    private val Bounds.area: Long get() = width.toLong() * height
+
+    /** Permission questions, "open with" and share lists run as apps, but answering one isn't leaving. */
+    private val DIALOG_PACKAGES = setOf(
+        "android",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.intentresolver",
+        "com.android.credentialmanager",
+    )
+}
+
+/** The part of this area inside [other]. Empty when they don't meet. */
+internal fun Bounds.within(other: Bounds) = Bounds(
+    maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom),
+)

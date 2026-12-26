@@ -1,4 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The practice apps in lab/. -->
+    <queries>
+        <package android:name="app.dimmer.lab.instagram" />
+        <package android:name="app.dimmer.lab.youtube" />
+        <package android:name="app.dimmer.lab.tiktok" />
+        <package android:name="app.dimmer.lab.facebook" />
+        <package android:name="app.dimmer.lab.snapchat" />
+        <package android:name="app.dimmer.lab.x" />
+        <package android:name="app.dimmer.lab.reddit" />
+        <package android:name="app.dimmer.lab.pinterest" />
+        <package android:name="app.dimmer.lab.threads" />
+    </queries>
+
     <application>
         <activity
             android:name=".inspector.InspectorActivity"

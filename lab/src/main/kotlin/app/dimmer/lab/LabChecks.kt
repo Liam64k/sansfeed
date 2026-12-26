@@ -1,0 +1,311 @@
+package app.dimmer.lab
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.Intent
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import app.dimmer.core.engine.*
+import app.dimmer.core.model.*
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.rules.RuleSet
+import app.dimmer.core.screen.*
+
+/** Self-instrumentation in the debug-only Lab APK. Never read text or inspect another app's children. */
+class LabChecks : Instrumentation() {
+    private lateinit var ui: UiAutomation
+    private lateinit var social: SocialApp
+    private val app get() = social.name.lowercase()
+    private val detector by lazy { RuleDetector(RuleSet.bundled()) }
+    private val engine = DefaultDecisionEngine()
+    private var failures = 0
+    @Volatile private var lastOpened: String? = null
+    @Volatile private var storyWindow = false
+    private var live = false
+    @Volatile private var current: LabActivity? = null
+
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        live = arguments?.getString("live") == "1"
+        start()
+    }
+
+    override fun callActivityOnResume(activity: Activity) {
+        super.callActivityOnResume(activity)
+        current = activity as LabActivity
+        if (activity.page != "menu" && activity.page != "messages") lastOpened = activity.page
+    }
+
+    override fun callActivityOnPause(activity: Activity) {
+        current = null
+        super.callActivityOnPause(activity)
+    }
+
+    override fun onStart() {
+        try {
+            social = SocialApp.valueOf(targetContext.packageName.substringAfterLast('.').uppercase())
+            ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui.serviceInfo = ui.serviceInfo.apply {
+                flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            ui.setOnAccessibilityEventListener { event ->
+                if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+                    event.packageName?.toString() == targetContext.packageName && event.className?.toString() == STORY) {
+                    storyWindow = true
+                }
+            }
+            if (live) checkService() else walk()
+        } catch (_: Throwable) {
+            report("runner", false)
+        }
+        finish(if (failures == 0) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+            Bundle().apply { putString("lab", if (failures == 0) "complete" else "failed") })
+    }
+
+    private fun report(name: String, pass: Boolean) {
+        if (!pass) failures++
+        sendStatus(0, Bundle().apply { putString("check", (if (pass) "PASS " else "FAIL ") + name) })
+    }
+
+    private fun test(name: String, condition: () -> Boolean) {
+        report(name, try { condition() } catch (_: Exception) { false })
+    }
+
+    // Wake on window/content changes, with a bounded polling fallback for layout and IME changes.
+    private fun await(stable: Boolean = false, condition: () -> Boolean): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 3200
+        var since = 0L
+        do {
+            val now = SystemClock.elapsedRealtime()
+            if (condition()) {
+                if (since == 0L) since = now
+                if (!stable || now - since >= 550) return true
+            } else since = 0L
+            try {
+                ui.waitForIdle(40, 120)
+            } catch (_: java.util.concurrent.TimeoutException) { }
+        } while (SystemClock.elapsedRealtime() < deadline)
+        return false
+    }
+
+    private fun launch(page: String) {
+        targetContext.startActivity(route(targetContext, page).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
+    private fun navigate(page: String) {
+        if (page == "stories") storyWindow = false
+        runOnMainSync { current?.open(page) }
+    }
+    private fun back(): Boolean {
+        val activity = current ?: return false
+        // Don't send Back to an unrelated window or while a transition still owns focus.
+        if (!await { current === activity && activity.hasWindowFocus() &&
+                ui.rootInActiveWindow?.packageName?.toString() == targetContext.packageName }) return false
+        return ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+    }
+    private fun ime() = ui.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+
+    private fun Rect.bounds() = Bounds(left, top, right, bottom)
+
+    private fun snapshot(page: String): ScreenSnapshot? {
+        val activity = current ?: return null
+        if (activity.page != page) return null
+        val root = ui.rootInActiveWindow ?: return null
+        if (root.packageName?.toString() != targetContext.packageName) return null
+        if (activity.javaClass.name == STORY && !storyWindow) return null
+        var seen = false
+        var complete = true
+        val rawIds = mutableSetOf<String>()
+        fun read(node: AccessibilityNodeInfo): ScreenNode {
+            node.viewIdResourceName?.let(rawIds::add)
+            val label = node.contentDescription?.toString()
+            if (label == "Lab $page" && node.isVisibleToUser) seen = true
+            return ScreenNode(
+                viewId = node.viewIdResourceName?.substringAfter(":id/"),
+                className = node.className?.toString(),
+                label = label,
+                bounds = Rect().apply { node.getBoundsInScreen(this) }.bounds(),
+                visible = node.isVisibleToUser,
+                selected = node.isSelected,
+                scrollable = node.isScrollable,
+                children = (0 until node.childCount).mapNotNull { index ->
+                    val child = node.getChild(index)
+                    if (child == null) complete = false
+                    child?.let { read(it) }
+                },
+            )
+        }
+        val tree = read(root)
+        if (!seen || !complete || tree.bounds.isEmpty) return null
+        // Normalisation alone would let a mistakenly package-prefixed Compose tag pass.
+        val required = when (app) {
+            "x" -> when (page) {
+                "home", "for_you" -> listOf("MainLanding", "scaffold_home_tabbed")
+                "shared" -> listOf("VideoTab")
+                "search" -> listOf("Search")
+                "profile" -> listOf("UserProfileScreen")
+                "comments" -> listOf("PostDetail")
+                else -> emptyList()
+            }
+            "reddit" -> when (page) {
+                "home" -> listOf("home_screen_surface", "feed_lazy_column")
+                "videos" -> listOf("fbp_vertical_pager", "fbp_video")
+                "shared" -> listOf("fbp_horizontal_pager", "fbp_video")
+                "comments" -> listOf("comment_lazy_column")
+                else -> emptyList()
+            }
+            "snapchat" -> if (page == "search") listOf("search-textfield") else emptyList()
+            else -> emptyList()
+        }
+        if (!rawIds.containsAll(required)) return null
+        return ScreenSnapshot(social.packages.first(), window = tree.bounds, root = tree,
+            windowClass = activity.javaClass.name)
+    }
+
+    private fun expected(page: String): List<Section> = when {
+        page !in sections.getValue(app) || app == "threads" -> emptyList()
+        page == "for_you" -> listOf(Section.X_HOME, Section.X_FOR_YOU)
+        page == "viewer" || page == "next" -> listOf(Section.INSTAGRAM_REELS)
+        else -> listOf(Section.valueOf("${social.name}_${page.uppercase()}"))
+    }
+
+    private fun escape(section: Section) = when (section) {
+        Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.FACEBOOK_REELS,
+        Section.FACEBOOK_STORIES, Section.YOUTUBE_SHORTS, Section.SNAPCHAT_SPOTLIGHT,
+        Section.REDDIT_VIDEOS -> Escape.GO_BACK
+        else -> Escape.COVER
+    }
+
+    private fun verify(page: String): Boolean {
+        val screen = snapshot(page) ?: return false
+        if (app == "instagram" && page in listOf("keyboard", "shared")) {
+            fun ScreenNode.hasId(id: String): Boolean = viewId == id || children.any { it.hasId(id) }
+            if (!screen.root.hasId("clips_viewer_view_pager") || !screen.root.hasId("comment_composer_text_view") ||
+                screen.root.hasId("sender_username_or_fullname") != (page == "shared")) return false
+        }
+        val hits = detector.detect(screen)
+        val wanted = expected(page)
+        if (hits.map { it.section } != wanted) return false
+        if (hits.any { it.escape != escape(it.section) ||
+                (it.section != Section.FACEBOOK_STORIES && it.region?.isEmpty != false) }) return false
+        val settings = AppSettings(sections = social.sections.associateWith { SectionMode.BLOCK })
+        val input = EngineInput(social, settings, hits, emptyMap(), 0, 0, SystemClock.elapsedRealtime())
+        return when (val action = engine.decide(input).action) {
+            Action.None -> wanted.isEmpty()
+            is Action.GoBack -> wanted == listOf(action.section)
+            is Action.Cover -> action.areas.map { it.section } == wanted
+            else -> false
+        }
+    }
+
+    private fun policy(page: String) {
+        val settings = AppSettings(sections = social.sections.associateWith { SectionMode.WAIT },
+            greyscale = GreyscaleMode.WHOLE_APP, waitSeconds = 5)
+        val hits = snapshot(page)?.let(detector::detect).orEmpty()
+        val input = EngineInput(social, settings, hits, emptyMap(), 0, 0, 1000)
+        test("engine wait and unlock") {
+            val pause = engine.decide(input).action as? Action.ShowPause ?: return@test false
+            pause.reason == PauseReason.SECTION && pause.waitSeconds == 5 &&
+                engine.decide(input.copy(unlocks = pause.grants.associateWith { 600000L })).action == Action.None
+        }
+        test("engine greyscale") {
+            engine.decide(input).greyscale &&
+                !engine.decide(input.copy(settings = settings.copy(greyscale = GreyscaleMode.OFF))).greyscale
+        }
+        test("engine daily limit") {
+            val limited = input.copy(settings = AppSettings(dailyLimitMinutes = 15), usedTodayMillis = 899999)
+            engine.decide(limited).action == Action.None &&
+                (engine.decide(limited.copy(usedTodayMillis = 900000)).action as? Action.ShowPause)?.reason == PauseReason.DAILY_LIMIT
+        }
+    }
+
+    private fun walk() {
+        val pages = sections.getValue(app)
+        val direct = pages.firstOrNull { expected(it).any { s -> escape(s) == Escape.GO_BACK } } ?: pages.first()
+        launch(direct)
+        test("direct $direct") { await { verify(direct) } }
+        if (app != "threads") policy(direct)
+        test("direct Back leaves app") {
+            back() && await { current == null && ui.rootInActiveWindow?.packageName?.let { it != targetContext.packageName } == true }
+        }
+        launch("menu")
+        for (page in pages.filterNot { it == "next" } + safePages.filterNot { it == "shared" }) {
+            if (!await { snapshot("menu") != null }) {
+                launch("menu")
+                await { snapshot("menu") != null }
+            }
+            navigate(page)
+            test(page) { await { verify(page) && (page != "conversation" || ime()) } }
+            if (page == "conversation") {
+                test("conversation dismiss keyboard") { back() && await { !ime() && verify(page) } }
+            }
+            if (page == "messages") {
+                navigate("shared")
+                test("shared") { await { verify("shared") } }
+                if (app == "instagram") {
+                    navigate("keyboard")
+                    test("shared comment keyboard") { await { ime() && verify("keyboard") } }
+                    test("dismiss comment keyboard") { back() && await { !ime() && verify("keyboard") } }
+                    test("return to shared") { back() && await { verify("shared") } }
+                    navigate("next")
+                    test("next Reel") { await { verify("next") } }
+                }
+                test("video Back to messages") { back() && await { verify("messages") } }
+            }
+            test("$page Back") { back() && await { snapshot("menu") != null } }
+        }
+    }
+
+    private fun overlay() = ui.windows.any {
+        it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
+            it.root?.packageName?.toString() == "app.dimmer.debug"
+    }
+
+    /** Optional second pass with the actual debug service enabled and all supported sections blocked. */
+    private fun checkService() {
+        val direct = sections.getValue(app).firstOrNull { page ->
+            expected(page).any { escape(it) == Escape.GO_BACK }
+        }
+        if (direct != null) {
+            lastOpened = null
+            launch(direct)
+            test("service direct $direct exits") {
+                await { lastOpened == direct && current == null && !overlay() &&
+                    ui.rootInActiveWindow?.packageName?.let { it != targetContext.packageName } == true }
+            }
+        }
+        for (page in sections.getValue(app) + safePages + if (app == "instagram") listOf("keyboard") else emptyList()) {
+            if (current?.page != "menu") launch("menu")
+            test("service $page") {
+                if (!await { snapshot("menu") != null && !overlay() }) return@test false
+                lastOpened = null
+                if (page == "shared" || page == "keyboard" || page == "next") {
+                    navigate("messages")
+                    if (!await { snapshot("messages") != null && !overlay() }) return@test false
+                    if (page != "shared") {
+                        navigate("shared")
+                        if (!await(stable = true) { snapshot("shared") != null && !overlay() }) return@test false
+                    }
+                }
+                val previous = if (page == "next") "messages" else "menu"
+                navigate(page)
+                when (expected(page).firstOrNull()?.let(::escape)) {
+                    Escape.GO_BACK -> await { lastOpened == page && snapshot(previous) != null && !overlay() }
+                    Escape.COVER -> await { current?.page == page && overlay() }
+                    null -> await(stable = true) {
+                        snapshot(page) != null && !overlay() && (page !in listOf("conversation", "keyboard") || ime())
+                    }
+                }
+            }
+        }
+    }
+}
