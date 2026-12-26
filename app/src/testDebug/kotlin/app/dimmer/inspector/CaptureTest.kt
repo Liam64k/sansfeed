@@ -89,6 +89,12 @@ class CaptureTest {
         assertEquals(node, snapshot(node).forCapture().root)
     }
 
+    @Test fun keepsTheScreenClassButNotOtherTextInItsPlace() {
+        val screen = "com.facebook.stories.viewer.activity.StoryViewerActivity"
+        assertEquals(screen, snapshot(leaf).copy(windowClass = screen).forCapture().windowClass)
+        assertEquals(null, snapshot(leaf).copy(windowClass = "Chat with Alice").forCapture().windowClass)
+    }
+
     @Test fun concurrentSavesAtOneTimestampKeepExactlyTheNewestTwoHundred() {
         val directory = folder.newFolder()
         val workers = Executors.newFixedThreadPool(8)

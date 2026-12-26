@@ -5,6 +5,10 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * All three stores: writes throw [java.io.IOException] when they fail, and a failed read keeps the last good value.
+ * Every call is safe from the main thread.
+ */
 interface SettingsStore {
     val settings: Flow<DimmerSettings>
     suspend fun update(transform: (DimmerSettings) -> DimmerSettings)

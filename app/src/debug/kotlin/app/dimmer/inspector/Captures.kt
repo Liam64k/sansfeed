@@ -39,6 +39,7 @@ private fun ScreenNode.structure(): ScreenNode = ScreenNode(
 internal fun ScreenSnapshot.forCapture() = ScreenSnapshot(
     packageName = packageName.takeIf { SocialApp.fromPackage(it) != null }.orEmpty(),
     appVersion = appVersion?.takeIf(version::matches),
+    windowClass = windowClass?.takeIf { it.isClassName() },
     window = window,
     complete = complete,
     root = root.structure(),
