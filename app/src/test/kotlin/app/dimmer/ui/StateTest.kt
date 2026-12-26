@@ -20,6 +20,7 @@ import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.HomeNotice
 import app.dimmer.ui.state.PartKey
 import app.dimmer.ui.state.PhoneFacts
+import app.dimmer.ui.state.RulesState
 import app.dimmer.ui.state.Shared
 import app.dimmer.ui.state.Words
 import app.dimmer.ui.state.allAppsState
@@ -537,6 +538,30 @@ class StateTest {
         assertEquals("Reddit", notes["Popular"])
         assertEquals("Instagram", notes["Stories"])
         assertNull(notes["Home feed"])
+    }
+
+    @Test fun `all apps says what a schedule changes, so it agrees with home`() {
+        val s = settings(SocialApp.INSTAGRAM to blocking(Section.INSTAGRAM_REELS), SocialApp.REDDIT to AppSettings())
+        val sections = setOf(Section.REDDIT_VIDEOS, Section.INSTAGRAM_FEED, Section.INSTAGRAM_STORIES)
+        val running = work.copy(days = Weekday.entries.toSet(), start = 0, end = 17 * 60, apps = null, sections = sections, greyscale = true)
+        fun page(vararg schedules: Schedule) = allAppsState(s.copy(schedules = schedules.toList()), phone, all)
+        fun RulesState.line(name: String) = parts.single { it.name == name }
+
+        val state = page(running)
+        // Mixed on its own, blocked everywhere while the schedule runs, as Home says.
+        assertEquals(Shared.Mixed, state.line("Short videos").mode)
+        assertEquals("Blocked by schedule until 17:00", state.line("Short videos").note)
+        assertEquals("Blocked by schedule in some apps", state.line("Home feed").note)
+        assertEquals("Instagram, blocked by schedule until 17:00", state.line("Stories").note)
+        assertEquals("Instagram", state.line("Hide short video buttons").note)
+        assertEquals("On by schedule until 17:00", state.greyscaleNote)
+        assertEquals("Short videos blocked, greyscale", homeState(s.copy(schedules = listOf(running)), phone, all).allApps)
+
+        assertEquals("On by schedule in some apps", page(running.copy(apps = setOf(SocialApp.REDDIT))).greyscaleNote)
+        // It holds for all of them only until the first one ends.
+        val apart = page(running.copy(apps = setOf(SocialApp.REDDIT)), running.copy(id = 9, end = 15 * 60, apps = setOf(SocialApp.INSTAGRAM)))
+        assertEquals("On by schedule until 15:00", apart.greyscaleNote)
+        assertNull(page(running.copy(enabled = false)).greyscaleNote)
     }
 
     @Test fun `a hidden section never makes a group mixed`() {

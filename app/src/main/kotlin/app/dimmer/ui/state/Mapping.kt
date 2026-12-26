@@ -4,11 +4,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.Effective
+import app.dimmer.core.model.Ending
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Schedule
 import app.dimmer.core.model.Schedules
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
@@ -110,19 +112,32 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
     )
 }
 
+/** From then on it no longer holds for every app. */
+private fun List<Ending>.earliest() = Ending(mapNotNull { it.at }.minOrNull())
+
 fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport): RulesState {
+    val now = all.apps.keys.associateWith { all.effective(it, phone) }
+    val grey = now.values.mapNotNull { it.grey }
     return RulesState(
         app = null,
         parts = SectionGroup.all.mapNotNull { group ->
             val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
             if (here.isEmpty()) return@mapNotNull null
             val apps = here.map { it.app }.distinct()
+            val scheduled = here.mapNotNull { now.getValue(it.app).blocked[it] }
+            val bySchedule = when {
+                scheduled.isEmpty() -> null
+                here.all { now.getValue(it.app).settings.blocks(it) } -> Words.bySchedule(group.kind, scheduled.earliest(), phone.clock24)
+                else -> Words.bySchedule(group.kind)
+            }
             PartLine(
                 key = PartKey.Group(group),
                 kind = group.kind,
                 name = Words.group(group),
                 // Clearer than leaving people to wonder which app "Popular" is in.
-                note = apps.singleOrNull()?.displayName,
+                note = apps.singleOrNull()?.displayName?.let { app ->
+                    app + bySchedule?.let { ", " + it.replaceFirstChar(Char::lowercase) }.orEmpty()
+                } ?: bySchedule,
                 mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports)),
                 inEveryApp = apps.size == all.apps.size,
             )
@@ -134,7 +149,11 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
         greyscaleChoices = GreyscaleMode.entries.filter {
             it != GreyscaleMode.SHORT_VIDEOS || all.apps.keys.any { app -> SettingsEdits.hasShortVideos(app, support::supports) }
         },
-        greyscaleNote = null,
+        greyscaleNote = when {
+            grey.isEmpty() -> null
+            now.values.all { it.settings.greyscale == GreyscaleMode.WHOLE_APP } -> Words.greyBySchedule(grey.earliest(), phone.clock24)
+            else -> Words.bySchedule(SectionKind.BUTTON)
+        },
         shortVideoGreyscaleSkipsApps = all.apps.keys.any { !SettingsEdits.hasShortVideos(it, support::supports) },
         shortVideosBlocked = shortVideosBlocked(all.apps, support),
         shortVideosCanBeGrey = all.apps.all { (app, s) -> shortVideosCanBeGrey(app, s, support) },

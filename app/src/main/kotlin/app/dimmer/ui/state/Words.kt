@@ -56,6 +56,9 @@ object Words {
 
     fun greyBySchedule(ending: Ending, clock24: Boolean): String = "On by schedule" + until(ending, clock24)
 
+    /** For all apps, when a schedule changes only some of them. */
+    fun bySchedule(kind: SectionKind): String = (if (kind == SectionKind.PAGE) "Blocked" else "On") + " by schedule in some apps"
+
     private fun until(ending: Ending, clock24: Boolean): String =
         ending.at?.let { " until ${unbroken(time(it.hour * 60 + it.minute, clock24))}" }.orEmpty()
 

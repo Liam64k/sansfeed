@@ -58,6 +58,6 @@ private val faces = samples.settings.addedApps().map { faceOf(it, samples.settin
 
 @Everywhere @Composable private fun Settings() = DimmerTheme {
     SettingsScreen(
-        SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {}, {},
+        SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.3.0"), {}, {}, {}, {}, {}, {}, {},
     )
 }

@@ -1,7 +1,6 @@
 package app.dimmer.ui.parts
 
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -272,7 +271,7 @@ private fun GreyscaleCommand(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "One command from a computer lets Dimmer turn the screen grey.",
+                    "Turn on USB debugging, connect this phone to a computer and run this there:",
                     style = DimmerType.body,
                     color = Dimmer.colors.secondaryText,
                 )
@@ -282,9 +281,10 @@ private fun GreyscaleCommand(onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton({
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Command", command))
-                onDismiss()
-            }) { Text("Copy command", style = DimmerType.bodyMedium) }
+                val text = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, command)
+                context.startActivity(Intent.createChooser(text, null))
+            }) { Text("Share", style = DimmerType.bodyMedium) }
         },
+        dismissButton = { TextButton(onDismiss) { Text("Close", style = DimmerType.bodyMedium) } },
     )
 }
