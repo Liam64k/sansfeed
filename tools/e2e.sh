@@ -99,12 +99,14 @@ restore() {
     fi
     release
 }
-block_everything() {
+block() { # pages or extras, then the apps
     local blocked on try
     blocked=$(python tools/blocked-settings.py "$@") || fail 'live settings'
-    saved=$(mktemp)
-    trap restore EXIT
-    device 10 shell "run-as $dimmer cat $settings_file 2>/dev/null || true" > "$saved"
+    if [[ -z $saved ]]; then
+        saved=$(mktemp)
+        trap restore EXIT
+        device 10 shell "run-as $dimmer cat $settings_file 2>/dev/null || true" > "$saved"
+    fi
     write_settings <<< "$blocked" || fail 'writing live settings'
     on=$(device 10 shell settings get secure enabled_accessibility_services)
     [[ $on == null ]] && on=
@@ -123,7 +125,7 @@ block_everything() {
 
 run_checks() {
     local app=$1 output status=0
-    output=$(device 240 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" -e slow "${DIMMER_SLOW:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
+    output=$(device 240 shell am instrument -w -r -e live "$pass" -e slow "${DIMMER_SLOW:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
         "app.dimmer.lab.$app/app.dimmer.lab.LabChecks") || status=$?
     # Never print unrelated instrumentation or device output. A crash or timeout
     # can leave partial results, so require the explicit final success record.
@@ -148,7 +150,6 @@ run_checks() {
     fi
 }
 
-if [[ ${DIMMER_LIVE:-0} == 1 ]]; then block_everything "${apps[@]}"; fi
 # DIMMER_SLOW=1 keeps every processor of the virtual phone busy, like an old phone with a lot going on.
 if [[ ${DIMMER_SLOW:-0} == 1 ]]; then
     for _ in 1 2 3; do
@@ -157,11 +158,13 @@ if [[ ${DIMMER_SLOW:-0} == 1 ]]; then
 fi
 failed=0
 for app in "${apps[@]}"; do
-    if install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk"; then
-        run_checks "$app" || failed=1
-    else
-        printf 'FAIL %s install\n' "$app"
-        failed=1
-    fi
+    install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk" || { printf 'FAIL %s install\n' "$app"; failed=1; }
+done
+# Live, each app is checked twice: with its pages blocked, and with following only on and its buttons hidden.
+passes=(0)
+if [[ ${DIMMER_LIVE:-0} == 1 ]]; then passes=(1); [[ -n ${DIMMER_ONLY:-} ]] || passes+=(extras); fi
+for pass in "${passes[@]}"; do
+    case $pass in 1) block pages "${apps[@]}" ;; extras) block extras "${apps[@]}" ;; esac
+    for app in "${apps[@]}"; do run_checks "$app" || failed=1; done
 done
 exit "$failed"

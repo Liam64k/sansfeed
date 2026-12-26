@@ -10,6 +10,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -29,8 +31,10 @@ class LabChecks : Instrumentation() {
     private val engine = DefaultDecisionEngine()
     private var failures = 0
     @Volatile private var lastOpened: String? = null
-    @Volatile private var storyWindow = false
+    @Volatile private var ownWindow = false
     private var live = false
+    /** The other live pass: following only is on and buttons are hidden, and no page is blocked. */
+    private var extras = false
     private var slow = false
     /** Checks one page of the live pass instead of all. */
     private var only: String? = null
@@ -42,7 +46,8 @@ class LabChecks : Instrumentation() {
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
-        live = arguments?.getString("live") == "1"
+        extras = arguments?.getString("live") == "extras"
+        live = extras || arguments?.getString("live") == "1"
         slow = arguments?.getString("slow") == "1"
         only = arguments?.getString("only")
         start()
@@ -70,14 +75,14 @@ class LabChecks : Instrumentation() {
             }
             ui.setOnAccessibilityEventListener { event ->
                 if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                    event.packageName?.toString() == targetContext.packageName && event.className?.toString() == STORY) {
-                    storyWindow = true
+                    event.packageName?.toString() == targetContext.packageName && event.className?.toString() in ownActivity.values) {
+                    ownWindow = true
                 }
             }
             // A first start takes over 5 seconds on a busy virtual phone and says nothing about the checks.
             launch("menu")
             test("starts") { await(limit = 20_000) { snapshot("menu") != null } }
-            if (live) checkService() else walk()
+            when { extras -> checkExtras(); live -> checkService(); else -> walk() }
         } catch (_: Throwable) {
             report("runner", false)
         }
@@ -132,7 +137,7 @@ class LabChecks : Instrumentation() {
     }
 
     private fun navigate(page: String) {
-        if (page == "stories") storyWindow = false
+        if ("$app $page" in ownActivity) ownWindow = false
         runOnMainSync { current?.open(page) }
     }
     private fun back(): Boolean {
@@ -162,7 +167,7 @@ class LabChecks : Instrumentation() {
         if (activity.page != page) return no("other page")
         val root = ui.rootInActiveWindow ?: return no("no active window")
         if (root.packageName?.toString() != targetContext.packageName) return no("another window is active")
-        if (activity.javaClass.name == STORY && !storyWindow) return no("no story window")
+        if (activity.javaClass.name in ownActivity.values && !ownWindow) return no("no window of its own")
         var seen = false
         var complete = true
         val rawIds = mutableSetOf<String>()
@@ -178,6 +183,7 @@ class LabChecks : Instrumentation() {
                 visible = node.isVisibleToUser,
                 selected = node.isSelected,
                 scrollable = node.isScrollable,
+                clickable = node.isClickable,
                 children = (0 until node.childCount).mapNotNull { index ->
                     val child = node.getChild(index)
                     if (child == null) complete = false
@@ -208,7 +214,7 @@ class LabChecks : Instrumentation() {
                 else -> emptyList()
             }
             "reddit" -> when (page) {
-                "home" -> listOf("home_screen_surface", "feed_lazy_column")
+                "home", "following" -> listOf("home_screen_surface", "feed_lazy_column")
                 "videos" -> listOf("fbp_vertical_pager", "fbp_video")
                 "shared" -> listOf("fbp_horizontal_pager", "fbp_video")
                 "comments" -> listOf("comment_lazy_column")
@@ -222,18 +228,37 @@ class LabChecks : Instrumentation() {
             windowClass = activity.javaClass.name)
     }
 
-    private fun expected(page: String): List<Section> = when {
-        page !in sections.getValue(app) || app == "threads" -> emptyList()
-        page == "for_you" -> listOf(Section.X_HOME, Section.X_FOR_YOU)
-        page == "viewer" || page == "next" -> listOf(Section.INSTAGRAM_REELS)
-        else -> listOf(Section.valueOf("${social.name}_${page.uppercase()}"))
+    /** The pages and feeds Dimmer should recognise, without the buttons in the bar. */
+    private fun expected(page: String): Set<Section> = when {
+        page !in sections.getValue(app) -> emptySet()
+        page == following[app]?.first -> setOf(home, Section.entries.single { it.app == social && it.kind == SectionKind.SUGGESTED })
+        page == following[app]?.second -> if (app == "youtube") emptySet() else setOf(home)
+        page == "viewer" || page == "next" -> setOf(Section.INSTAGRAM_REELS)
+        else -> setOf(Section.valueOf("${social.name}_${page.uppercase()}"))
+    }
+    private val home get() = social.sections.first()
+
+    private fun escape(section: Section) = when {
+        section.kind == SectionKind.SUGGESTED -> Escape.TAP
+        section in setOf(
+            Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.FACEBOOK_REELS, Section.FACEBOOK_STORIES,
+            Section.FACEBOOK_MARKETPLACE, Section.YOUTUBE_SHORTS, Section.TIKTOK_LIVE, Section.SNAPCHAT_SPOTLIGHT,
+            Section.SNAPCHAT_DISCOVER, Section.SNAPCHAT_MAP, Section.REDDIT_VIDEOS,
+        ) -> Escape.GO_BACK
+        else -> Escape.COVER
     }
 
-    private fun escape(section: Section) = when (section) {
-        Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.FACEBOOK_REELS,
-        Section.FACEBOOK_STORIES, Section.YOUTUBE_SHORTS, Section.SNAPCHAT_SPOTLIGHT,
-        Section.REDDIT_VIDEOS -> Escape.GO_BACK
-        else -> Escape.COVER
+    /** The buttons that can be hidden and where they are now. */
+    private fun buttons(): Map<Section, Bounds> {
+        val opens = mapOf(Section.INSTAGRAM_REELS_BUTTON to "reels", Section.YOUTUBE_SHORTS_BUTTON to "shorts",
+            Section.SNAPCHAT_SPOTLIGHT_BUTTON to "spotlight", Section.SNAPCHAT_MAP_BUTTON to "map",
+            Section.X_EXPLORE_BUTTON to "search", Section.FACEBOOK_REELS_BUTTON to "reels")
+        return social.sections.mapNotNull { section ->
+            current?.barButtons?.get(opens[section])?.let { button ->
+                val at = IntArray(2).also(button::getLocationOnScreen)
+                section to Bounds(at[0], at[1], at[0] + button.width, at[1] + button.height)
+            }
+        }.toMap()
     }
 
     /** Single elements can be out of date as well, so a wrong page is looked at once more without old copies. */
@@ -250,40 +275,41 @@ class LabChecks : Instrumentation() {
             if (!screen.root.hasId("clips_viewer_view_pager") || !screen.root.hasId("comment_composer_text_view") ||
                 screen.root.hasId("sender_username_or_fullname") != (page == "shared")) return false
         }
-        val hits = detector.detect(screen)
+        val all = detector.detect(screen)
+        val (found, hits) = all.partition { it.section.kind == SectionKind.BUTTON }
         val wanted = expected(page)
-        if (hits.map { it.section } != wanted) return false
-        if (hits.any { it.escape != escape(it.section) ||
-                (it.section != Section.FACEBOOK_STORIES && it.region?.isEmpty != false) }) return false
-        val settings = AppSettings(sections = social.sections.associateWith { SectionMode.BLOCK })
-        val input = EngineInput(social, settings, hits, emptyMap(), 0, 0, SystemClock.elapsedRealtime())
-        return when (val action = engine.decide(input).action) {
-            Action.None -> wanted.isEmpty()
-            is Action.GoBack -> wanted == listOf(action.section)
-            // For You is part of X's home feed, so one cover does for both when both are blocked.
-            is Action.Cover -> action.areas.map { it.section } == wanted.filterNot { it == Section.X_FOR_YOU }
-            else -> false
+        if (hits.map { it.section }.toSet() != wanted) return false
+        if (hits.any { it.escape != escape(it.section) || (it.escape == Escape.TAP) != (it.tap != null) ||
+                (it.section !in setOf(Section.FACEBOOK_STORIES, Section.TIKTOK_LIVE) && it.region?.isEmpty != false) }) return false
+        // While something is typed or a panel is open, a button may be left alone. A wrong place never is right.
+        val shown = buttons()
+        if (found.any { shown[it.section] != it.region }) return false
+        if (page in sections.getValue(app) && found.size != shown.size) return false
+        fun decide(vararg kinds: SectionKind) = engine.decide(EngineInput(social,
+            AppSettings(social.sections.filter { it.kind in kinds }.associateWith { SectionMode.BLOCK }), all))
+        val pages = decide(SectionKind.PAGE).action
+        val blocked = wanted.filter { it.kind == SectionKind.PAGE }
+        val pagesRight = when (pages) {
+            Action.None -> blocked.isEmpty()
+            is Action.GoBack -> blocked == listOf(pages.section)
+            is Action.Cover -> pages.areas.map { it.section } == blocked
+            is Action.Tap -> false
         }
+        val extra = decide(SectionKind.SUGGESTED, SectionKind.BUTTON)
+        return pagesRight && (extra.action is Action.Tap) == (wanted.size > blocked.size) &&
+            extra.buttons.map { it.section }.toSet() == found.map { it.section }.toSet()
     }
 
     private fun policy(page: String) {
-        val settings = AppSettings(sections = social.sections.associateWith { SectionMode.WAIT },
-            greyscale = GreyscaleMode.WHOLE_APP, waitSeconds = 5)
         val hits = snapshot(page)?.let(detector::detect).orEmpty()
-        val input = EngineInput(social, settings, hits, emptyMap(), 0, 0, 1000)
-        test("engine wait and unlock") {
-            val pause = engine.decide(input).action as? Action.ShowPause ?: return@test false
-            pause.reason == PauseReason.SECTION && pause.waitSeconds == 5 &&
-                engine.decide(input.copy(unlocks = pause.grants.associateWith { 600000L })).action == Action.None
+        test("engine allows what isn't blocked") {
+            hits.isNotEmpty() && engine.decide(EngineInput(social, AppSettings(), hits)) == Decision.NOTHING
         }
         test("engine greyscale") {
-            engine.decide(input).greyscale &&
-                !engine.decide(input.copy(settings = settings.copy(greyscale = GreyscaleMode.OFF))).greyscale
-        }
-        test("engine daily limit") {
-            val limited = input.copy(settings = AppSettings(dailyLimitMinutes = 15), usedTodayMillis = 899999)
-            engine.decide(limited).action == Action.None &&
-                (engine.decide(limited.copy(usedTodayMillis = 900000)).action as? Action.ShowPause)?.reason == PauseReason.DAILY_LIMIT
+            GreyscaleMode.entries.all { mode ->
+                val grey = mode == GreyscaleMode.WHOLE_APP || mode == GreyscaleMode.SHORT_VIDEOS && hits.any { it.section.isShortVideo }
+                engine.decide(EngineInput(social, AppSettings(greyscale = mode), hits)).greyscale == grey
+            }
         }
     }
 
@@ -292,7 +318,7 @@ class LabChecks : Instrumentation() {
         val direct = pages.firstOrNull { expected(it).any { s -> escape(s) == Escape.GO_BACK } } ?: pages.first()
         launch(direct)
         test("direct $direct") { await { verify(direct) } }
-        if (app != "threads") policy(direct)
+        policy(direct)
         test("direct Back leaves app") {
             back() && await { current == null && ui.rootInActiveWindow?.packageName?.let { it != targetContext.packageName } == true }
         }
@@ -328,12 +354,54 @@ class LabChecks : Instrumentation() {
         }
     }
 
-    private fun overlay() = ui.windows.any {
-        it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY &&
-            it.root?.packageName?.toString() == "app.dimmer.debug"
+    /** Where Dimmer has something on screen. */
+    private fun overlays() = ui.windows.filter {
+        it.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && it.root?.packageName?.toString() == "app.dimmer.debug"
+    }.map { window -> Rect().also(window::getBoundsInScreen).bounds() }
+    private fun overlay() = overlays().isNotEmpty()
+
+    private fun press(at: Bounds) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.left + at.width / 2f, at.top + at.height / 2f, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            ui.injectInputEvent(event, true)
+            event.recycle()
+        }
     }
 
-    /** Optional second pass with the actual debug service enabled and all supported sections blocked. */
+    /** Third pass, with following only on and every button hidden that can be. */
+    private fun checkExtras() {
+        fun onlyButtonsCovered() = overlays().toSet() == buttons().values.toSet()
+        following[app]?.let { (suggested, followed) ->
+            for (direct in listOf(true, false)) {
+                if (direct) {
+                    ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                    await { current == null }
+                    launch(suggested)
+                } else {
+                    launch("menu")
+                    await { snapshot("menu") != null }
+                    navigate(suggested)
+                }
+                test("following only, ${if (direct) "app opens on" else "later"} $suggested") {
+                    await(stable = true) { current?.page == followed && snapshot(followed) != null && onlyButtonsCovered() }
+                }
+            }
+        }
+        val page = sections.getValue(app).first { it != following[app]?.first }
+        launch(page)
+        test("hidden buttons on $page") { await(stable = true) { current?.page == page && onlyButtonsCovered() } }
+        for ((section, place) in buttons()) test("$section can't be pressed") {
+            press(place)
+            SystemClock.sleep(1_000)
+            current?.page == page
+        }
+        launch("menu")
+        test("nothing covered without the bar") { await(stable = true) { snapshot("menu") != null && !overlay() } }
+    }
+
+    /** Optional second pass with the actual debug service enabled and every page blocked. */
     private fun checkService() {
         val direct = sections.getValue(app).firstOrNull { page ->
             expected(page).any { escape(it) == Escape.GO_BACK }
@@ -368,13 +436,14 @@ class LabChecks : Instrumentation() {
                     }
                 }
                 val previous = if (page == "next") "messages" else "menu"
-                val escape = expected(page).firstOrNull()?.let(::escape)
+                val escape = expected(page).firstOrNull { it.kind == SectionKind.PAGE }?.let(::escape)
                 // Dimmer doesn't know the menu. It goes back to such a page only when the app has been open for 5 seconds.
                 if (escape == Escape.GO_BACK) SystemClock.sleep(6_000)
                 navigate(page)
                 when (escape) {
                     Escape.GO_BACK -> await { lastOpened == page && snapshot(previous) != null && !overlay() }
                     Escape.COVER -> await { current?.page == page && overlay() }
+                    Escape.TAP -> false // Not a page.
                     // Android can call a page hidden for as long as the keyboard is open, so there it needn't be readable.
                     null -> await(stable = true) {
                         !overlay() && if (page in listOf("conversation", "keyboard")) {

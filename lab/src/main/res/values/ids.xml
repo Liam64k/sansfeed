@@ -1,6 +1,7 @@
 <resources>
     <item type="id" name="action_bar_button_back" />
     <item type="id" name="action_bar_search_edit_text" />
+    <item type="id" name="action_bar_title_view" />
     <item type="id" name="bottom_nav_bar" />
     <item type="id" name="bottom_nav_home_icon" />
     <item type="id" name="bottom_sheet_container" />
@@ -14,6 +15,8 @@
     <item type="id" name="comment_composer_text_view" />
     <item type="id" name="compose_view" />
     <item type="id" name="content_video_view" />
+    <item type="id" name="context_menu_item" />
+    <item type="id" name="context_menu_options_list" />
     <item type="id" name="df_large_story" />
     <item type="id" name="direct_inbox_action_bar" />
     <item type="id" name="direct_tab" />
@@ -28,10 +31,13 @@
     <item type="id" name="home_feed_view_pager_tab_layout_container" />
     <item type="id" name="list" />
     <item type="id" name="main_feed_action_bar" />
+    <item type="id" name="mapview" />
+    <item type="id" name="menu_search" />
     <item type="id" name="message_composer_container" />
     <item type="id" name="message_list" />
     <item type="id" name="new_post_title" />
     <item type="id" name="ngs_community_icon_container" />
+    <item type="id" name="ngs_map_icon_container" />
     <item type="id" name="ngs_spotlight_icon_container" />
     <item type="id" name="opera_viewer" />
     <item type="id" name="pivot_bar" />
@@ -56,9 +62,11 @@
     <item type="id" name="send_to_send_button" />
     <item type="id" name="sender_username_or_fullname" />
     <item type="id" name="spotlight_container" />
+    <item type="id" name="static_search_bar" />
     <item type="id" name="sticky_header_list" />
     <item type="id" name="suggested_title" />
     <item type="id" name="tab_bar" />
+    <item type="id" name="title_text" />
     <item type="id" name="toolbar_container" />
     <item type="id" name="user_profile" />
     <item type="id" name="view_pager_layout_wrapper" />

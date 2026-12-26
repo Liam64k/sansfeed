@@ -16,31 +16,49 @@ import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.roundToInt
 
 internal const val STORY = "com.facebook.stories.viewer.activity.StoryViewerActivity"
+internal const val LIVE = "com.ss.android.ugc.aweme.live.LivePlayActivity"
+/** Pages that the real app opens in an activity of its own, by the class it is recognised by. */
+internal val ownActivity = mapOf("facebook stories" to STORY, "tiktok live" to LIVE)
 internal val sections = mapOf(
-    "instagram" to listOf("feed", "explore", "reels", "viewer", "stories", "next"),
-    "facebook" to listOf("feed", "reels", "stories"),
-    "youtube" to listOf("home", "shorts"),
-    "tiktok" to listOf("feed"),
-    "snapchat" to listOf("stories", "spotlight"),
+    "instagram" to listOf("feed", "following", "explore", "reels", "viewer", "stories", "next"),
+    "facebook" to listOf("feed", "reels", "stories", "marketplace"),
+    "youtube" to listOf("home", "subscriptions", "shorts"),
+    "tiktok" to listOf("feed", "following", "live"),
+    "snapchat" to listOf("stories", "spotlight", "discover", "map"),
     "x" to listOf("home", "for_you"),
-    "reddit" to listOf("home", "videos"),
-    "pinterest" to listOf("home"),
-    "threads" to listOf("home"), // Negative control. No rule.
+    "reddit" to listOf("home", "following", "videos"),
+    "pinterest" to listOf("home", "explore"),
+    "threads" to listOf("home"),
+)
+/** The suggested feed of each app, and the page of people you follow that a tab or menu on it switches to. */
+internal val following = mapOf(
+    "instagram" to ("feed" to "following"),
+    "youtube" to ("home" to "subscriptions"),
+    "tiktok" to ("feed" to "following"),
+    "x" to ("for_you" to "home"),
+    "reddit" to ("home" to "following"),
 )
 internal val safePages = listOf("messages", "conversation", "search", "profile", "comments", "draft", "shared")
 
 internal fun route(context: Context, page: String): Intent {
-    val story = context.packageName == "app.dimmer.lab.facebook" && page == "stories"
-    return Intent().setClassName(context, if (story) STORY else LabActivity::class.java.name)
+    val own = ownActivity["${context.packageName.substringAfterLast('.')} $page"]
+    return Intent().setClassName(context, own ?: LabActivity::class.java.name)
         .putExtra("screen", page)
 }
 
 open class LabActivity : Activity() {
     private val app by lazy { packageName.substringAfterLast('.') }
-    internal val page by lazy {
+    internal var page = ""
+        private set
+    /** The buttons in the app's own bar, by the page each opens. */
+    internal val barButtons = mutableMapOf<String, View>()
+    private var menu: PopupWindow? = null
+
+    private fun requestedPage(): String {
         val requested = intent.getStringExtra("screen")
-        when {
+        return when {
             javaClass.name == STORY -> "stories"
+            javaClass.name == LIVE -> "live"
             requested != null && (requested in sections.getValue(app) || requested in safePages ||
                 (app == "instagram" && requested == "keyboard")) -> requested
             else -> "menu"
@@ -61,6 +79,9 @@ open class LabActivity : Activity() {
 
     internal fun open(destination: String) {
         if (destination == page || opening) return
+        // Real apps switch between these without opening anything new.
+        val feeds = following[app]?.toList().orEmpty()
+        if (page in feeds && destination in feeds) return show(destination)
         opening = true
         startActivity(route(this, destination))
         if (page == "shared" && destination == "next") finish()
@@ -160,6 +181,22 @@ open class LabActivity : Activity() {
             }
         }
 
+    /** The two items under Instagram's title, in a window of their own. */
+    private fun openMenu(under: View) {
+        val items = column("context_menu_options_list").apply {
+            setBackgroundColor(panel)
+            for (item in listOf("following", "favorites")) strip(label(item, "context_menu_item").apply {
+                setOnClickListener { menu?.dismiss(); menu = null; if (item == "following") open(item) }
+            })
+        }
+        menu = PopupWindow(items, dp(220), -2, true).apply { showAsDropDown(under) }
+    }
+
+    override fun onDestroy() {
+        menu?.dismiss()
+        super.onDestroy()
+    }
+
     private fun tabs(destinations: List<String>, active: String = page, name: String? = null) =
         LinearLayout(this).mark(name).apply {
             destinations.forEach { target ->
@@ -169,9 +206,11 @@ open class LabActivity : Activity() {
                     "snapchat" -> when (target) {
                         "stories" -> "ngs_community_icon_container"
                         "spotlight" -> "ngs_spotlight_icon_container"
+                        "map" -> "ngs_map_icon_container"
                         else -> null
                     }
-                    "pinterest" -> if (target == "home") "bottom_nav_home_icon" else null
+                    "pinterest" -> mapOf("home" to "bottom_nav_home_icon", "explore" to "menu_search")[target]
+                    "threads" -> if (target == "home") "barcelona_tab_main_feed" else null
                     else -> null
                 }
                 val tab = if (app == "facebook") object : TextView(context) {
@@ -182,9 +221,13 @@ open class LabActivity : Activity() {
                     typeface = font
                     setTextColor(ink)
                     gravity = Gravity.CENTER
-                    contentDescription = target
+                    contentDescription = target.replaceFirstChar { it.uppercase() }
                     setOnClickListener { open(target) }
-                } else label(if (target == "messages") "Inbox" else target, resource, target).apply { textSize = 14f }
+                } else label(if (target == "messages") "Inbox" else target, resource, target).apply {
+                    textSize = 13f
+                    if (app == "youtube") contentDescription = target.replaceFirstChar { it.uppercase() }
+                }
+                barButtons[target] = tab
                 tab.isSelected = target == active && app != "snapchat"
                 if (tab.isSelected) tab.setBackgroundColor(panel)
                 addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
@@ -198,8 +241,9 @@ open class LabActivity : Activity() {
                 fill(label("Story", "reel_viewer_media_container"))
                 strip(label("Reply", "message_composer_container", "conversation"))
             }
-            "feed" -> fill(column("sticky_header_list").apply {
-                strip(label("Home", "main_feed_action_bar", "messages"))
+            "feed", "following" -> fill(column("sticky_header_list").apply {
+                strip(frame(if (page == "feed") label("Instagram", "action_bar_title_view").apply { setOnClickListener { openMenu(this) } }
+                    else label("Following", "title_text").apply { contentDescription = "Following" }, "main_feed_action_bar"))
                 strip(label("Stories", "reels_tray_container", "stories"))
                 fill(rows("list"))
             })
@@ -242,9 +286,9 @@ open class LabActivity : Activity() {
                 }
             }
         }
-        if (page in listOf("feed", "explore", "search", "reels")) {
+        if (page in listOf("feed", "following", "explore", "search", "reels")) {
             strip(tabs(listOf("feed", "reels", "messages", "explore", "profile"),
-                if (page == "search") "explore" else page, "tab_bar"))
+                when (page) { "search" -> "explore"; "following" -> "feed"; else -> page }, "tab_bar"))
         }
     }
 
@@ -260,64 +304,89 @@ open class LabActivity : Activity() {
             if (reel) body.addView(SeekBar(context).mark(), FrameLayout.LayoutParams(-1, bar, Gravity.BOTTOM))
             if (page == "comments") body.addView(field(), FrameLayout.LayoutParams(-1, bar, Gravity.CENTER))
             fill(body)
-            strip(tabs(listOf("feed", "reels", "stories", "messages", "draft", "profile")))
+            strip(tabs(listOf("feed", "reels", "marketplace", "messages", "draft", "profile")))
         }
     }
 
     private fun youtube() = column().apply {
         strip(frame(label("Home", "youtube_logo", "search"), "toolbar_container"))
-        if (page == "home") fill(rows("results"))
+        if (page == "home" || page == "subscriptions") fill(rows("results"))
         else {
             fill(frame(label("Shorts", "reel_player_page_container", "comments"), "reel_recycler"))
             if (page == "comments") strip(label("Comments", "engagement_panel_title_header"))
         }
-        strip(frame(tabs(listOf("home", "shorts", "draft", "messages", "profile")), "pivot_bar"))
-    }
-
-    private fun carousel(child: View) = HorizontalScrollView(this).mark().apply {
-        child.minimumWidth = resources.displayMetrics.widthPixels * 5 / 4
-        addView(child, -2, -1)
+        strip(frame(tabs(listOf("home", "shorts", "draft", "subscriptions", "profile")), "pivot_bar"))
     }
 
     @Suppress("DEPRECATION")
     private fun tiktok() = TabHost(this).mark().apply {
         addView(column().apply {
-            strip(carousel(label("Following                 For you                 Search", to = "search")))
+            strip(HorizontalScrollView(context).mark().apply {
+                addView(LinearLayout(context).mark().apply {
+                    for ((title, target) in listOf("Friends" to null, "Following" to "following", "For you" to "feed")) {
+                        addView(label(title, to = target).apply {
+                            contentDescription = title
+                            isSelected = target == if (this@LabActivity.page == "following") "following" else "feed"
+                        }, resources.displayMetrics.widthPixels / 3, -1)
+                    }
+                }, -2, -1)
+            })
             fill(frame(label("Video", "player_view", "comments"), "view_pager_layout_wrapper"))
             if (page == "comments") strip(field())
-            strip(tabs(listOf("feed", "search", "draft", "messages", "profile")))
+            strip(tabs(listOf("feed", "search", "draft", "messages", "profile"), "feed"))
         }, -1, -1)
     }
 
     private fun snapchat() = column().apply {
         if (page == "stories") fill(rows(item = "df_large_story"))
-        else fill(frame(label("Video", "opera_viewer", "comments"), "spotlight_container"))
-        strip(tabs(listOf("profile", "messages", "draft", "stories", "spotlight")))
+        else if (page == "map") fill(label("Map", "mapview"))
+        else if (page == "discover") {
+            // Aapt doesn't take a slash in a name.
+            strip(label("Subscribe", "app.dimmer.lab.snapchat:id/context_chrome_header/chrome_subscribe_button"))
+            fill(label("Video", "opera_viewer"))
+            return@apply
+        } else fill(frame(label("Video", "opera_viewer", "comments"), "spotlight_container"))
+        strip(tabs(listOf("map", "messages", "draft", "stories", "spotlight")))
     }
 
     private fun timeline() = column("MainLanding").apply {
         strip(label("Home", "home_navigation_bar_title"))
         fill(column("scaffold_home_tabbed").apply {
-            val choices = LinearLayout(context).mark()
+            // In the real app the row itself scrolls and holds its tabs directly, and the open one can't be pressed.
+            val choices = LinearLayout(context).mark().apply {
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.isScrollable = true
+                    }
+                }
+            }
             listOf("for_you", "home").forEach { choice ->
                 val title = if (choice == "home") "Following" else "For you"
                 val option = frame(label(title).apply { contentDescription = title }).apply {
                     isSelected = page == choice
-                    setOnClickListener { open(choice) }
+                    if (!isSelected) setOnClickListener { open(choice) }
                 }
                 choices.addView(option, LinearLayout.LayoutParams(0, -1, 1f))
             }
-            strip(carousel(choices))
+            strip(choices)
             fill(rows())
         })
         strip(tabs(listOf("home", "search", "draft", "profile", "messages"), "home"))
     }
 
-    private fun reddit() = column(if (page == "home") null else "fbp_screen").apply {
-        if (page == "home") {
+    private fun reddit() = column(if (page == "home" || page == "following") null else "fbp_screen").apply {
+        if (page == "home" || page == "following") {
             strip(label("Search", "home_revamp_m1_app_bar", "search"))
+            strip(LinearLayout(context).mark("home_tab_bar").apply {
+                for (target in listOf("home", "following")) {
+                    val tab = frame(label(if (target == "home") "For you" else "Following"), "home_tab_$target")
+                    if (this@LabActivity.page != target) tab.setOnClickListener { open(target) }
+                    addView(tab, LinearLayout.LayoutParams(0, -1, 1f))
+                }
+            })
             fill(frame(rows("feed_lazy_column"), "home_screen_surface"))
-            strip(tabs(listOf("home", "videos", "draft", "messages", "profile"), name = "bottom_nav"))
+            strip(tabs(listOf("home", "videos", "draft", "messages", "profile"), "home", "bottom_nav"))
         } else {
             strip(label("Video", "fbp_header"))
             val video = frame(label("Video", "content_video_view", "comments"), "fbp_video")
@@ -327,10 +396,16 @@ open class LabActivity : Activity() {
     }
 
     private fun pinterest() = column().apply {
+        if (page == "explore") {
+            strip(label("Search", "static_search_bar", "search"))
+            fill(rows())
+            strip(tabs(listOf("home", "explore", "draft", "messages", "profile"), name = "bottom_nav_bar"))
+            return@apply
+        }
         strip(label("Home", "home_feed_greeting_header_view"))
         strip(label("Search", "home_feed_view_pager_tab_layout_container", "search"))
         fill(rows("home_feed_container"))
-        strip(tabs(listOf("home", "search", "draft", "messages", "profile"), "home", "bottom_nav_bar"))
+        strip(tabs(listOf("home", "explore", "draft", "messages", "profile"), "home", "bottom_nav_bar"))
     }
 
     private fun sharedVideo(): View = when (app) {
@@ -430,19 +505,24 @@ open class LabActivity : Activity() {
             "instagram" -> instagram()
             "facebook" -> facebook()
             "youtube" -> youtube()
-            "tiktok" -> tiktok()
+            "tiktok" -> if (page == "live") label("Live video") else tiktok()
             "snapchat" -> snapchat()
             "x" -> timeline()
             "reddit" -> reddit()
             "pinterest" -> pinterest()
-            else -> frame(frame(rows(), "MainFeedScreen"), "compose_view")
+            else -> frame(column().apply {
+                fill(frame(rows(), "MainFeedScreen"))
+                strip(tabs(listOf("home", "search", "draft", "messages", "profile"), name = "tabs_bottom_bar"))
+            }, "compose_view")
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (app == "facebook" && page == "stories" && javaClass.name != STORY) {
+        page = requestedPage()
+        val own = ownActivity["$app $page"]
+        if (own != null && javaClass.name != own) {
             startActivity(route(this, page))
             finish()
             return
@@ -451,6 +531,12 @@ open class LabActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         window.decorView.systemUiVisibility = if (dark) 0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        show(page)
+    }
+
+    private fun show(destination: String) {
+        page = destination
+        barButtons.clear()
         val root = frame(content()).apply {
             contentDescription = "Lab $page"
             setBackgroundColor(if (dark) 0xff000000.toInt() else 0xffffffff.toInt())

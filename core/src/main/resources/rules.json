@@ -741,6 +741,12 @@
               "all": [{"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}],
               "unless": [{"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}],
               "region": { "of": {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
+            },
+            {
+              "escape": "COVER",
+              "all": [{"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}, {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}],
+              "unless": [{"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}],
+              "region": { "of": {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             }
           ]
         },
@@ -820,6 +826,12 @@
               "escape": "COVER",
               "all": [{"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}],
               "unless": [{"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}],
+              "region": { "of": {"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
+            },
+            {
+              "escape": "COVER",
+              "all": [{"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}, {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}],
+              "unless": [{"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}],
               "region": { "of": {"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             }
           ]

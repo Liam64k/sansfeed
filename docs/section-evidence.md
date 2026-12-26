@@ -2,6 +2,8 @@
 
 Researched 2026-12-25. Public sources only: no APK was downloaded and nothing was run on a device.
 
+What was found later, for the new sections, Following only and the buttons, is in [evidence-version-2](evidence-version-2). Where the two differ, that is newer.
+
 ## Summary
 
 | App | Section | Best marker | Works in any language? | Confidence |

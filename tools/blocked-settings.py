@@ -1,16 +1,20 @@
-"""Prints Dimmer settings that block every section of the named apps. Used by the live pass of e2e.sh."""
+"""Prints Dimmer settings for the live passes of e2e.sh: pages blocks every page of the named apps, extras turns\nfollowing only on and hides every button instead."""
 import json
 import pathlib
 import re
 import sys
 
 catalog = pathlib.Path(__file__).parent.parent / "core/src/main/kotlin/app/dimmer/core/model/Catalog.kt"
-names = re.findall(r'@SerialName\("([a-z_]+)"\)', catalog.read_text(encoding="utf-8"))
+entries = re.findall(r'@SerialName\("([a-z_]+)"\)([^@]*)', catalog.read_text(encoding="utf-8"))
+names = [name for name, _ in entries]
+extras = {name for name, rest in entries if "SectionKind.SUGGESTED)" in rest or "SectionKind.BUTTON)" in rest}
+if sys.argv[1] not in ("pages", "extras"):
+    sys.exit("pages or extras?")
 
 apps = {}
-for app in sys.argv[1:]:
-    sections = [name for name in names if name.startswith(app + "_")]
-    if app not in names or not sections:
-        sys.exit(f"no sections found for {app}")
-    apps[app] = {"sections": {section: "BLOCK" for section in sections}, "waitBeforeOpening": False}
+for app in sys.argv[2:]:
+    sections = [name for name in names if name.startswith(app + "_") and (name in extras) == (sys.argv[1] == "extras")]
+    if app not in names:
+        sys.exit(f"no app {app}")
+    apps[app] = {"sections": {section: "BLOCK" for section in sections}}
 print(json.dumps({"apps": apps, "enabled": True, "onboardingDone": True, "accessibilityConsent": True}))

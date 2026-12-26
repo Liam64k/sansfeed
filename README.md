@@ -1,31 +1,36 @@
 # Dimmer
 
-An Android app that blocks, delays or greys out the parts of social media apps that are hard to put down, such as Reels, Shorts and Stories. The rest of each app keeps working.
+An Android app that changes how social media apps work for you. Block Reels, Shorts, Stories or a whole feed, open on people you follow, hide buttons, or turn an app grey. The rest of each app keeps working.
 
 You set each app on its own, or all of them at once:
 
-- **Block** a section. Dimmer goes back to where you were, or covers that part of the screen.
-- **Wait** before a section or a whole app opens: a pause of 5 to 60 seconds, then it stays open for 5 minutes to 1 hour.
-- **Daily limit** for each app. At the limit you see the same pause, and can carry on after it.
+- **Allow or Block** each section. For a blocked one Dimmer goes back to where you were, or covers that part of the screen.
+- **Following only.** When the app opens on its suggested feed, Dimmer switches to the feed of people you follow.
+- **Hide buttons**, such as Reels in Instagram's bar.
 - **Greyscale** while an app is open, or only in its short videos.
+
+Under Advanced:
+
+- **Schedules**: other settings at certain times and days, such as Reels blocked during school, or everything grey after 10 PM.
+- **Usage**: your time per app and section.
 
 Nothing is locked. You can change or turn off everything at any time, and "Pause everything" in Settings stops it all at once.
 
 ## What works where
 
-| App | Sections you can block or delay |
-|---|---|
-| Instagram | Home feed, Reels, Explore, Stories |
-| TikTok | Video feed |
-| YouTube | Shorts, Home feed |
-| Snapchat | Spotlight, Stories |
-| X | Home feed, For You (only in English) |
-| Facebook | Home feed, Reels, Stories |
-| Reddit | Home feed, Video feed |
-| Pinterest | Home feed |
-| Threads | none |
+| App | Block | Following only | Hide |
+|---|---|---|---|
+| Instagram | Home feed, Reels, Explore, Stories | yes | Reels button |
+| TikTok | Video feed, Live | yes, in seven languages | |
+| YouTube | Home feed, Shorts | yes, in English | Shorts button |
+| Snapchat | Spotlight, Stories, Discover, Map | | Spotlight and Map buttons |
+| X | Home feed | yes | Explore button |
+| Facebook | Home feed, Reels, Stories, Marketplace | | Reels button |
+| Reddit | Home feed, Video feed | where it has a Following tab | |
+| Threads | Home feed | | |
+| Pinterest | Home feed, Explore | | |
 
-The wait before opening, the daily limit and greyscale work on a whole app, so they are there for all nine.
+Greyscale, schedules and usage work for all nine. Instagram's Live and Shop, TikTok's Shop and Explore, and the Trending page on X can't be recognised yet, so they have no switch. Hiding the Explore button on X hides the way to Trending, and to search.
 
 **No section is proven on the real apps yet.** The rules that recognise them come from published screen layouts and were tested with practice apps made for this project. On the real apps a section may be missed. An update of a social media app can also break a rule until it is fixed.
 
@@ -60,7 +65,7 @@ If Dimmer says "Access is off" while its switch in Android is on, turn that swit
 
 - Dimmer has no internet permission, so it can't send anything. There is no account, no server, no ads and no tracking.
 - With Accessibility access it sees which app is in front, and the layout of the screen in the apps you added. That is how it tells Reels from your messages. It doesn't save messages, names or anything you type.
-- It saves your settings, the time used per app per day, and what is open after a pause. This stays on the phone and is left out of backups. "Remove all data" in Settings deletes it.
+- It saves your settings and the time used per app and section each day. This stays on the phone and is left out of backups. "Remove all data" in Settings deletes it.
 
 ## Build
 
@@ -82,7 +87,9 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Sound can keep playing behind a covered section.
-- While comments are open, Dimmer doesn't recognise the section under them. If an unlock ends then, the pause comes when you close them.
+- While comments are open, Dimmer doesn't recognise the section under them.
+- Following only: if you go back from Instagram's Following page, the suggested feed is covered instead of switched again. If the tab can't be found, the feed is covered too.
+- Time per section means Dimmer looks at the screen of the apps you added now and then, also when nothing in them is blocked.
 - "Force stop" in Android's settings also turns off Dimmer's Accessibility access. Turn it on again under Accessibility.
 
 The full list, with what is and isn't tested, is in [docs/STATUS.md](docs/STATUS.md).
