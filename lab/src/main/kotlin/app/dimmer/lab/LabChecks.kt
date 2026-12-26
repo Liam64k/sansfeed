@@ -363,8 +363,8 @@ class LabChecks : Instrumentation() {
                 }
                 val previous = if (page == "next") "messages" else "menu"
                 val escape = expected(page).firstOrNull()?.let(::escape)
-                // Dimmer presses Back only to a page that was open for 1.5 seconds. It may read a busy phone late.
-                if (escape == Escape.GO_BACK) SystemClock.sleep(3_000)
+                // Dimmer doesn't know the menu. It goes back to such a page only when the app has been open for 5 seconds.
+                if (escape == Escape.GO_BACK) SystemClock.sleep(6_000)
                 navigate(page)
                 when (escape) {
                     Escape.GO_BACK -> await { lastOpened == page && snapshot(previous) != null && !overlay() }
