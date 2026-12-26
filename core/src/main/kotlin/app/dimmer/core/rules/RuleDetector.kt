@@ -32,7 +32,9 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     }
                     // Much larger than a button, so whatever it is, hiding it would hide something else.
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
-                    Detection(entry.section, rule.escape, region, rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep))
+                    val tap = rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep)
+                    val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
+                    Detection(entry.section, rule.escape, region, tap, barsHidden)
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -94,6 +96,12 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
     }
 
+    /** The rule names bars to keep free, and none of them is there. */
+    fun barsHidden(rule: RegionRule): Boolean {
+        val bars = rule.below + rule.above + rule.belowIfShown + rule.aboveIfShown
+        return bars.isNotEmpty() && bars.none { find(it).any() }
+    }
+
     /** All of the button that [found] is, or is the name or icon of. Never the whole bar, which can take presses as well. */
     private fun pressable(found: Element): Bounds =
         generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.area
@@ -141,6 +149,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.minHeight == null || area.height >= match.minHeight * window.height) &&
             (match.maxHeight == null || area.height <= match.maxHeight * window.height) &&
             (match.maxLeft == null || area.left - window.left <= match.maxLeft * window.width) &&
+            (match.minRight == null || area.right - window.left >= match.minRight * window.width) &&
             (match.minTop == null || area.top - window.top >= match.minTop * window.height) &&
             (match.maxBottom == null || area.bottom - window.top <= match.maxBottom * window.height) &&
             (match.any.isEmpty() || match.any.any { fits(it) }) &&

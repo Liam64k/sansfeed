@@ -18,11 +18,14 @@ internal class KnownColours {
 
     fun learn(where: Surroundings, colour: Int) { seen[where] = colour }
 
-    /** What was seen elsewhere in the app beats the table: the app may be dark while the phone is light. */
-    fun of(where: Surroundings): Int =
-        seen[where]
-            ?: Place.entries.firstNotNullOfOrNull { seen[where.copy(place = it)] }
-            ?: usualBackground(where.app, where.dark)
+    /**
+     * What was seen elsewhere in the app only tells whether the app is dark, which it may be while the phone
+     * is light. The shade itself can differ between a bar and a page.
+     */
+    fun of(where: Surroundings): Int = seen[where] ?: run {
+        val elsewhere = Place.entries.firstNotNullOfOrNull { seen[where.copy(place = it)] }
+        usualBackground(where.app, elsewhere?.isDark() ?: where.dark)
+    }
 }
 
 /** For when no picture can be taken, or the first one isn't there yet. */
@@ -39,7 +42,7 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
     SocialApp.PINTEREST -> if (dark) BLACK else WHITE
 }
 
-/** A strip of the app's top bar and one of its tab bar. */
+/** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {
     val strip = window.height / STRIPS_IN_WINDOW
     return listOf(window.copy(bottom = window.top + strip), window.copy(top = window.bottom - strip))
@@ -51,9 +54,9 @@ internal fun besides(button: Bounds, window: Bounds): List<Bounds> = listOf(
     button.copy(left = button.right, right = button.right + button.width),
 ).map { it.within(window) }
 
-/** Every few pixels of [areas], without what lies under [covers]. [colourAt] gets screen pixels. */
-internal fun sample(areas: List<Bounds>, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): List<Int> =
-    areas.flatMap { area ->
+/** Every few pixels of each of [areas], without what lies under [covers]. [colourAt] gets screen pixels. */
+internal fun sample(areas: List<Bounds>, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): List<List<Int>> =
+    areas.map { area ->
         val inTheWay = covers.filterNot { it.within(area).isEmpty }
         (area.top until area.bottom step SAMPLE_STEP).flatMap { y ->
             (area.left until area.right step SAMPLE_STEP)
@@ -62,8 +65,11 @@ internal fun sample(areas: List<Bounds>, covers: List<Bounds>, colourAt: (x: Int
         }
     }
 
+/** The background in the first of [areas] that has a clear one. Each is judged alone, because two bars can differ. */
+internal fun backgroundIn(areas: List<List<Int>>): Int? = areas.firstNotNullOfOrNull(::clearColour)
+
 /** The colour that clearly wins, or null when it can't be an app's background. */
-internal fun backgroundIn(pixels: List<Int>): Int? {
+internal fun clearColour(pixels: List<Int>): Int? {
     if (pixels.size < MIN_SAMPLES) return null
     val counts = pixels.groupingBy { it }.eachCount()
     val winner = counts.maxBy { it.value }.key
@@ -78,10 +84,12 @@ private fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, t
 private fun Int.isLike(other: Int) =
     channels().zip(other.channels()).all { (a, b) -> abs(a - b) <= SAME_COLOUR }
 
+private fun Int.isDark() = channels().max() <= DARK_TO
+
 /** Close to white or black. Photos, coloured buttons and pages dimmed behind a menu are not. */
 private fun Int.looksLikeBackground(): Boolean {
     val channels = channels()
-    return this ushr 24 == 0xFF && (channels.min() >= LIGHT_FROM || channels.max() <= DARK_TO)
+    return this ushr 24 == 0xFF && (channels.min() >= LIGHT_FROM || isDark())
 }
 
 private const val WHITE = 0xFFFFFFFF.toInt()

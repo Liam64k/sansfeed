@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WindowRetryTest {
-    private class FakeLater : WindowRetry.Later {
+    private class FakeLater : Later {
         var action: (() -> Unit)? = null
         var delay = 0L
         override fun run(delayMillis: Long, action: () -> Unit) {
