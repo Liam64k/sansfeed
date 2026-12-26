@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 04:55
+Updated: 26 December 2026, 05:01
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Updated: 26 December 2026, 04:55
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | The four findings (`D:\AndroidDev\research\reading-review.md`) are fixed on `t4-service` at 459e3c0: 441 app tests pass, read by the coordinator, **not merged yet**. It waits for the phone check of apps that open straight on a section, and for Codex's review (`research/reading-final-review.md`). Second cause of that failure, still open: in a fresh process the first cover takes 3 to 4 s to appear on the slowed-down phone, being measured | subagent, Codex | t4-service |
+| 4 Watcher service | **Biggest open problem, in every version so far:** if Android withholds a single element of a page, or the page has more than 600, the page counts as not fully read, and every shipped rule then refuses to act. Nothing on that page would be blocked. The practice apps can't show it; real apps may do it often. Being measured on real apps, then fixed. The earlier four findings are fixed at 459e3c0, not merged. Codex's review of that commit (`D:\AndroidDev\research\reading-final-review.md`): 12 findings, 11 accepted (one of them in part), 1 stays a known gap (Android 10 to 12). Also open: in a fresh process the first cover takes 3 to 4 s to appear on the slowed-down phone | subagent | t4-service |
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
