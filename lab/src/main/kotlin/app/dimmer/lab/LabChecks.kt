@@ -257,7 +257,8 @@ class LabChecks : Instrumentation() {
         return when (val action = engine.decide(input).action) {
             Action.None -> wanted.isEmpty()
             is Action.GoBack -> wanted == listOf(action.section)
-            is Action.Cover -> action.areas.map { it.section } == wanted
+            // For You is part of X's home feed, so one cover does for both when both are blocked.
+            is Action.Cover -> action.areas.map { it.section } == wanted.filterNot { it == Section.X_FOR_YOU }
             else -> false
         }
     }
