@@ -540,6 +540,11 @@ class StateTest {
         assertNull(notes["Home feed"])
     }
 
+    @Test fun `the greyscale steps name the page the phone has`() {
+        assertTrue("Volume up and down buttons" in Words.greyscaleSteps("samsung")[1])
+        assertTrue("Color correction shortcut" in Words.greyscaleSteps("Google")[1])
+    }
+
     @Test fun `all apps says what a schedule changes, so it agrees with home`() {
         val s = settings(SocialApp.INSTAGRAM to blocking(Section.INSTAGRAM_REELS), SocialApp.REDDIT to AppSettings())
         val sections = setOf(Section.REDDIT_VIDEOS, Section.INSTAGRAM_FEED, Section.INSTAGRAM_STORIES)

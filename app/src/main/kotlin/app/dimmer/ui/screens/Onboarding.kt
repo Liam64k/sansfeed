@@ -178,7 +178,8 @@ fun AccessScreen(
     Fact(
         "Why",
         "To block or grey out the parts you choose, leave blocked pages with Home or Back, open Following for you " +
-            "and show your time in each part. This uses Android's Accessibility permission.",
+            "and show your time in each part. For greyscale, Dimmer can press Android's accessibility shortcut. " +
+            "This uses Android's Accessibility permission.",
     )
     Fact(
         "Where it goes",

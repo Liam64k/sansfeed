@@ -158,19 +158,22 @@ fun ScheduleScreen(
         ValueRow("Block", Words.blocks(draft, groups), if (groups.isEmpty()) null else ({ open = Part.BLOCK }))
         if (facts.greyscaleStatus != GreyStatus.UNSUPPORTED) SwitchRow(
             label = "Greyscale",
-            value = when (facts.greyscaleStatus) {
-                GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
-                GreyStatus.MODE_OFF -> "Turned off in Android's settings"
-                GreyStatus.NEEDS_SETUP -> Words.NEEDS_SETUP
-                GreyStatus.NEEDS_COMPUTER -> Words.NEEDS_COMPUTER
-                GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
-            }.takeIf { draft.greyscale },
+            value = null,
             state = ToggleableState(draft.greyscale),
             onChange = {
                 draft = draft.copy(greyscale = it)
                 if (it && facts.greyscaleStatus != GreyStatus.READY) open = Part.GREYSCALE_ACCESS
             },
         )
+        val missing = when (facts.greyscaleStatus) {
+            GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
+            GreyStatus.MODE_OFF -> "Turned off in Android's settings"
+            GreyStatus.NEEDS_SETUP -> Words.NEEDS_SETUP
+            GreyStatus.NEEDS_COMPUTER -> Words.NEEDS_COMPUTER
+            GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
+        }
+        // A row of its own, because tapping the switch only turns it.
+        if (draft.greyscale && missing != null) ValueRow("Set up greyscale", missing, { open = Part.GREYSCALE_ACCESS })
         if (!isNew) ValueRow("Delete schedule", null, onDelete, Modifier.padding(top = 16.dp))
     }
 

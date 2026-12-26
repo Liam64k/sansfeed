@@ -221,7 +221,18 @@ class ScreensTest {
         showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_SETUP)
         pick("Greyscale", "Whole app")
         rule.onNodeWithText("Use a computer instead").performScrollTo().performClick()
-        seeCommand()
+        seeCommand("Back")
+        rule.onNodeWithText("Set up greyscale").assertExists()
+    }
+
+    @Test fun greyscaleSetupCanBeOpenedAgain() {
+        showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_SETUP)
+        repeat(2) {
+            pick("Greyscale", "Whole app")
+            rule.onNodeWithText("Set up greyscale").assertExists()
+            rule.onNodeWithText("Not now").performClick()
+            rule.onNodeWithText("Set up greyscale").assertDoesNotExist()
+        }
     }
 
     @Test fun greyscaleShowsTheCommandForAComputer() {
@@ -244,11 +255,11 @@ class ScreensTest {
     }
 
     /** Share opens Android's own sheet, so it is only looked at. */
-    private fun seeCommand() {
+    private fun seeCommand(leave: String = "Close") {
         val command = rule.onNodeWithText(Words.greyscaleCommand(rule.activity.packageName))
         command.assertExists()
         rule.onNodeWithText("Share").assertHasClickAction()
-        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithText(leave).performClick()
         command.assertDoesNotExist()
     }
 
@@ -505,7 +516,9 @@ class ScreensTest {
         showSchedule(grey = GreyStatus.NEEDS_COMPUTER)
         rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
         seeCommand()
-        rule.onNodeWithText("Needs a computer once").assertExists()
+        // And again, without turning it off first.
+        tap("Needs a computer once")
+        seeCommand()
     }
 
     @Test fun aScheduleOpensWithItsTextAndTurnsWithItsSwitch() {

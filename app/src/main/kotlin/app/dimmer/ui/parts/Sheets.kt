@@ -204,7 +204,7 @@ fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss
         // It was allowed while this was open.
         GreyStatus.READY -> return LaunchedEffect(Unit) { onDismiss() }
         GreyStatus.NEEDS_SETUP -> return SetUpGreyscale(onOpenSettings, onDismiss)
-        GreyStatus.NEEDS_COMPUTER -> return GreyscaleCommand(onDismiss)
+        GreyStatus.NEEDS_COMPUTER -> return GreyscaleCommand("Close", onDismiss)
         else -> {}
     }
     val off = status == GreyStatus.MODE_OFF
@@ -219,17 +219,11 @@ fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss
     )
 }
 
-private val SETUP_STEPS = listOf(
-    "In Color correction, choose Grayscale. Its own switch has to be off.",
-    "Give the shortcut with both volume keys to Color correction, and to nothing else.",
-    "Come back to Dimmer. From then on it presses the shortcut for you.",
-)
-
 /** Stays open while the user is in Android's settings, because the steps are needed again on the way. */
 @Composable
 private fun SetUpGreyscale(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
     var command by rememberSaveable { mutableStateOf(false) }
-    if (command) return GreyscaleCommand(onDismiss)
+    if (command) return GreyscaleCommand("Back") { command = false }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Dimmer.colors.raised,
@@ -237,7 +231,7 @@ private fun SetUpGreyscale(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
         title = { Text("Set up greyscale", style = DimmerType.title, color = Dimmer.colors.text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SETUP_STEPS.forEachIndexed { index, step ->
+                Words.greyscaleSteps().forEachIndexed { index, step ->
                     Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("${index + 1}", Modifier.widthIn(min = 12.dp), style = DimmerType.bodyMedium, color = Dimmer.colors.text)
                         Text(step, style = DimmerType.body, color = Dimmer.colors.secondaryText)
@@ -260,11 +254,11 @@ private fun SetUpGreyscale(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun GreyscaleCommand(onDismiss: () -> Unit) {
+private fun GreyscaleCommand(leave: String, onLeave: () -> Unit) {
     val context = LocalContext.current
     val command = Words.greyscaleCommand(context.packageName)
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onLeave,
         containerColor = Dimmer.colors.raised,
         tonalElevation = 0.dp,
         title = { Text("Allow greyscale", style = DimmerType.title, color = Dimmer.colors.text) },
@@ -285,6 +279,6 @@ private fun GreyscaleCommand(onDismiss: () -> Unit) {
                 context.startActivity(Intent.createChooser(text, null))
             }) { Text("Share", style = DimmerType.bodyMedium) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Close", style = DimmerType.bodyMedium) } },
+        dismissButton = { TextButton(onLeave) { Text(leave, style = DimmerType.bodyMedium) } },
     )
 }
