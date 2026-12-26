@@ -39,4 +39,8 @@ data class DimmerSettings(
     val onboardingDone: Boolean = false,
     val accessibilityConsent: Boolean = false,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** The saved file was damaged and these settings replaced it. Until setup is finished, so that can be explained. */
+    val resetAfterDamage: Boolean = false,
+    /** "Remove all data" has begun and not everything is gone yet. There is nothing else in the settings then. */
+    val removingData: Boolean = false,
 )

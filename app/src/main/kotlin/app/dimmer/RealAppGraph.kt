@@ -6,6 +6,7 @@ import app.dimmer.core.rules.RuleDetector
 import app.dimmer.core.rules.RuleSet
 import app.dimmer.data.DataStoreSettingsStore
 import app.dimmer.data.DataStoreUnlockStore
+import app.dimmer.data.RemovalFinishingSettings
 import app.dimmer.data.RoomUsageStore
 import app.dimmer.greyscale.Greyscale
 import app.dimmer.ui.UiServices
@@ -15,7 +16,7 @@ import kotlinx.coroutines.withContext
 
 /** The one set of real parts in this process, shared by the service and the interface. */
 class RealAppGraph(context: Context, override val greyscale: Greyscale) : AppGraph {
-    override val settings by lazy { DataStoreSettingsStore(context) }
+    override val settings by lazy { RemovalFinishingSettings(DataStoreSettingsStore(context), unlocks, usage) }
     override val usage by lazy { RoomUsageStore(context) }
     override val unlocks by lazy { DataStoreUnlockStore(context) }
     override val engine by lazy { DefaultDecisionEngine() }

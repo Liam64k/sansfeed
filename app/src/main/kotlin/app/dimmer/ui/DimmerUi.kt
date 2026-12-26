@@ -173,7 +173,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         },
     ) {
         composable(Route.WELCOME) {
-            WelcomeScreen(onStart = { nav.go(Route.CHOOSE) })
+            WelcomeScreen(s.resetAfterDamage, onStart = { nav.go(Route.CHOOSE) })
         }
         composable(Route.CHOOSE) { entry ->
             PickAppsScreen(
