@@ -130,17 +130,28 @@ internal data class NodeMatch(
     val parent: NodeMatch? = null,
     /** Some element around it matches. */
     val inside: NodeMatch? = null,
-    /** Some element within it matches. */
-    val has: NodeMatch? = null,
+    /** For each of these, some element within it matches. */
+    val has: List<NodeMatch> = emptyList(),
+    /** It is drawn within the area of an element that matches, which doesn't have to be around it in the tree. */
+    val over: NodeMatch? = null,
     /** The element itself also matches at least one of these. */
     val any: List<NodeMatch> = emptyList(),
 ) {
-    fun validate() {
+    /** [says] is false inside [any], where the outer matcher already says what the element is. */
+    fun validate(says: Boolean = true) {
         require(this != EMPTY) { "a matcher without conditions would match everything" }
+        require(!says || saysWhatItIs) { "a matcher with only a size, place or \"not selected\" fits almost every screen" }
         require((ids + labelPrefixes + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
+        require(index == null || index >= 0) { "an index starts at 0" }
+        require(minChildren == null || minChildren > 0) { "minChildren starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
-        (any + listOfNotNull(parent, inside, has)).forEach { it.validate() }
+        any.forEach { it.validate(says = false) }
+        (has + listOfNotNull(parent, inside, over)).forEach { it.validate() }
     }
+
+    private val saysWhatItIs: Boolean
+        get() = ids.isNotEmpty() || idContains != null || className != null || labelPrefixes.isNotEmpty() ||
+            selected == true || scrollable == true || parent != null || inside != null || has.isNotEmpty() || over != null
 
     private companion object { val EMPTY = NodeMatch() }
 }

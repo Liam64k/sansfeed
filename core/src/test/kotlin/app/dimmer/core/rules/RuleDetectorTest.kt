@@ -25,7 +25,7 @@ class RuleDetectorTest {
         node("second", Bounds(0, 900, 540, 1200), selected = true),
         type = RECYCLER, scrollable = true,
     )
-    private val sample = screen(INSTAGRAM, list)
+    private val sample = screen(INSTAGRAM, list, node("bar", row(1700, 1800)))
 
     @Test fun `every kind of condition`() {
         val yes = listOf(
@@ -35,15 +35,17 @@ class RuleDetectorTest {
             """{"ids":["main_list"],"minWidth":1.0,"minHeight":0.5,"maxHeight":0.5,"minTop":0.25,"maxBottom":0.75}""",
             """{"ids":["second"],"minWidth":0.5,"maxWidth":0.5,"maxLeft":0.0}""",
             """{"ids":["first"],"parent":{"ids":["main_list"]}}""", """{"ids":["first"],"inside":{"className":"$FRAME","minHeight":1.0}}""",
-            """{"ids":["main_list"],"has":{"selected":true}}""", """{"ids":["second"],"any":[{"index":5},{"selected":true}]}""",
+            """{"ids":["main_list"],"has":[{"selected":true},{"ids":["first"]}]}""", """{"ids":["second"],"any":[{"index":5},{"selected":true}]}""",
+            """{"ids":["first"],"over":{"ids":["main_list"]}}""", """{"ids":["bar"],"over":{"ids":["main_list"]}}""",
         )
         val no = listOf(
             """{"ids":["main"]}""", """{"idContains":"nope"}""", """{"className":"RecyclerView"}""", """{"labelPrefixes":["tab"]}""",
             """{"ids":["first"],"selected":true}""", """{"ids":["first"],"scrollable":true}""", """{"ids":["second"],"index":0}""",
             """{"ids":["main_list"],"minChildren":3}""", """{"ids":["main_list"],"minHeight":0.51}""", """{"ids":["main_list"],"maxHeight":0.49}""",
             """{"ids":["second"],"minWidth":0.51}""", """{"ids":["second"],"maxWidth":0.49}""", """{"ids":["main_list"],"minTop":0.26}""",
-            """{"ids":["main_list"],"maxBottom":0.74}""", """{"ids":["first"],"parent":{"minHeight":1.0}}""",
-            """{"ids":["main_list"],"inside":{"ids":["main_list"]}}""", """{"ids":["first"],"has":{"selected":true}}""",
+            """{"ids":["main_list"],"maxBottom":0.74}""", """{"ids":["first"],"parent":{"className":"$RECYCLER","minHeight":1.0}}""",
+            """{"ids":["main_list"],"inside":{"ids":["main_list"]}}""", """{"ids":["first"],"has":[{"selected":true}]}""", """{"ids":["main_list"],"has":[{"selected":true},{"ids":["bar"]}]}""",
+            """{"ids":["main_list"],"over":{"ids":["first"]}}""", """{"ids":["bar"],"over":{"ids":["bar"]}}""",
             """{"ids":["second"],"any":[{"index":5},{"scrollable":true}]}""",
         )
         yes.forEach { assertTrue(it, matches(it, sample)) }

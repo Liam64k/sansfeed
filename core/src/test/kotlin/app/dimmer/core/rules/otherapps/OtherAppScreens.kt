@@ -128,7 +128,9 @@ internal object OtherAppScreens {
         }
 
         private fun twitter(): ScreenNode {
-            val tabs = listOf(tab(0), tab(1, label = "Explore", active = page in listOf(EXPLORE, SEARCH)),
+            // TimeHUD's three captures of the timeline mark the first tab as selected.
+            val home = page in listOf(FOR_YOU, FOLLOWING, SCROLLED, LABEL_IN_CONTENT, POST_OVER_FEED)
+            val tabs = listOf(tab(0, active = home), tab(1, label = "Explore", active = page in listOf(EXPLORE, SEARCH)),
                 tab(2), tab(3), tab(4, label = "Messages", active = page == MESSAGES)) // L93,108
             val timeline = node(window, "scaffold_home_tabbed", children = buildList { // L89-92,98-99
                 if (page != SCROLLED) {

@@ -3,7 +3,6 @@ package app.dimmer.core.rules.review
 import app.dimmer.core.model.Section
 import app.dimmer.core.rules.*
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -11,9 +10,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * All layouts, layer combinations, navigation history and dimensions are assumptions.
+ * All layouts, layer combinations and dimensions are assumptions.
  * Evidence in rules.json and section-evidence.md supplies the individual markers.
- * These are expected behaviours, not captures or assertions about the OS back stack.
+ * These are expected behaviours, not captures.
  */
 class RulesReviewTest {
     private val pager = node("clips_viewer_view_pager", PHONE)
@@ -90,9 +89,9 @@ class RulesReviewTest {
         assertNothing("search", screen(YOUTUBE, shorts, node("search_query", row(0, 200))))
     }
 
-    @Test fun `opening YouTube directly into Shorts does not send the user out of the app`() {
-        // Assume a cold start with no in-app destination. A cover is acceptable.
-        assertTrue(screen(YOUTUBE, shorts).detect().none { it.escape == Escape.GO_BACK })
+    @Test fun `Shorts always has an area to cover`() {
+        assertFinds(Section.YOUTUBE_SHORTS, screen(YOUTUBE, shorts))
+        assertFinds(Section.YOUTUBE_SHORTS, screen(YOUTUBE, shorts, node("toolbar_container", row(0, 200)), node("pivot_bar", tabs.bounds)), "toolbar_container", "pivot_bar")
     }
 
     private val host = "android.widget.TabHost"
@@ -125,17 +124,15 @@ class RulesReviewTest {
     private fun tab(x: Int, selected: Boolean) =
         node(null, Bounds(x, 2200, x + 180, 2400), type = VIEW, selected = selected)
 
+    /** All real captures list Home first. Mirrored, it is still first but on the right. The mirroring itself is assumed. */
     @Test fun `Facebook notifications on the left in RTL stay available`() {
-        // list on Notifications is documented. Mirrored order and selection are assumed.
-        assertNothing("notifications", screen(FACEBOOK, header, fbList, tab(0, true),
-            tab(900, false).copy(label = "Home, tab 1 of 6")))
+        val mirrored = node(null, tabs.bounds, *Array(6) { tab(900 - it * 180, selected = it == 5) })
+        assertNothing("notifications", screen(FACEBOOK, header, fbList, mirrored))
+        val usual = node(null, tabs.bounds, *Array(6) { tab(it * 180, selected = it == 0) })
+        assertFinds(Section.FACEBOOK_FEED, screen(FACEBOOK, header, fbList, usual))
     }
 
-    @Test fun `Facebook Home on the right in RTL still gets a cover`() {
-        assertFinds(Section.FACEBOOK_FEED, screen(FACEBOOK, header, fbList, tab(0, false),
-            tab(900, true).copy(label = "Home, tab 1 of 6")))
-    }
-
+    // In all five real captures the seek bar is outside the page in the tree but drawn over its bottom edge.
     @Test fun `an unrelated seek bar cannot turn a full screen Facebook video into Reels`() {
         val page = node(null, row(0, 1800), node(null, row(0, 1800), type = BUTTON),
             type = RECYCLER, scrollable = true)
@@ -174,11 +171,11 @@ class RulesReviewTest {
         assertThrows(IllegalArgumentException::class.java) { RuleSet.parse(file) }
     }
 
-    // Synthetic stress case. No button anywhere, so each candidate exhausts its subtree.
+    // The reader stops at 600 elements, so this is more than three times what can arrive. No button anywhere, so each candidate exhausts its subtree.
     @Test(timeout = 5000L)
     fun `deep Facebook lists without a video remain responsive`() {
         var tree: ScreenNode = node(null, PHONE, type = VIEW)
-        repeat(30000) { tree = node(null, PHONE, tree, type = RECYCLER, scrollable = true) }
+        repeat(2000) { tree = node(null, PHONE, tree, type = RECYCLER, scrollable = true) }
         assertEquals(emptyList<Section>(), screen(FACEBOOK, tree).sections())
     }
 }

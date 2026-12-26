@@ -141,6 +141,15 @@ class InstagramRulesTest {
             assertNothing(name, screen)
     }
 
+    @Test fun `typing a reply or comment is left alone`() {
+        val typing = node(null, row(1200, 1330), type = EDIT_TEXT)
+        assertNothing("story", story(typing))
+        assertNothing("reels tab", reelsTab(typing))
+        assertNothing("viewer", viewer(node("suggested_title", Bounds(200, 150, 600, 210)), typing))
+        val resting = node(null, row(2130, 2260), type = EDIT_TEXT)
+        assertFinds(Section.INSTAGRAM_STORIES, story(resting))
+    }
+
     @Test fun `neighbouring pages kept off screen don't count`() {
         val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
         assertEquals(listOf(Section.INSTAGRAM_FEED), feed(offScreenReels).sections())

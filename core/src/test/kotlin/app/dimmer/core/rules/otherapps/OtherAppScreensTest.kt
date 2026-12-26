@@ -26,7 +26,7 @@ class OtherAppScreensTest {
                     Variant.PHONE, Variant.SPLIT -> case.expected
                     Variant.CUT_OFF -> emptyList() // Each prefix lacks a distinguishing condition.
                     Variant.GERMAN -> case.expected.filterNot {
-                        it == X_FOR_YOU || it == X_EXPLORE || case.page == PUBLIC_STORY
+                        it == X_FOR_YOU
                     }
                 }
                 val basis = if (variant == Variant.PHONE) case.basis else "assumption"
@@ -63,7 +63,7 @@ class OtherAppScreensTest {
 
         evidence(SNAPCHAT, SPOTLIGHT, SNAPCHAT_SPOTLIGHT)
         evidence(SNAPCHAT, STORIES, SNAPCHAT_STORIES)
-        assumption(SNAPCHAT, PUBLIC_STORY, SNAPCHAT_STORIES)
+        assumption(SNAPCHAT, PUBLIC_STORY) // Only English labels tell it from a private Snap in the same viewer.
         evidence(SNAPCHAT, PRIVATE_SNAP)
         assumption(SNAPCHAT, FRIEND_STORY)
         evidence(SNAPCHAT, MESSAGES)
@@ -76,8 +76,8 @@ class OtherAppScreensTest {
         evidence(X, FOLLOWING, X_HOME)
         evidence(X, SCROLLED, X_HOME)
         evidence(X, FOR_YOU, X_HOME, X_FOR_YOU)
-        assumption(X, EXPLORE, X_EXPLORE)
-        assumption(X, SEARCH) // Explore remains selected.
+        assumption(X, EXPLORE) // Nothing known tells it from an open search, where Explore stays selected.
+        assumption(X, SEARCH)
         assumption(X, MESSAGES)
         evidence(X, PROFILE)
         assumption(X, POSTING)
