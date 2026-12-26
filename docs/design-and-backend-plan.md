@@ -80,7 +80,8 @@ least 4.5:1, control contrast at least 3:1.
 1. **Welcome:** one sentence and Get started. No account.
 2. **Choose apps:** installed supported apps, with checkboxes.
 3. **Access:** what the app reads, why, and that nothing leaves the phone.
-   Agree or Not now. Agree opens Android's Accessibility setting. This is
+   Agree or Not now. After Agree the page shows how to turn Dimmer on, with
+   a button to Android's Accessibility setting. This is
    separate from any other notice, as Google requires. If declined, the app
    still opens and Home shows "Access is off" with a way back here.
 4. **Home:** All apps, then each app with a summary such as "Reels blocked,

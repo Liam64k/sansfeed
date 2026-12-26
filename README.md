@@ -45,10 +45,10 @@ These steps were seen on a virtual phone with Android 16, not on a real one. Nam
 **Set it up**
 
 1. Tap **Get started**, choose your apps and tap **Continue**.
-2. Read what Dimmer looks at and why, and tap **Agree**. Android's Accessibility settings open.
-3. In that list Dimmer is grey and says "Controlled by Restricted Setting". Android does this with apps from outside a store. To allow it:
+2. Read what Dimmer looks at and why, and tap **Agree**. The page then shows how to turn Dimmer on. Tap **Open settings**.
+3. In Android's Accessibility list Dimmer is grey and says "Controlled by Restricted Setting". Android does this with apps from outside a store. To allow it:
    - Tap the grey Dimmer once. Android says "App was denied access". Tap **Close**.
-   - Go back to Dimmer, tap **Turn on**, then **Open App info**.
+   - Go back to Dimmer and tap **Open App info**.
    - Tap the three dots in the top corner, then **Allow restricted settings**.
    - Go back to Dimmer and tap **Open settings**.
 4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission. What Dimmer does with it is under Privacy.

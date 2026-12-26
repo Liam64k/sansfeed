@@ -46,7 +46,6 @@ sealed interface Done {
     val page: String
 
     data class SetUp(override val page: String, val agreed: Boolean) : Done
-    data class Agreed(override val page: String) : Done
     data class Added(override val page: String) : Done
     data class Removed(override val page: String, val app: SocialApp, val old: AppSettings) : Done
     data class DataRemoved(override val page: String) : Done
@@ -199,7 +198,7 @@ class DimmerViewModel(
 
     fun agree(page: String) = submit(page) {
         update { it.copy(accessibilityConsent = true) }
-        Done.Agreed(page)
+        null
     }
 
     fun finishSetup(page: String, apps: Set<SocialApp>, agreed: Boolean) = submit(page) {
