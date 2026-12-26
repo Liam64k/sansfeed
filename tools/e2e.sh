@@ -86,6 +86,8 @@ write_settings() {
     restart_dimmer
 }
 restore() {
+    # A phone that stopped answering must not keep the lock from being given back.
+    set +e
     if [[ -n $saved ]]; then
         if [[ -s $saved ]]; then
             write_settings < "$saved"
@@ -121,7 +123,7 @@ block_everything() {
 
 run_checks() {
     local app=$1 output status=0
-    output=$(device 240 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
+    output=$(device 240 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" -e slow "${DIMMER_SLOW:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
         "app.dimmer.lab.$app/app.dimmer.lab.LabChecks") || status=$?
     # Never print unrelated instrumentation or device output. A crash or timeout
     # can leave partial results, so require the explicit final success record.

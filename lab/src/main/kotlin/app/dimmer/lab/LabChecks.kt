@@ -18,6 +18,7 @@ import app.dimmer.core.model.*
 import app.dimmer.core.rules.RuleDetector
 import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.screen.*
+import java.util.Locale
 
 /** Self-instrumentation in the debug-only Lab APK. Never read text or inspect another app's children. */
 class LabChecks : Instrumentation() {
@@ -30,6 +31,7 @@ class LabChecks : Instrumentation() {
     @Volatile private var lastOpened: String? = null
     @Volatile private var storyWindow = false
     private var live = false
+    private var slow = false
     /** Checks one page of the live pass instead of all. */
     private var only: String? = null
     @Volatile private var current: LabActivity? = null
@@ -41,6 +43,7 @@ class LabChecks : Instrumentation() {
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         live = arguments?.getString("live") == "1"
+        slow = arguments?.getString("slow") == "1"
         only = arguments?.getString("only")
         start()
     }
@@ -341,11 +344,14 @@ class LabChecks : Instrumentation() {
             await { current == null }
             SystemClock.sleep(3_000)
             lastOpened = null
+            val opened = SystemClock.elapsedRealtime()
             launch(direct)
             // The app opened on it, so Back would close the app every time.
-            test("service direct $direct is covered") {
-                await(stable = true) { current?.page == direct && overlay() }
-            }
+            // This is the first thing a freshly started Dimmer draws. On a phone kept busy on purpose that alone can
+            // take 9 seconds in a debug build, so the limit is longer there and the time is reported.
+            val covered = await(stable = true, limit = if (slow) 20_000 else 10_000) { current?.page == direct && overlay() }
+            val seconds = "%.1f".format(Locale.ROOT, (SystemClock.elapsedRealtime() - opened) / 1_000f)
+            test("service direct $direct is covered within $seconds s") { covered }
         }
         for (page in sections.getValue(app) + safePages + if (app == "instagram") listOf("keyboard") else emptyList()) {
             if (only != null && page != only) continue
