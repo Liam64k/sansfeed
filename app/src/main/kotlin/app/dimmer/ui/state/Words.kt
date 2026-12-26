@@ -39,8 +39,15 @@ object Words {
 
     fun limit(minutes: Int?): String = if (minutes == null) "None" else minutes(minutes)
 
-    /** A number stays with its unit. */
-    fun aDay(minutes: Int): String = "${minutes(minutes).replace(' ', '\u00A0')} a day"
+    /** A number stays with its unit when a line breaks. */
+    private fun unbroken(length: String) = length.replace(' ', '\u00A0')
+
+    fun aDay(minutes: Int): String = "${unbroken(minutes(minutes))} a day"
+
+    fun usedToday(minutes: Int): String = "used ${unbroken(minutes(minutes))} today"
+
+    fun waitThenOpen(seconds: Int, minutes: Int): String =
+        "${unbroken(seconds(seconds))}, then open for ${unbroken(minutes(minutes))}"
 
     /** Every app has its own limit, they don't share one. */
     fun limitForEach(minutes: Int): String = "${aDay(minutes)} for each app"

@@ -92,7 +92,7 @@ fun PickAppsScreen(
             color = Dimmer.colors.text,
             modifier = Modifier.padding(horizontal = DimmerSize.margin),
         )
-        if (settingUp) Paragraph(Words.WORKS_WITH, Modifier.padding(top = 8.dp))
+        if (settingUp) Paragraph(Words.WORKS_WITH)
         return@Page
     }
     Paragraph("Each app starts with the setting shown under it. You can change everything later.")

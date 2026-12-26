@@ -296,6 +296,12 @@ class StateTest {
         assertEquals("1 hour a day", plain(homeState(s, phone, rules).apps.first().summary))
     }
 
+    @Test fun `a number stays with its unit`() {
+        assertEquals("20\u00A0sec, then open for 30\u00A0min", Words.waitThenOpen(20, 30))
+        assertEquals("used 24\u00A0min today", Words.usedToday(24))
+        assertEquals("1\u00A0hour a day", Words.aDay(60))
+    }
+
     @Test fun `X explains For You`() {
         fun note(app: SocialApp) = appState(app, settings(app to AppSettings()), phone, rules, 0)!!.partsNote
         SocialApp.entries.forEach { assertEquals(it.name, it == SocialApp.X, note(it) != null) }

@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -50,6 +51,9 @@ import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
 import app.dimmer.ui.theme.MOTION
 import app.dimmer.ui.theme.Symbols
+
+/** Under the large title. The bar shows its copy as soon as the words themselves are gone. */
+val SpaceUnderTitle = 24.dp
 
 /** Below this height the bottom buttons scroll with the page, so they never fill a landscape screen. */
 private val ShortWindow = 480.dp
@@ -72,8 +76,9 @@ fun Page(
 ) {
     val scroll = rememberScrollState()
     var headerHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val spaceUnder = with(LocalDensity.current) { SpaceUnderTitle.roundToPx() }
     val barTitle by animateFloatAsState(
-        targetValue = if (scroll.value >= headerHeight) 1f else 0f,
+        targetValue = if (scroll.value >= headerHeight - spaceUnder) 1f else 0f,
         animationSpec = tween(MOTION),
         label = "bar title",
     )
@@ -153,7 +158,7 @@ private fun BottomButtons(buttons: @Composable ColumnScope.() -> Unit) = Column(
 fun PageTitle(
     title: String,
     modifier: Modifier = Modifier,
-    around: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
+    around: PaddingValues = PaddingValues(top = 8.dp, bottom = SpaceUnderTitle),
 ) = Text(
     text = title,
     style = DimmerType.title,
