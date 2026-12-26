@@ -50,4 +50,4 @@ Codex, on 928d836: `D:/AndroidDev/research/limits-late-review.md`. All five find
 | A ringing call over a grey app leaves the call screen grey | fixed in 2f45461 |
 | A time zone change can move up to a minute of use to another day | fixed in 15448eb |
 | While the phone rings, used time isn't saved every minute | fixed in 0cf83a9 |
-| Add apps shows old starting settings after an Undo | being fixed |
+| Add apps shows old starting settings after an Undo | fixed in 1084048 |
