@@ -3,19 +3,13 @@ package app.dimmer.core.engine
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionMode
-import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
 
-/** App-wide pauses come first, then blocked sections, then sections with a wait. */
+/** Checks the daily limit first, then the opening wait, then sections to leave, wait for and cover. */
 class DefaultDecisionEngine : DecisionEngine {
 
     override fun decide(input: EngineInput): Decision {
         val settings = input.settings ?: return Decision.NOTHING
-        val greyscale = when (settings.greyscale) {
-            GreyscaleMode.OFF -> false
-            GreyscaleMode.WHOLE_APP -> true
-            GreyscaleMode.SHORT_VIDEOS -> input.detections.any { it.section.isShortVideo }
-        }
 
         val untilLimit = settings.dailyLimitMinutes?.let {
             it * MINUTE_MILLIS - input.usedTodayMillis.coerceAtLeast(0)
@@ -23,39 +17,55 @@ class DefaultDecisionEngine : DecisionEngine {
         val limitReached = untilLimit != null && untilLimit <= 0
         val limitAt = untilLimit?.takeIf { it > 0 }?.let { input.nowMillis + it }
 
-        val app = Target.WholeApp(input.app)
-        val appUnlockEnd = input.liveUnlockEnd(app)
-        val appPause = when {
-            limitReached -> PauseReason.DAILY_LIMIT
-            settings.waitBeforeOpening -> PauseReason.OPENING
-            else -> null
-        }
-        if (appPause != null && appUnlockEnd == null) {
-            return Decision(settings.pause(app, appPause), greyscale, limitAt)
-        }
-        val appChangesAt = listOfNotNull(limitAt, appUnlockEnd.takeIf { appPause != null }).minOrNull()
+        val wholeApp = Target.WholeApp(input.app)
+        val pastLimit = Target.PastLimit(input.app, input.epochDay)
+        val pastLimitEnd = input.liveUnlockEnd(pastLimit)
+        val openUntil = listOfNotNull(input.liveUnlockEnd(wholeApp), pastLimitEnd).maxOrNull()
 
-        val blocked = input.detections.firstOrNull { settings.modeOf(it.section) == SectionMode.BLOCK }
-        if (blocked != null) return Decision(blocked.leave(), greyscale, appChangesAt)
-
+        val blocked = input.detections.filter { settings.modeOf(it.section) == SectionMode.BLOCK }
+        val leave = blocked.firstOrNull { it.escape == Escape.GO_BACK }
+        val covers = blocked.filter { it.escape == Escape.COVER }.mapNotNull { found ->
+            found.region?.takeUnless { it.isEmpty }?.let { CoverArea(found.section, it) }
+        }
         val waiting = input.detections
             .filter { settings.modeOf(it.section) == SectionMode.WAIT }
             .map { Target.Part(it.section) }
         val locked = waiting.firstOrNull { input.liveUnlockEnd(it) == null }
-        return Decision(
-            action = locked?.let { settings.pause(it, PauseReason.SECTION) } ?: Action.None,
-            greyscale = greyscale,
-            recheckAtMillis = (waiting.mapNotNull { input.liveUnlockEnd(it) } + listOfNotNull(appChangesAt)).minOrNull(),
-        )
-    }
 
-    private fun Detection.leave(): Action = when (escape) {
-        Escape.GO_BACK -> Action.GoBack(section)
-        Escape.COVER -> region?.takeUnless { it.isEmpty }?.let { Action.Cover(section, it) } ?: Action.None
-    }
+        fun pause(target: Target, reason: PauseReason, grants: Set<Target>) =
+            Action.ShowPause(target, reason, settings.waitSeconds, settings.unlockMinutes, grants)
 
-    private fun AppSettings.pause(target: Target, reason: PauseReason) =
-        Action.ShowPause(target, reason, waitSeconds, unlockMinutes)
+        val action = when {
+            limitReached && pastLimitEnd == null ->
+                pause(pastLimit, PauseReason.DAILY_LIMIT, waiting.toSet() + pastLimit + wholeApp)
+            settings.waitBeforeOpening && openUntil == null ->
+                pause(wholeApp, PauseReason.OPENING, waiting.toSet() + wholeApp)
+            leave != null -> Action.GoBack(leave.section, leave.region)
+            locked != null -> pause(locked, PauseReason.SECTION, waiting.toSet())
+            covers.isNotEmpty() -> Action.Cover(covers)
+            else -> Action.None
+        }
+
+        val greyscale = when (settings.greyscale) {
+            GreyscaleMode.OFF -> false
+            GreyscaleMode.WHOLE_APP -> true
+            // Turning grey while already leaving would only flash.
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && input.detections.any { it.section.isShortVideo }
+        }
+
+        val appPauseAt = when {
+            limitReached -> pastLimitEnd
+            settings.waitBeforeOpening -> openUntil
+            else -> null
+        }
+        // While going back or paused, a section's unlock ending changes nothing: a pause grants them all anyway.
+        val sectionPauseAt = if (action is Action.None || action is Action.Cover) {
+            waiting.mapNotNull { input.liveUnlockEnd(it) }.minOrNull()
+        } else {
+            null
+        }
+        return Decision(action, greyscale, listOfNotNull(limitAt, appPauseAt, sectionPauseAt).minOrNull())
+    }
 
     /** When the unlock for [target] ends, or null if there is none, it has ended, or its time can't be real. */
     private fun EngineInput.liveUnlockEnd(target: Target): Long? =
@@ -64,10 +74,7 @@ class DefaultDecisionEngine : DecisionEngine {
     private companion object {
         const val MINUTE_MILLIS = 60_000L
 
-        /**
-         * An unlock ending later than this was saved before the clock was moved back, and would otherwise
-         * last for hours or years. Twice the longest choice, so small clock corrections don't end an unlock.
-         */
+        /** Safety check: a wrong saved time, such as one from before a restart, must not keep an app open for long. */
         val LONGEST_REAL_UNLOCK_MILLIS = 2 * AppSettings.UNLOCK_MINUTES_CHOICES.max() * MINUTE_MILLIS
     }
 }
