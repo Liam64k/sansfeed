@@ -13,14 +13,29 @@ internal object OverlayText {
         is Target.WholeApp, is Target.PastLimit -> target.app.displayName
     }
 
-    fun open(minutes: Int): String = "Open for $minutes min"
-
-    fun blocked(section: Section): String = "${section.displayName} is blocked"
-
-    /** Read by TalkBack in place of the bare number. */
-    fun countdown(secondsLeft: Int, name: String): String = when (secondsLeft) {
-        0 -> "You can open $name"
-        1 -> "1 second left"
-        else -> "$secondsLeft seconds left"
+    /** Worded like the settings: "30 min", "1 hour". */
+    fun open(minutes: Int): String {
+        val hours = minutes / 60
+        val rest = minutes % 60
+        val hourText = if (hours == 1) "1 hour" else "$hours hours"
+        val length = when {
+            hours == 0 -> "$rest min"
+            rest == 0 -> hourText
+            else -> "$hourText $rest min"
+        }
+        return "Open for $length"
     }
+
+    fun blocked(section: Section): String = "${section.displayName} blocked"
+
+    const val HEAR_TIME_LEFT = "hear the time left"
+
+    /** Names the countdown to TalkBack. It stays the same while counting, or TalkBack reads every second. */
+    fun wait(waitSeconds: Int): String = "Wait ${seconds(waitSeconds)}"
+
+    fun timeLeft(secondsLeft: Int): String = "${seconds(secondsLeft)} left"
+
+    fun waitOver(name: String): String = "You can open $name"
+
+    private fun seconds(count: Int) = if (count == 1) "1 second" else "$count seconds"
 }

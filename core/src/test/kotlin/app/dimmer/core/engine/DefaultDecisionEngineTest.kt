@@ -428,4 +428,14 @@ class DefaultDecisionEngineTest {
 
     @Test fun `greyscale off stays off in short videos`() =
         assertFalse(decide(AppSettings(), on(INSTAGRAM_REELS)).greyscale)
+
+    @Test fun `blocking X's home feed leaves no pause for its For You tab`() {
+        val settings = modes(Section.X_HOME to BLOCK, Section.X_FOR_YOU to WAIT)
+        val input = EngineInput(
+            app = SocialApp.X, settings = settings,
+            detections = listOf(coverable(Section.X_HOME, region), coverable(Section.X_FOR_YOU, region)),
+            unlocks = emptyMap(), usedTodayMillis = 0, epochDay = today, nowMillis = now,
+        )
+        assertEquals(Action.Cover(listOf(CoverArea(Section.X_HOME, region))), engine.decide(input).action)
+    }
 }

@@ -3,6 +3,9 @@ package app.dimmer.overlay
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -13,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.dimmer.R
+import app.dimmer.core.model.ThemeMode
 
 /** Colours, sizes and font of the overlays, from section 3 of the design plan. */
 internal data class OverlayColors(
@@ -39,9 +43,21 @@ private val Dark = OverlayColors(
     outline = Color(0xFF7A7A7A),
 )
 
+/**
+ * The light or dark choice made in Dimmer. Share one between the overlays and set [mode] whenever
+ * the settings change: what is on screen follows at once. Main thread only.
+ */
+class OverlayTheme {
+    var mode by mutableStateOf(ThemeMode.SYSTEM)
+}
+
 @Composable
 @ReadOnlyComposable
-internal fun overlayColors(): OverlayColors = if (isSystemInDarkTheme()) Dark else Light
+internal fun OverlayTheme.colors(): OverlayColors = when (mode) {
+    ThemeMode.LIGHT -> Light
+    ThemeMode.DARK -> Dark
+    ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) Dark else Light
+}
 
 /** A variable font: without the axis set, every weight would draw as regular. */
 private fun googleSansFlex(weight: Int) = Font(
@@ -82,6 +98,8 @@ internal object OverlaySize {
     val outline = 1.dp
     /** Below this window height the two buttons sit side by side so both stay on screen. */
     val shortWindow = 480.dp
+    /** How far the countdown may shrink when there is little height, so the buttons stay on screen. */
+    val countdownMin = 28.sp
     /** A cover smaller than this has no room for its text. */
     val coverTextMinHeight = 48.dp
     val coverTextMinWidth = 120.dp

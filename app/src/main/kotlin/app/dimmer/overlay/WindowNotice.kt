@@ -23,8 +23,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.Section
 
-/** "Reels is blocked", near the bottom of the screen for two seconds. Never takes a touch. */
-class WindowNotice(private val service: AccessibilityService) : Notice {
+/** "Reels blocked", near the bottom of the screen for two seconds. Never takes a touch. */
+class WindowNotice(
+    private val service: AccessibilityService,
+    private val theme: OverlayTheme = OverlayTheme(),
+) : Notice {
     private val handler = Handler(Looper.getMainLooper())
     private var text by mutableStateOf("")
     private var window: OverlayWindow? = null
@@ -56,7 +59,7 @@ class WindowNotice(private val service: AccessibilityService) : Notice {
                 fitInsetsTypes = WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
             }
         }
-        val opened = OverlayWindow(service, onGone = ::hide) { NoticeContent(text) }
+        val opened = OverlayWindow(service, onGone = ::hide) { NoticeContent(text, theme.colors()) }
         if (opened.open(params)) window = opened
         return window
     }
@@ -73,8 +76,7 @@ class WindowNotice(private val service: AccessibilityService) : Notice {
 
 /** Main text colour as the background, so it stands out over any app. */
 @Composable
-private fun NoticeContent(text: String) {
-    val colors = overlayColors()
+private fun NoticeContent(text: String, colors: OverlayColors) {
     Box(Modifier.padding(horizontal = OverlaySize.margin)) {
         BasicText(
             text = text,
@@ -82,7 +84,7 @@ private fun NoticeContent(text: String) {
             modifier = Modifier
                 .widthIn(max = OverlaySize.noticeMaxWidth)
                 .background(colors.text, RoundedCornerShape(24.dp))
-                .padding(horizontal = OverlaySize.margin, vertical = 12.dp),
+                .padding(horizontal = OverlaySize.margin, vertical = OverlaySize.step * 2),
         )
     }
 }
