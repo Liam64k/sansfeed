@@ -26,6 +26,8 @@ class DefaultDecisionEngineTest {
     private val now = 1_800_000_000_000L
     private val region = Bounds(0, 100, 1080, 2000)
     private val app = Target.WholeApp(SocialApp.INSTAGRAM)
+    private val today = 20_812L
+    private val pastLimit = Target.PastLimit(SocialApp.INSTAGRAM, today)
     private val reels = Target.Part(INSTAGRAM_REELS)
     private val explore = Target.Part(INSTAGRAM_EXPLORE)
 
@@ -43,9 +45,13 @@ class DefaultDecisionEngineTest {
         unlocks: Map<Target, Long> = emptyMap(),
         used: Long = 0,
         at: Long = now,
-    ) = engine.decide(EngineInput(SocialApp.INSTAGRAM, settings, detections.toList(), unlocks, used, at))
+    ) = engine.decide(EngineInput(SocialApp.INSTAGRAM, settings, detections.toList(), unlocks, used, today, at))
 
-    private fun pause(target: Target, reason: PauseReason) = Action.ShowPause(target, reason, 10, 30)
+    private fun pause(target: Target, reason: PauseReason, grants: Set<Target> = setOf(target)) =
+        Action.ShowPause(target, reason, 10, 30, grants)
+
+    private fun limitPause(vararg waiting: Target) =
+        pause(pastLimit, PauseReason.DAILY_LIMIT, setOf(pastLimit, app, *waiting))
 
     // Rule 1: not controlled
 
@@ -57,27 +63,32 @@ class DefaultDecisionEngineTest {
     // Rule 2: daily limit
 
     @Test fun `going over the limit pauses the app`() =
-        assertEquals(pause(app, PauseReason.DAILY_LIMIT), decide(limited, used = 61.min()).action)
+        assertEquals(limitPause(), decide(limited, used = 61.min()).action)
 
     @Test fun `the limit is reached at exactly the limit`() {
         assertEquals(Action.None, decide(limited, used = 60.min() - 1).action)
-        assertEquals(pause(app, PauseReason.DAILY_LIMIT), decide(limited, used = 60.min()).action)
+        assertEquals(limitPause(), decide(limited, used = 60.min()).action)
     }
 
     @Test fun `no limit never pauses`() =
         assertEquals(Decision(Action.None, greyscale = false), decide(AppSettings(), used = 1440.min()))
 
-    @Test fun `an app unlock lifts the limit pause until it ends`() {
+    @Test fun `carrying on past the limit lasts until that unlock ends`() {
         val end = now + 30.min()
-        val decision = decide(limited, unlocks = mapOf(app to end), used = 60.min())
-        assertEquals(Decision(Action.None, greyscale = false, recheckAtMillis = end), decision)
-        val after = decide(limited, unlocks = mapOf(app to end), used = 90.min(), at = end)
-        assertEquals(pause(app, PauseReason.DAILY_LIMIT), after.action)
+        val unlocks = mapOf<Target, Long>(pastLimit to end)
+        assertEquals(Decision(Action.None, false, end), decide(limited, unlocks = unlocks, used = 60.min()))
+        assertEquals(Decision(limitPause(), false), decide(limited, unlocks = unlocks, used = 90.min(), at = end))
     }
 
-    @Test fun `a section unlock does not lift the limit`() {
-        val decision = decide(limited, on(INSTAGRAM_REELS), unlocks = mapOf(reels to now + 5.min()), used = 60.min())
-        assertEquals(pause(app, PauseReason.DAILY_LIMIT), decision.action)
+    @Test fun `opening and section unlocks do not lift the limit`() {
+        val unlocks = mapOf(app to now + 5.min(), reels to now + 5.min())
+        assertEquals(limitPause(), decide(limited, on(INSTAGRAM_REELS), unlocks = unlocks, used = 60.min()).action)
+    }
+
+    @Test fun `yesterday's limit unlock does not count today`() {
+        val yesterday = mapOf<Target, Long>(Target.PastLimit(SocialApp.INSTAGRAM, today - 1) to now + 30.min())
+        assertEquals(Decision(limitPause(), false), decide(limited, unlocks = yesterday, used = 60.min()))
+        assertEquals(pause(app, PauseReason.OPENING), decide(waitToOpen, unlocks = yesterday).action)
     }
 
     // Rule 3: wait before opening
@@ -97,36 +108,71 @@ class DefaultDecisionEngineTest {
 
     @Test fun `the pause carries the user's own times`() {
         val settings = AppSettings(waitBeforeOpening = true, waitSeconds = 45, unlockMinutes = 15)
-        assertEquals(Action.ShowPause(app, PauseReason.OPENING, 45, 15), decide(settings).action)
+        assertEquals(Action.ShowPause(app, PauseReason.OPENING, 45, 15, setOf(app)), decide(settings).action)
     }
 
     // Rules 2 and 3 together: one pause, one unlock
 
     @Test fun `the limit is the reason shown when both pauses apply`() {
         val decision = decide(limited.copy(waitBeforeOpening = true), used = 60.min())
-        assertEquals(pause(app, PauseReason.DAILY_LIMIT), decision.action)
+        assertEquals(limitPause(), decision.action)
     }
 
     @Test fun `unlocking at the limit does not lead to an opening wait`() {
         val both = limited.copy(waitBeforeOpening = true)
-        assertEquals(Action.None, decide(both, unlocks = mapOf(app to now + 30.min()), used = 60.min()).action)
+        val end = now + 30.min()
+        val decision = decide(both, unlocks = mapOf(pastLimit to end), used = 60.min())
+        assertEquals(Decision(Action.None, false, end), decision)
     }
 
-    @Test fun `reaching the limit during an opening unlock pauses once, when the unlock ends`() {
+    @Test fun `an opening unlock does not hide the limit`() {
         val both = limited.copy(waitBeforeOpening = true)
-        val unlocks = mapOf<Target, Long>(app to now + 30.min())
+        val unlocks = mapOf<Target, Long>(app to now + 60.min())
+        assertEquals(Decision(Action.None, false, now + 1.min()), decide(both, unlocks = unlocks, used = 59.min()))
+        val atLimit = decide(both, unlocks = unlocks, used = 60.min(), at = now + 1.min())
+        assertEquals(Decision(limitPause(), false), atLimit)
+    }
 
-        val opened = decide(both, unlocks = unlocks, used = 50.min())
-        assertEquals(Decision(Action.None, false, now + 10.min()), opened)
+    @Test fun `the app stays open until the later of its two unlocks ends`() {
+        val unlocks = mapOf(app to now + 5.min(), pastLimit to now + 9.min())
+        assertEquals(Decision(Action.None, false, now + 9.min()), decide(waitToOpen, unlocks = unlocks))
+        // The limit is only lifted by its own unlock.
+        val swapped = mapOf(app to now + 9.min(), pastLimit to now + 5.min())
+        val decision = decide(limited.copy(waitBeforeOpening = true), unlocks = swapped, used = 60.min())
+        assertEquals(Decision(Action.None, false, now + 5.min()), decision)
+    }
 
-        val atLimit = decide(both, unlocks = unlocks, used = 60.min(), at = now + 10.min())
-        assertEquals(Decision(Action.None, false, now + 30.min()), atLimit)
+    // What a finished pause unlocks
 
-        val ended = decide(both, unlocks = unlocks, used = 80.min(), at = now + 30.min())
-        assertEquals(Decision(pause(app, PauseReason.DAILY_LIMIT), false), ended)
+    @Test fun `every pause also unlocks the waiting sections on screen, but never a blocked one`() {
+        val settings = modes(INSTAGRAM_REELS to WAIT, INSTAGRAM_EXPLORE to WAIT, INSTAGRAM_STORIES to BLOCK)
+        val found = arrayOf(on(INSTAGRAM_FEED), coverable(INSTAGRAM_STORIES, region), on(INSTAGRAM_REELS), on(INSTAGRAM_EXPLORE))
+        assertEquals(
+            limitPause(reels, explore),
+            decide(settings.copy(dailyLimitMinutes = 60), *found, used = 60.min()).action,
+        )
+        assertEquals(
+            pause(app, PauseReason.OPENING, setOf(app, reels, explore)),
+            decide(settings.copy(waitBeforeOpening = true), *found).action,
+        )
+        assertEquals(pause(reels, PauseReason.SECTION, setOf(reels, explore)), decide(settings, *found).action)
+    }
 
-        val again = decide(both, unlocks = mapOf(app to now + 60.min()), used = 80.min(), at = now + 30.min())
-        assertEquals(Action.None, again.action)
+    @Test fun `finishing one pause leads to the app, not to another pause`() {
+        val settings = modes(INSTAGRAM_FEED to WAIT, INSTAGRAM_REELS to WAIT, INSTAGRAM_STORIES to BLOCK)
+            .copy(waitBeforeOpening = true, dailyLimitMinutes = 60)
+        val found = arrayOf(coverable(INSTAGRAM_STORIES, region), on(INSTAGRAM_FEED), on(INSTAGRAM_REELS))
+        val starts = listOf(0 to emptyMap<Target, Long>(), 60 to emptyMap(), 0 to mapOf<Target, Long>(app to now + 20.min()))
+        val reasons = starts.map { (used, unlocks) ->
+            val shown = decide(settings, *found, unlocks = unlocks, used = used.min()).action as Action.ShowPause
+            val after = unlocks + shown.grants.associateWith { now + 30.min() }
+            assertEquals(
+                Action.Cover(listOf(CoverArea(INSTAGRAM_STORIES, region))),
+                decide(settings, *found, unlocks = after, used = used.min()).action,
+            )
+            shown.reason
+        }
+        assertEquals(listOf(PauseReason.OPENING, PauseReason.DAILY_LIMIT, PauseReason.SECTION), reasons)
     }
 
     // Rule 4: blocked sections
@@ -139,7 +185,7 @@ class DefaultDecisionEngineTest {
 
     @Test fun `a blocked section that cannot go back is covered`() =
         assertEquals(
-            Action.Cover(INSTAGRAM_REELS, region),
+            Action.Cover(listOf(CoverArea(INSTAGRAM_REELS, region))),
             decide(modes(INSTAGRAM_REELS to BLOCK), coverable(INSTAGRAM_REELS, region)).action,
         )
 
@@ -149,9 +195,9 @@ class DefaultDecisionEngineTest {
         assertEquals(Action.None, decide(settings, coverable(INSTAGRAM_REELS, Bounds(0, 500, 1080, 500))).action)
     }
 
-    @Test fun `a blocked section that goes back ignores its region`() =
+    @Test fun `going back carries the area to cover if it does not work`() =
         assertEquals(
-            Action.GoBack(INSTAGRAM_REELS),
+            Action.GoBack(INSTAGRAM_REELS, region),
             decide(modes(INSTAGRAM_REELS to BLOCK), Detection(INSTAGRAM_REELS, Escape.GO_BACK, region)).action,
         )
 
@@ -177,7 +223,7 @@ class DefaultDecisionEngineTest {
             decide(settings.copy(waitBeforeOpening = true), on(INSTAGRAM_REELS)).action,
         )
         assertEquals(
-            pause(app, PauseReason.DAILY_LIMIT),
+            limitPause(),
             decide(settings.copy(dailyLimitMinutes = 60), on(INSTAGRAM_REELS), used = 60.min()).action,
         )
     }
@@ -206,7 +252,10 @@ class DefaultDecisionEngineTest {
 
     @Test fun `an app pause comes before a section pause`() {
         val settings = modes(INSTAGRAM_REELS to WAIT).copy(waitBeforeOpening = true)
-        assertEquals(pause(app, PauseReason.OPENING), decide(settings, on(INSTAGRAM_REELS)).action)
+        assertEquals(
+            pause(app, PauseReason.OPENING, setOf(app, reels)),
+            decide(settings, on(INSTAGRAM_REELS)).action,
+        )
     }
 
     // Rule 6, and several sections at once
@@ -216,43 +265,62 @@ class DefaultDecisionEngineTest {
         assertEquals(Decision(Action.None, greyscale = false), decision)
     }
 
-    @Test fun `a blocked section wins over a waiting one in either order`() {
+    @Test fun `going back wins over a wait in either order`() {
         val settings = modes(INSTAGRAM_REELS to BLOCK, INSTAGRAM_EXPLORE to WAIT, INSTAGRAM_FEED to ALLOW)
         val found = listOf(on(INSTAGRAM_FEED), on(INSTAGRAM_EXPLORE), on(INSTAGRAM_REELS))
         assertEquals(Action.GoBack(INSTAGRAM_REELS), decide(settings, *found.toTypedArray()).action)
         assertEquals(Action.GoBack(INSTAGRAM_REELS), decide(settings, *found.reversed().toTypedArray()).action)
     }
 
-    @Test fun `the first of two blocked sections decides`() {
+    @Test fun `going back wins over a cover in either order`() {
         val settings = modes(INSTAGRAM_REELS to BLOCK, INSTAGRAM_STORIES to BLOCK)
-        assertEquals(
-            Action.Cover(INSTAGRAM_STORIES, region),
-            decide(settings, coverable(INSTAGRAM_STORIES, region), on(INSTAGRAM_REELS)).action,
-        )
-        assertEquals(
-            Action.GoBack(INSTAGRAM_REELS),
-            decide(settings, on(INSTAGRAM_REELS), coverable(INSTAGRAM_STORIES, region)).action,
-        )
+        val found = listOf(coverable(INSTAGRAM_STORIES, region), on(INSTAGRAM_REELS))
+        assertEquals(Action.GoBack(INSTAGRAM_REELS), decide(settings, *found.toTypedArray()).action)
+        assertEquals(Action.GoBack(INSTAGRAM_REELS), decide(settings, *found.reversed().toTypedArray()).action)
     }
 
-    @Test fun `a blocked section with nothing to cover still ends the decision`() {
+    @Test fun `a wait beside a covered section still pauses, then the cover returns`() {
+        val settings = modes(INSTAGRAM_STORIES to BLOCK, INSTAGRAM_FEED to WAIT)
+        val feed = Target.Part(INSTAGRAM_FEED)
+        val found = arrayOf(coverable(INSTAGRAM_STORIES, region), on(INSTAGRAM_FEED))
+        assertEquals(pause(feed, PauseReason.SECTION), decide(settings, *found).action)
+        val end = now + 5.min()
+        val cover = Action.Cover(listOf(CoverArea(INSTAGRAM_STORIES, region)))
+        assertEquals(Decision(cover, false, end), decide(settings, *found, unlocks = mapOf(feed to end)))
+    }
+
+    @Test fun `every blocked section with an area is covered at once`() {
+        val settings = modes(INSTAGRAM_STORIES to BLOCK, INSTAGRAM_REELS to BLOCK, INSTAGRAM_EXPLORE to BLOCK)
+        val other = Bounds(0, 0, 1080, 90)
+        val decision = decide(
+            settings,
+            coverable(INSTAGRAM_STORIES, region), coverable(INSTAGRAM_EXPLORE, null), coverable(INSTAGRAM_REELS, other),
+            coverable(INSTAGRAM_FEED, region),
+        )
+        val areas = listOf(CoverArea(INSTAGRAM_STORIES, region), CoverArea(INSTAGRAM_REELS, other))
+        assertEquals(Action.Cover(areas), decision.action)
+    }
+
+    @Test fun `a blocked section with nothing to cover does not hide the others`() {
         val settings = modes(INSTAGRAM_STORIES to BLOCK, INSTAGRAM_REELS to BLOCK, INSTAGRAM_EXPLORE to WAIT)
-        val decision = decide(settings, coverable(INSTAGRAM_STORIES, null), on(INSTAGRAM_REELS), on(INSTAGRAM_EXPLORE))
-        assertEquals(Action.None, decision.action)
+        val stories = coverable(INSTAGRAM_STORIES, null)
+        assertEquals(Action.GoBack(INSTAGRAM_REELS), decide(settings, stories, on(INSTAGRAM_REELS)).action)
+        assertEquals(pause(explore, PauseReason.SECTION), decide(settings, stories, on(INSTAGRAM_EXPLORE)).action)
     }
 
     @Test fun `the first waiting section that is still locked is paused`() {
         val settings = modes(INSTAGRAM_REELS to WAIT, INSTAGRAM_EXPLORE to WAIT)
         val found = arrayOf(on(INSTAGRAM_REELS), on(INSTAGRAM_EXPLORE))
-        assertEquals(pause(reels, PauseReason.SECTION), decide(settings, *found).action)
+        val grants = setOf<Target>(reels, explore)
+        assertEquals(pause(reels, PauseReason.SECTION, grants), decide(settings, *found).action)
         val end = now + 5.min()
         assertEquals(
-            Decision(pause(explore, PauseReason.SECTION), false, end),
+            Decision(pause(explore, PauseReason.SECTION, grants), false),
             decide(settings, *found, unlocks = mapOf(reels to end)),
         )
     }
 
-    // Unlock times after a clock change
+    // Unlock times that have passed or are wrong
 
     @Test fun `an unlock ending exactly now has ended`() {
         assertEquals(pause(app, PauseReason.OPENING), decide(waitToOpen, unlocks = mapOf(app to now)).action)
@@ -277,7 +345,7 @@ class DefaultDecisionEngineTest {
         )
     }
 
-    @Test fun `a small clock correction does not cancel the longest unlock`() {
+    @Test fun `the length check leaves room above the longest unlock`() {
         val end = now + 60.min() + 5.min()
         assertEquals(Decision(Action.None, false, end), decide(waitToOpen, unlocks = mapOf(app to end)))
     }
@@ -325,7 +393,7 @@ class DefaultDecisionEngineTest {
         for (appEnd in offsets) for (reelsEnd in offsets) for (used in listOf(-1L, 0L, 60.min() - 1, 60.min(), 90.min()))
             for (mode in sectionModes) for (opening in listOf(true, false)) {
                 val settings = modes(INSTAGRAM_REELS to mode).copy(waitBeforeOpening = opening, dailyLimitMinutes = 60)
-                val unlocks = mapOf(app to now + appEnd, reels to now + reelsEnd)
+                val unlocks = mapOf(app to now + appEnd, pastLimit to now + appEnd, reels to now + reelsEnd)
                 val recheck = decide(settings, on(INSTAGRAM_REELS), unlocks = unlocks, used = used).recheckAtMillis
                 assertTrue("$recheck for $settings $unlocks $used", recheck == null || recheck > now)
             }
@@ -336,7 +404,7 @@ class DefaultDecisionEngineTest {
     @Test fun `whole app greyscale is on everywhere, also while paused or blocked`() {
         val grey = modes(INSTAGRAM_REELS to BLOCK, INSTAGRAM_EXPLORE to WAIT).copy(greyscale = GreyscaleMode.WHOLE_APP)
         assertTrue(decide(grey).greyscale)
-        assertTrue(decide(grey, on(INSTAGRAM_REELS)).greyscale)
+        assertEquals(Decision(Action.GoBack(INSTAGRAM_REELS), greyscale = true), decide(grey, on(INSTAGRAM_REELS)))
         assertTrue(decide(grey, on(INSTAGRAM_EXPLORE)).greyscale)
         assertTrue(decide(grey.copy(waitBeforeOpening = true)).greyscale)
         assertTrue(decide(grey.copy(dailyLimitMinutes = 60), used = 60.min()).greyscale)
@@ -350,6 +418,12 @@ class DefaultDecisionEngineTest {
         val paused = grey.copy(waitBeforeOpening = true)
         assertFalse(decide(paused, on(INSTAGRAM_FEED)).greyscale)
         assertTrue(decide(paused, on(INSTAGRAM_REELS)).greyscale)
+    }
+
+    @Test fun `short video greyscale does not flash while going back, but stays under a cover`() {
+        val grey = modes(INSTAGRAM_REELS to BLOCK).copy(greyscale = GreyscaleMode.SHORT_VIDEOS)
+        assertFalse(decide(grey, on(INSTAGRAM_REELS)).greyscale)
+        assertTrue(decide(grey, coverable(INSTAGRAM_REELS, region)).greyscale)
     }
 
     @Test fun `greyscale off stays off in short videos`() =

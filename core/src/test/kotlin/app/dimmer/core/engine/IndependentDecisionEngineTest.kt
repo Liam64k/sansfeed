@@ -17,6 +17,8 @@ class IndependentDecisionEngineTest {
     private val engine: DecisionEngine = DefaultDecisionEngine()
     private val now = 1_800_000_000_000L
     private val whole = Target.WholeApp(SocialApp.INSTAGRAM)
+    private val today = 20_812L
+    private val past = Target.PastLimit(SocialApp.INSTAGRAM, today)
     private val reels = Section.INSTAGRAM_REELS
     private val feed = Section.INSTAGRAM_FEED
     private val stories = Section.INSTAGRAM_STORIES
@@ -37,6 +39,7 @@ class IndependentDecisionEngineTest {
         ),
         unlocks = emptyMap(),
         usedTodayMillis = 0L,
+        epochDay = today,
         nowMillis = now,
     )
 
@@ -51,16 +54,20 @@ class IndependentDecisionEngineTest {
             usedTodayMillis = 899_999L,
             unlocks = mapOf(whole to now),
         )
-        val opening = Action.ShowPause(whole, PauseReason.OPENING, 45, 15)
-        val limit = Action.ShowPause(whole, PauseReason.DAILY_LIMIT, 45, 15)
+        val part = Target.Part(reels)
+        val opening = Action.ShowPause(whole, PauseReason.OPENING, 45, 15, setOf(whole, part))
+        val limit = Action.ShowPause(past, PauseReason.DAILY_LIMIT, 45, 15, setOf(past, whole, part))
         assertEquals(Decision(opening, true, now + 1), engine.decide(input))
         assertEquals(Decision(limit, true), engine.decide(input.copy(usedTodayMillis = 900_000L)))
-        val unlocked = input.copy(usedTodayMillis = 900_001L, unlocks = mapOf(whole to now + 1))
-        assertEquals(Decision(Action.Cover(feed, region), true, now + 1), engine.decide(unlocked))
+        val unlocked = input.copy(usedTodayMillis = 900_001L, unlocks = mapOf(past to now + 1))
+        assertEquals(Decision(Action.GoBack(stories), false, now + 1), engine.decide(unlocked))
         assertEquals(Decision(limit, true), engine.decide(unlocked.copy(nowMillis = now + 1)))
+        val tomorrow = Target.PastLimit(whole.app, today + 1)
+        val nextDay = limit.copy(target = tomorrow, grants = setOf(tomorrow, whole, part))
+        assertEquals(Decision(nextDay, true), engine.decide(unlocked.copy(epochDay = today + 1)))
     }
 
-    @Test fun openingUnlockSpansTheLimitUntilItsOwnExpiry() {
+    @Test fun openingUnlockStopsAtTheLimit() {
         val input = screen.copy(
             settings = settings.copy(waitBeforeOpening = true, dailyLimitMinutes = 15),
             detections = emptyList(),
@@ -69,17 +76,22 @@ class IndependentDecisionEngineTest {
         )
         assertEquals(Decision(Action.None, false, now + 5), engine.decide(input))
         val reached = input.copy(nowMillis = now + 5, usedTodayMillis = 900_000L)
-        assertEquals(Decision(Action.None, false, now + 10), engine.decide(reached))
-        val pause = Action.ShowPause(whole, PauseReason.DAILY_LIMIT, 45, 15)
-        assertEquals(Decision(pause, false), engine.decide(reached.copy(nowMillis = now + 10)))
+        val pause = Action.ShowPause(past, PauseReason.DAILY_LIMIT, 45, 15, setOf(past, whole))
+        assertEquals(Decision(pause, false), engine.decide(reached))
     }
 
-    @Test fun firstBlockWinsEvenWithAnOldPartUnlockOrMissingCoverRegion() {
+    @Test fun goingBackWinsThenWaitThenCoverWhateverTheOrder() {
         val input = screen.copy(unlocks = mapOf(Target.Part(feed) to now + 100))
-        assertEquals(Action.Cover(feed, region), engine.decide(input).action)
+        assertEquals(Action.GoBack(stories), engine.decide(input).action)
         assertEquals(Action.GoBack(stories), engine.decide(input.copy(detections = input.detections.reversed())).action)
-        val missing = input.copy(detections = input.detections.map { it.copy(region = null) })
-        assertEquals(Decision(Action.None, true), engine.decide(missing))
+        val staying = input.copy(detections = input.detections.dropLast(1).reversed())
+        val part = Target.Part(reels)
+        val pause = Action.ShowPause(part, PauseReason.SECTION, 45, 15, setOf(part))
+        assertEquals(Decision(pause, true), engine.decide(staying))
+        val open = staying.copy(unlocks = mapOf(part to now + 7))
+        assertEquals(Decision(Action.Cover(listOf(CoverArea(feed, region))), true, now + 7), engine.decide(open))
+        val missing = open.copy(detections = open.detections.map { it.copy(region = null) })
+        assertEquals(Decision(Action.None, true, now + 7), engine.decide(missing))
     }
 
     @Test fun appUnlockAndPartUnlockAreIndependentAndFirstLockedWaitWins() {
@@ -90,13 +102,18 @@ class IndependentDecisionEngineTest {
             ),
             unlocks = mapOf(whole to now + 10, Target.Part(reels) to now + 4),
         )
-        fun pause(section: Section) = Action.ShowPause(Target.Part(section), PauseReason.SECTION, 45, 15)
+        fun pause(section: Section) = Action.ShowPause(
+            Target.Part(section), PauseReason.SECTION, 45, 15, setOf(Target.Part(reels), Target.Part(feed)),
+        )
         assertEquals(pause(feed), engine.decide(input).action)
         assertEquals(pause(reels), engine.decide(input.copy(nowMillis = now + 4)).action)
         val both = input.copy(unlocks = input.unlocks + (Target.Part(feed) to now + 6))
         assertEquals(Decision(Action.None, true, now + 4), engine.decide(both))
         val expired = both.copy(unlocks = both.unlocks - whole)
-        assertEquals(Action.ShowPause(whole, PauseReason.OPENING, 45, 15), engine.decide(expired).action)
+        val opening = Action.ShowPause(
+            whole, PauseReason.OPENING, 45, 15, setOf(whole, Target.Part(reels), Target.Part(feed)),
+        )
+        assertEquals(opening, engine.decide(expired).action)
     }
 
     @Test fun onlyVisibleWaitsCompeteWithRemainingUsageForNextCheck() {
@@ -139,7 +156,8 @@ class IndependentDecisionEngineTest {
             // Allowed videos can still change greyscale. Compare only the action.
             assertEquals(label, result.action, engine.decide(input.copy(detections = restricted)).action)
             assertEquals(label, result, engine.decide(input))
-            result.recheckAtMillis?.let { assertTrue(label, it >= input.nowMillis) }
+            checkRecheck(label, input, result)
+            if (result.action is Action.ShowPause) checkFinishedPause(label, input)
 
             fun chosen(section: Section, mode: SectionMode) {
                 assertEquals(label, input.app, section.app)
@@ -149,50 +167,104 @@ class IndependentDecisionEngineTest {
             when (val action = result.action) {
                 Action.None -> Unit
                 is Action.GoBack -> chosen(action.section, SectionMode.BLOCK)
-                is Action.Cover -> chosen(action.section, SectionMode.BLOCK)
-                is Action.ShowPause -> when (val target = action.target) {
-                    is Target.Part -> chosen(target.section, SectionMode.WAIT)
-                    is Target.WholeApp -> assertEquals(label, input.app, target.app)
+                is Action.Cover -> action.areas.forEach { chosen(it.section, SectionMode.BLOCK) }
+                is Action.ShowPause -> {
+                    assertTrue(label, action.target in action.grants)
+                    action.grants.forEach { target ->
+                        when (target) {
+                            is Target.Part -> chosen(target.section, SectionMode.WAIT)
+                            is Target.WholeApp -> assertEquals(label, input.app, target.app)
+                            is Target.PastLimit -> assertEquals(label, Target.PastLimit(input.app, input.epochDay), target)
+                        }
+                    }
                 }
             }
-            assertEquals(label, expected, result)
+            assertEquals(label, expected, result.copy(recheckAtMillis = null))
         }
     }
 
-    // Rank candidates in insertion order within each priority. A regionless block
-    // still occupies its position, even though its winning action is None.
+    /** Nothing may change before the recheck time, and an unlock is only listed when its end brings a pause. */
+    private fun checkRecheck(label: String, input: EngineInput, result: Decision) {
+        fun after(millis: Long) = engine.decide(
+            input.copy(nowMillis = input.nowMillis + millis, usedTodayMillis = input.usedTodayMillis + millis),
+        )
+        fun Decision.outcome() =
+            (if (action is Action.ShowPause) "pause" else action.toString()) to greyscale
+
+        val recheck = result.recheckAtMillis
+        if (recheck == null) {
+            // Every sampled unlock is over by then.
+            for (millis in listOf(1L, 1_800_000L, 7_200_000L)) {
+                assertEquals(label, result.outcome(), after(millis).outcome())
+            }
+            return
+        }
+        val wait = recheck - input.nowMillis
+        assertTrue(label, wait > 0)
+        assertEquals(label, result.outcome(), after(wait - 1).outcome())
+        assertEquals(label, result.outcome(), after(wait / 2).outcome())
+        val untilLimit = input.settings?.dailyLimitMinutes?.let { it * 60_000L - input.usedTodayMillis }
+        if (wait != untilLimit) {
+            val next = after(wait).action
+            assertTrue(label, next is Action.ShowPause && next != result.action)
+        }
+    }
+
+    /** Runs one countdown, deciding again at each recheck time. Pause time is not use, so no new limit is reached. */
+    private fun checkFinishedPause(label: String, input: EngineInput) {
+        val config = checkNotNull(input.settings)
+        val limit = config.dailyLimitMinutes?.takeIf { input.usedTodayMillis >= it * 60_000L }
+        val paused = input.copy(settings = config.copy(dailyLimitMinutes = limit))
+        val done = input.nowMillis + config.waitSeconds * 1_000L
+        var decision = engine.decide(paused)
+        while (true) {
+            val next = decision.recheckAtMillis?.takeIf { it <= done } ?: break
+            decision = engine.decide(paused.copy(nowMillis = next))
+        }
+        val shown = decision.action
+        assertTrue(label, shown is Action.ShowPause)
+        val end = done + config.unlockMinutes * 60_000L
+        val granted = input.unlocks + (shown as Action.ShowPause).grants.associateWith { end }
+        val after = engine.decide(input.copy(nowMillis = done, unlocks = granted)).action
+        assertTrue(label, after !is Action.ShowPause)
+    }
+
+    // Rank candidates in insertion order within each priority. Recheck times are checked separately.
     private fun reference(input: EngineInput): Decision = with(input) {
         val config = settings ?: return Decision.NOTHING
-        val appTarget = Target.WholeApp(app)
-        val remaining = config.dailyLimitMinutes?.let { it * 60_000L - usedTodayMillis }
-        val due = remaining != null && remaining <= 0
-        val timers = mutableListOf<Long>()
-        if (remaining != null && remaining > 0) timers.add(nowMillis + remaining)
+        val app = Target.WholeApp(app)
+        val carryOn = Target.PastLimit(app.app, epochDay)
+        fun open(target: Target) = (unlocks[target] ?: 0L) > nowMillis
+        val waits = detections.filter { config.sections[it.section] == SectionMode.WAIT }.map { Target.Part(it.section) }
         val candidates = mutableListOf<Pair<Int, Action>>()
-        fun waitFor(target: Target, reason: PauseReason, priority: Int) {
-            val end = unlocks[target]
-            if (end != null && end > nowMillis) timers.add(end)
-            else candidates.add(priority to Action.ShowPause(target, reason, config.waitSeconds, config.unlockMinutes))
+        fun pause(priority: Int, target: Target, reason: PauseReason, vararg extra: Target) {
+            val grants = waits.toSet() + target + extra
+            candidates.add(priority to Action.ShowPause(target, reason, config.waitSeconds, config.unlockMinutes, grants))
         }
+        val areas = mutableListOf<CoverArea>()
         for ((section, escape, area) in detections) {
             when (config.sections[section]) {
-                SectionMode.WAIT -> waitFor(Target.Part(section), PauseReason.SECTION, 3)
-                SectionMode.BLOCK -> candidates.add(2 to when {
-                    escape == Escape.GO_BACK -> Action.GoBack(section)
-                    area != null -> Action.Cover(section, area)
-                    else -> Action.None
-                })
+                SectionMode.WAIT -> Target.Part(section).let { if (!open(it)) pause(3, it, PauseReason.SECTION) }
+                SectionMode.BLOCK -> when {
+                    escape == Escape.GO_BACK -> candidates.add(2 to Action.GoBack(section, area))
+                    area != null -> areas.add(CoverArea(section, area))
+                }
                 else -> Unit
             }
         }
-        if (config.waitBeforeOpening) waitFor(appTarget, PauseReason.OPENING, 1)
-        if (due) waitFor(appTarget, PauseReason.DAILY_LIMIT, 0)
+        if (areas.isNotEmpty()) candidates.add(4 to Action.Cover(areas))
+        if (config.waitBeforeOpening && !open(app) && !open(carryOn)) pause(1, app, PauseReason.OPENING)
+        val limit = config.dailyLimitMinutes
+        if (limit != null && usedTodayMillis >= limit * 60_000L && !open(carryOn)) {
+            pause(0, carryOn, PauseReason.DAILY_LIMIT, app)
+        }
+        val action = candidates.minByOrNull { it.first }?.second ?: Action.None
         val grey = when (config.greyscale) {
             GreyscaleMode.OFF -> false
             GreyscaleMode.WHOLE_APP -> true
-            GreyscaleMode.SHORT_VIDEOS -> detections.any { it.section.isShortVideo }
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && detections.any { it.section.isShortVideo }
         }
-        Decision(candidates.minByOrNull { it.first }?.second ?: Action.None, grey, timers.minOrNull())
+        Decision(action, grey)
     }
 
     private fun sample(random: Random): EngineInput = with(random) {
@@ -227,10 +299,12 @@ class IndependentDecisionEngineTest {
             }
         }
         grant(Target.WholeApp(app))
+        grant(Target.PastLimit(app, today))
+        grant(Target.PastLimit(app, today - 1))
         sections.forEach { grant(Target.Part(it)) }
         val other = SocialApp.entries.first { it != app }
         ends[Target.WholeApp(other)] = time + 1
         ends[Target.Part(other.sections.first())] = time + 1
-        EngineInput(app, config, visible, ends, usage, time)
+        EngineInput(app, config, visible, ends, usage, today, time)
     }
 }
