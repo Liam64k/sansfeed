@@ -3,7 +3,6 @@ package app.dimmer.ui
 import app.dimmer.core.model.Section
 import app.dimmer.core.rules.RuleSet
 import app.dimmer.data.SettingsStore
-import app.dimmer.data.UnlockStore
 import app.dimmer.data.UsageStore
 import app.dimmer.greyscale.Greyscale
 
@@ -11,7 +10,7 @@ import app.dimmer.greyscale.Greyscale
 interface SectionSupport {
     /** False hides the section's line. */
     fun supports(section: Section): Boolean
-    /** False shows "Not fully tested" under it. */
+    /** True once it was seen working in the real app. */
     fun isProven(section: Section): Boolean
 }
 
@@ -24,7 +23,6 @@ fun RuleSet.asSupport() = object : SectionSupport {
 class UiServices(
     val settings: SettingsStore,
     val usage: UsageStore,
-    val unlocks: UnlockStore,
     val greyscale: Greyscale,
     val support: SectionSupport,
 )

@@ -5,7 +5,7 @@ import android.os.Looper
 
 /**
  * Tries once more, about a second later, when Android refuses a window. It can refuse one while the
- * service is still being connected, and then nothing else would bring the pause or cover back.
+ * service is still being connected, and then nothing else would bring the cover back.
  */
 internal class WindowRetry(private val later: Later = HandlerLater()) {
 

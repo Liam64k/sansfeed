@@ -1,44 +1,10 @@
 package app.dimmer.overlay
 
-import app.dimmer.core.engine.Action
-import app.dimmer.core.engine.PauseReason
-import app.dimmer.core.engine.Target
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 
 /** Every word the overlays show or read out. */
 internal object OverlayText {
-    const val NOT_NOW = "Not now"
-    const val OPEN = "Open"
-    const val LIMIT_REACHED = "Daily limit reached"
-
-    fun name(target: Target): String = when (target) {
-        is Target.Part -> target.section.displayName
-        is Target.WholeApp, is Target.PastLimit -> target.app.displayName
-    }
-
-    /** The small line under the name: why the whole app is paused, or which app a section is in. */
-    fun detail(request: Action.ShowPause): String? {
-        val target = request.target
-        return when {
-            request.reason == PauseReason.DAILY_LIMIT -> LIMIT_REACHED
-            target is Target.Part -> target.app.displayName
-            else -> null
-        }
-    }
-
-    fun blocked(section: Section): String = "${section.displayName} blocked"
-
-    /** For a section set to Wait whose pause was turned down. It isn't blocked. */
-    fun paused(section: Section): String = "${section.displayName} paused"
-
-    const val HEAR_TIME_LEFT = "hear the time left"
-
-    /** Names the countdown to TalkBack. It stays the same while counting, or TalkBack reads every second. */
-    fun wait(waitSeconds: Int): String = "Wait ${seconds(waitSeconds)}"
-
-    fun timeLeft(secondsLeft: Int): String = "${seconds(secondsLeft)} left"
-
-    fun waitOver(name: String): String = "You can open $name"
-
-    private fun seconds(count: Int) = if (count == 1) "1 second" else "$count seconds"
+    fun blocked(section: Section): String =
+        if (section.kind == SectionKind.BUTTON) "${section.displayName} hidden" else "${section.displayName} blocked"
 }

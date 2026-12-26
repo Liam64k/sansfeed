@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.TapTarget
 
 /** Everything [AppSession] asks of Android, so its rules can be tested without a phone. */
 internal interface Phone {
@@ -9,7 +10,7 @@ internal interface Phone {
 
     fun windows(look: Look = Look.QUICK): List<WindowFacts>
 
-    fun call(): CallState
+    fun ringing(): Boolean
 
     /** The home screen, or a part of Android or Dimmer the user passes through, instead of another app. */
     fun isHome(packageName: String): Boolean
@@ -21,7 +22,11 @@ internal interface Phone {
     fun forgetScreen(packageName: String)
 
     fun back()
-    fun home()
+    /**
+     * Presses [target] in [window] if it is still there, unchanged and in the same place. Runs away from the main
+     * thread. False if it isn't, or the app wouldn't take the press.
+     */
+    fun tap(window: AppWindow, target: TapTarget): Boolean
     /** False if Android refused, so it has to be asked again. */
     fun listen(level: Listening): Boolean
 }
@@ -42,13 +47,6 @@ internal enum class Listening {
     WINDOWS,
     /** Changes inside the app in front as well. */
     SCREEN,
-}
-
-internal enum class CallState {
-    NONE,
-    RINGING,
-    /** A call inside an app, such as Instagram. Which app is unknown, so a pause could hide the button that ends it. */
-    INTERNET_CALL,
 }
 
 internal enum class WindowKind {

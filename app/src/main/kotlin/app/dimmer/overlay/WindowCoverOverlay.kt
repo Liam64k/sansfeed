@@ -6,12 +6,7 @@ import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.WindowManager.LayoutParams
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -21,13 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 
@@ -43,10 +38,9 @@ class WindowCoverOverlay(
     private val theme: OverlayTheme = OverlayTheme(),
 ) : CoverOverlay {
     private var covers = emptyList<Cover>()
-    private var onOpen: (Section) -> Unit = {}
+    private val media = MediaPause(service)
 
-    override fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit) {
-        this.onOpen = onOpen
+    override fun show(areas: List<CoverArea>) {
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
@@ -62,13 +56,15 @@ class WindowCoverOverlay(
         }.filter { it.isWanted }
         // One that turned out to be gone is dropped, and comes back with the next decision.
         spare.forEach { it.close() }
+        // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
+        if (visible.any { it.section.isShortVideo }) media.start() else media.stop()
     }
 
     override fun hide() {
         val old = covers
         covers = emptyList()
-        onOpen = {}
         old.forEach { it.close() }
+        media.stop()
     }
 
     private inner class Cover(area: CoverArea) {
@@ -84,12 +80,7 @@ class WindowCoverOverlay(
         private var window: OverlayWindow? = null
 
         private fun newWindow() = OverlayWindow(service, onGone = ::drop) {
-            val colors = theme.colors()
-            if (this.area.waiting) {
-                WaitingCover(OverlayText.paused(section), colors) { onOpen(section) }
-            } else {
-                BlockedCover(OverlayText.blocked(section), colors)
-            }
+            BlockedCover(OverlayText.blocked(section), showsText = section.kind != SectionKind.BUTTON, theme.colors())
         }
 
         /** Open, or refused and about to be tried again. */
@@ -129,7 +120,7 @@ private fun LayoutParams.place(area: Bounds) {
 }
 
 @Composable
-private fun BlockedCover(text: String, colors: OverlayColors) {
+private fun BlockedCover(text: String, showsText: Boolean, colors: OverlayColors) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -137,45 +128,8 @@ private fun BlockedCover(text: String, colors: OverlayColors) {
             .clearAndSetSemantics { contentDescription = text },
         contentAlignment = Alignment.Center,
     ) {
-        if (maxHeight >= OverlaySize.coverTextMinHeight && maxWidth >= OverlaySize.coverTextMinWidth) {
+        if (showsText && maxHeight >= OverlaySize.coverTextMinHeight && maxWidth >= OverlaySize.coverTextMinWidth) {
             CoverText(text, colors, Modifier.padding(horizontal = OverlaySize.step * 2))
-        }
-    }
-}
-
-/** The text and one button. An area with no room for a button is a button as a whole. */
-@Composable
-private fun WaitingCover(text: String, colors: OverlayColors, onOpen: () -> Unit) {
-    BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().background(colors.background),
-        contentAlignment = Alignment.Center,
-    ) {
-        val spacing = Arrangement.spacedBy(OverlaySize.step * 2, Alignment.CenterHorizontally)
-        when {
-            maxHeight >= OverlaySize.coverStackedMinHeight && maxWidth >= OverlaySize.coverTextMinWidth -> Column(
-                modifier = Modifier.padding(OverlaySize.step * 2),
-                verticalArrangement = Arrangement.spacedBy(OverlaySize.step * 2),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                CoverText(text, colors, Modifier.weight(1f, fill = false))
-                OutlineButton(OverlayText.OPEN, colors, onOpen)
-            }
-
-            maxHeight >= OverlaySize.buttonHeight && maxWidth >= OverlaySize.coverRowMinWidth -> Row(
-                modifier = Modifier.padding(horizontal = OverlaySize.step * 2),
-                horizontalArrangement = spacing,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CoverText(text, colors, Modifier.weight(1f, fill = false))
-                OutlineButton(OverlayText.OPEN, colors, onOpen)
-            }
-
-            else -> Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(onClickLabel = OverlayText.OPEN, role = Role.Button, onClick = onOpen)
-                    .clearAndSetSemantics { contentDescription = text },
-            )
         }
     }
 }

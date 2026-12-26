@@ -38,7 +38,7 @@ internal object SceneReader {
     /** [current] is the package being visited now. */
     fun read(windows: List<WindowFacts>, controlled: Set<String>, current: String?): Scene {
         val apps = windows.filter { it.kind == WindowKind.APP && !it.pictureInPicture }.sortedByDescending { it.layer }
-        // A new window is listed a moment before Android names its app. That is no reason to restart a pause.
+        // A new window is listed a moment before Android names its app. That is no reason to end the visit.
         if (apps.isEmpty() || current != null && apps.first().unnamed) return Scene.Unclear
         // Android can report two focused windows during a switch. The one on top is what the user sees.
         val focus = windows.filter { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }.maxByOrNull { it.layer }
@@ -61,14 +61,14 @@ internal object SceneReader {
             }
         }
 
-        // Something without an app has the focus: the pause screen, the shade, or nothing during a switch.
+        // Something without an app has the focus: another overlay, the shade, or nothing during a switch.
         val mine = apps.firstOrNull { it.packageName == current && current in controlled }
             ?: apps.firstOrNull { it.packageName in controlled }
             ?: return if (current != null && apps.first().mayBeDialog()) Scene.Behind
             else Scene.Away(apps.first().packageName)
         val above = apps.firstOrNull { it.layer > mine.layer && it.packageName != mine.packageName && mine.isUnder(it) }
         return when {
-            // The pause screen keeps the focus when a call or another app opens beneath it.
+            // An overlay keeps the focus when a call or another app opens beneath it.
             above != null && mine.packageName == current -> Scene.Behind
             above != null -> Scene.Away(above.packageName)
             focus?.kind == WindowKind.OVERLAY -> mine.here(windows, Standing.IN_FRONT)

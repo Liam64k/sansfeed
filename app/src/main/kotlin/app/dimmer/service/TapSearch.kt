@@ -1,0 +1,34 @@
+package app.dimmer.service
+
+import app.dimmer.core.screen.TapTarget
+
+/** Finds an element again that a rule found in a copy of the screen. */
+internal class TapSearch(private val now: () -> Long) {
+
+    /** Null when nothing that can be pressed is exactly like [target], in the same place. */
+    fun <N : UiNode> find(top: N, target: TapTarget): N? {
+        val stopAt = now() + MOST_MILLIS
+        var level = listOf<UiNode>(top)
+        var asked = 0
+        while (level.isNotEmpty()) {
+            val next = mutableListOf<UiNode>()
+            for (node in level) {
+                if (++asked > MOST_NODES || now() >= stopAt) return null
+                if (!node.visible) continue
+                @Suppress("UNCHECKED_CAST") // A node's children are of its own kind.
+                if (node.isLike(target)) return node as N
+                for (index in 0 until node.childCount) node.child(index)?.let(next::add)
+            }
+            level = next
+        }
+        return null
+    }
+
+    private fun UiNode.isLike(target: TapTarget) = bounds == target.bounds && clickable && className == target.className &&
+        resourceName?.substringAfter(":id/") == target.viewId
+
+    private companion object {
+        const val MOST_NODES = 3_000
+        const val MOST_MILLIS = 1_500L
+    }
+}

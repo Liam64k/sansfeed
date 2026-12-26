@@ -11,7 +11,7 @@ import android.util.Log
 /**
  * Pauses whatever is playing by holding audio focus, and gives it back so it can carry on.
  *
- * An app that starts a video while the pause screen is already up takes the focus for itself.
+ * An app that starts a video while its cover is already up takes the focus for itself.
  * That is taken back a few times, then left alone. A phone call or alarm only borrows the
  * focus, and is never interrupted. Nothing here starts playback: an app decides that itself when
  * it gets the focus back.
@@ -23,8 +23,6 @@ internal class MediaPause(context: Context) {
     private var retakes = 0
 
     fun start() {
-        // A release from the last pause may still be on its way.
-        handler.removeCallbacksAndMessages(null)
         if (held != null) return
         retakes = 0
         request()
@@ -35,12 +33,6 @@ internal class MediaPause(context: Context) {
         val request = held ?: return
         held = null
         attempt("Giving audio focus back") { audio?.abandonAudioFocusRequest(request) }
-    }
-
-    /** For "Not now": a video must not start again in the moment before Home or Back is pressed. */
-    fun stopSoon() {
-        handler.removeCallbacksAndMessages(null)
-        handler.postDelayed(::stop, LEAVE_MILLIS)
     }
 
     private fun request() {
@@ -72,6 +64,5 @@ internal class MediaPause(context: Context) {
         const val TAG = "MediaPause"
         const val MAX_RETAKES = 5
         const val RETAKE_DELAY_MILLIS = 200L
-        const val LEAVE_MILLIS = 1000L
     }
 }

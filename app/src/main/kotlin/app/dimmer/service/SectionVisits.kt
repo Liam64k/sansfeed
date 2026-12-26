@@ -41,11 +41,10 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var seenAt = 0L
         private set
     var backTries = 0
-    val canGoBack: Boolean get() = !noMoreBack && backTries < arrival.mostBackTries
-    /** The moment for it has passed, for example because they went on in another app first. */
-    var noMoreBack = false
-    /** When the user chose "Not now" here, or null. */
-    var leavingSince: Long? = null
+    val canGoBack: Boolean get() = backTries < arrival.mostBackTries
+    /** How often the app's own way out was pressed. */
+    var taps = 0
+    val canTap: Boolean get() = taps < MOST_TAPS
     private var windowId = sighting.windowId
     private var missingSince: Long? = null
     private var missingForSure = false
@@ -60,8 +59,6 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
             region = it
             regionAt = sighting.endedAt
         }
-        // They got out and came straight back, so ask again instead of sending them away.
-        if (missingForSure && sighting.readAt - (missingSince ?: sighting.readAt) >= LEFT_MILLIS) leavingSince = null
         missingSince = null
         missingForSure = false
     }
@@ -82,7 +79,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     companion object {
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
-        const val LEFT_MILLIS = 500L
+        const val MOST_TAPS = 3
         /** For pages with gaps, where a missing section proves little. */
         const val GONE_WHEN_UNSURE_MILLIS = 5_000L
     }

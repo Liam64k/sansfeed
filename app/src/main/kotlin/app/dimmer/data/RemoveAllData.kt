@@ -13,13 +13,12 @@ import java.io.IOException
  * Settings go first: from then on the service saves nothing, so nothing deleted can come back. They say that a
  * removal is under way until the rest is gone, so [RemovalFinishingSettings] can finish one that was cut off.
  */
-suspend fun removeAllData(settings: SettingsStore, unlocks: UnlockStore, usage: UsageStore) {
+suspend fun removeAllData(settings: SettingsStore, usage: UsageStore) {
     settings.update { DimmerSettings(removingData = true) }
-    clearRest(settings, unlocks, usage)
+    clearRest(settings, usage)
 }
 
-private suspend fun clearRest(settings: SettingsStore, unlocks: UnlockStore, usage: UsageStore) {
-    unlocks.clear()
+private suspend fun clearRest(settings: SettingsStore, usage: UsageStore) {
     usage.clear()
     settings.update { if (it.removingData) DimmerSettings() else it }
 }
@@ -32,7 +31,6 @@ private suspend fun clearRest(settings: SettingsStore, unlocks: UnlockStore, usa
  */
 class RemovalFinishingSettings(
     private val stored: SettingsStore,
-    private val unlocks: UnlockStore,
     private val usage: UsageStore,
 ) : SettingsStore {
     private val finishing = Mutex()
@@ -65,6 +63,6 @@ class RemovalFinishingSettings(
 
     private suspend fun finish() = finishing.withLock {
         // Someone else may have finished it while this waited for its turn.
-        if (stored.settings.first().removingData) clearRest(stored, unlocks, usage)
+        if (stored.settings.first().removingData) clearRest(stored, usage)
     }
 }

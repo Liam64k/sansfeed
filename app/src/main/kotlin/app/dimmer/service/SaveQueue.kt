@@ -9,8 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Runs storage work one piece at a time in the order it was asked for, so removing an app can't be overtaken by an
- * unlock from just before. [scope] must outlive the service: work already asked for is finished after [close].
+ * Runs storage work one piece at a time in the order it was asked for. [scope] must outlive the service: work already asked for is finished after [close].
  */
 internal class SaveQueue(scope: CoroutineScope) {
     private val work = Channel<suspend () -> Unit>(Channel.UNLIMITED)

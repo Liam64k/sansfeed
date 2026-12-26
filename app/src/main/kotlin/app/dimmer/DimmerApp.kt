@@ -3,7 +3,6 @@ package app.dimmer
 import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import app.dimmer.greyscale.ModeGreyscale
-import app.dimmer.overlay.ComposePauseOverlay
 import app.dimmer.overlay.OverlayTheme
 import app.dimmer.overlay.WindowCoverOverlay
 import app.dimmer.overlay.WindowNotice
@@ -21,6 +20,7 @@ class DimmerApp : Application(), AppGraphProvider {
         super.onCreate()
         // Grey left behind by a crash must end even if the service never starts again.
         appGraph.greyscale.recover()
+        MainScope().launch { appGraph.removeOldFiles() }
     }
 
     /** Follows the saved choice for as long as the process lives. Started by the first service. */
@@ -33,7 +33,7 @@ class DimmerApp : Application(), AppGraphProvider {
     override val overlayFactory = OverlayFactory { service ->
         val notice = WindowNotice(service, overlayTheme)
         Overlays(
-            ComposePauseOverlay(service, overlayTheme), WindowCoverOverlay(service, overlayTheme), notice, notice::hide,
+            WindowCoverOverlay(service, overlayTheme), notice, notice::hide,
         )
     }
 

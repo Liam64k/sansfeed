@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.TapTarget
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
@@ -120,13 +121,7 @@ internal class AndroidPhone(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.setCacheEnabled(false)
     }
 
-    override fun call(): CallState = attempt("Checking for a call", otherwise = CallState.NONE) {
-        when (audio?.mode) {
-            AudioManager.MODE_RINGTONE -> CallState.RINGING
-            AudioManager.MODE_IN_COMMUNICATION -> CallState.INTERNET_CALL
-            else -> CallState.NONE
-        }
-    }
+    override fun ringing(): Boolean = attempt("Checking for a call", otherwise = false) { audio?.mode == AudioManager.MODE_RINGTONE }
 
     /** When unsure it is, because then Back isn't pressed. */
     override fun isHome(packageName: String): Boolean = attempt("Finding the home screen", otherwise = true) {
@@ -168,7 +163,13 @@ internal class AndroidPhone(
 
     override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
 
-    override fun home() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+    override fun tap(window: AppWindow, target: TapTarget): Boolean {
+        forgetWhatWasRead()
+        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return false
+        if (root.packageName?.toString() != window.packageName) return false
+        val found = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target) ?: return false
+        return found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
 
     /**
      * Without a list of packages, because Android then stops reporting windows opening and closing. Changes inside
@@ -198,7 +199,7 @@ internal class AndroidPhone(
     }
 }
 
-private class AndroidNode(private val node: AccessibilityNodeInfo) : UiNode {
+private class AndroidNode(val node: AccessibilityNodeInfo) : UiNode {
     override val resourceName: String? get() = node.viewIdResourceName
     override val className: String? get() = node.className?.toString()
     override val label: String? get() = node.contentDescription?.toString()

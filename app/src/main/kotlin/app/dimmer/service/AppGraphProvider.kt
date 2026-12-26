@@ -6,7 +6,6 @@ import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.overlay.CoverOverlay
 import app.dimmer.overlay.Notice
-import app.dimmer.overlay.PauseOverlay
 
 /** Implemented by the `Application`. Android creates the service itself, so this is how it gets what it needs. */
 interface AppGraphProvider {
@@ -23,7 +22,6 @@ fun interface OverlayFactory {
 }
 
 class Overlays(
-    val pause: PauseOverlay,
     val cover: CoverOverlay,
     val notice: Notice,
     /** Takes the notice down early, when the user has left the app it was about. */

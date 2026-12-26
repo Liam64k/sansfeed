@@ -69,21 +69,6 @@ private fun googleSansFlex(weight: Int) = Font(
 private val GoogleSansFlex = FontFamily(googleSansFlex(400), googleSansFlex(500))
 
 internal object OverlayType {
-    val title = TextStyle(
-        fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 1.25.em,
-    )
-    val countdown = TextStyle(
-        fontFamily = GoogleSansFlex,
-        fontWeight = FontWeight.Normal,
-        fontSize = 96.sp,
-        lineHeight = 1.1.em,
-        // Digits of equal width, so the number doesn't jitter. They sit loose at this size.
-        fontFeatureSettings = "tnum",
-        letterSpacing = (-0.03).em,
-    )
-    val secondary = TextStyle(
-        fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 1.4.em,
-    )
     val label = TextStyle(
         fontFamily = GoogleSansFlex, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 1.5.em,
     )
@@ -92,20 +77,9 @@ internal object OverlayType {
 internal object OverlaySize {
     val margin = 24.dp
     val step = 8.dp
-    val buttonHeight = 56.dp
-    val buttonsMaxWidth = 320.dp
-    val buttonsMaxWidthInRow = 600.dp
-    val outline = 1.dp
-    /** Below this window height the two buttons sit side by side so both stay on screen. */
-    val shortWindow = 480.dp
-    /** How far the countdown may shrink when there is little height, so the buttons stay on screen. */
-    val countdownMin = 28.sp
     /** A cover smaller than this has no room for its text. */
     val coverTextMinHeight = 48.dp
     val coverTextMinWidth = 120.dp
-    /** Room for the text above the button. With less, they share a row. */
-    val coverStackedMinHeight = 136.dp
-    val coverRowMinWidth = 280.dp
     /** Keeps the notice clear of the bottom tabs of the app underneath. */
     val noticeBottom = 96.dp
     val noticeMaxWidth = 480.dp
