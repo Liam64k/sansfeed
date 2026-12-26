@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:19
+Updated: 26 December 2026, 00:24
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -11,14 +11,14 @@ Updated: 26 December 2026, 00:19
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | running | subagent | t4-service |
-| 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
-| 6 Greyscale | running | subagent | t6-greyscale |
+| 5 Overlays | first version committed, phone checks running | subagent | t5-overlays |
+| 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | running | subagent | t8-interface |
+| 8 Interface | committed with real storage and rules, screenshots to come | subagent | t8-interface |
 | 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
-| 12 Adversarial review | waits for 11 | many reviewers | |
+| 11 Join together | feda5a9: all parts build together and tests pass, not run on the phone yet. Merge newer part commits into it | coordinator | t11-join |
+| 12 Adversarial review | rules and storage reviewed, whole-app privacy and battery review running | Codex, then many reviewers | t12-privacy |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
