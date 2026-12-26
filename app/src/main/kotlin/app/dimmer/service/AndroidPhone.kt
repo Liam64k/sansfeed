@@ -68,9 +68,7 @@ internal class AndroidPhone(
     private fun listWindows(look: Look): List<WindowFacts> {
         when {
             look == Look.QUICK -> Unit
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> forgetWhatWasRead()
-            // Setting the same info again also clears what is remembered. It is too much work for every look.
-            look == Look.BEFORE_ACTING -> service.serviceInfo?.let { service.serviceInfo = it }
+            canClearCache || look == Look.BEFORE_ACTING -> forgetWhatWasRead()
         }
         val windows = service.windows
         val ids = windows.map { it.id }
@@ -134,11 +132,14 @@ internal class AndroidPhone(
     }
 
     override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
-        if (fresh) forgetWhatWasRead()
-        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
-        if (root.packageName?.toString() != window.packageName) return null
-        return reader.read(
-            AndroidNode(root), window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
+        fun top(fresh: Boolean): UiNode? {
+            if (fresh) forgetWhatWasRead()
+            val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
+            return AndroidNode(root).takeIf { root.packageName?.toString() == window.packageName }
+        }
+        // Without a cheap way to forget, only when the reader finds that what is remembered can't be right.
+        return reader.readWindow(
+            fresh && canClearCache, ::top, window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
         )
     }
 
@@ -150,8 +151,15 @@ internal class AndroidPhone(
 
     /** Android remembers windows and elements until an event says they changed, and that can be late. */
     private fun forgetWhatWasRead() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.clearCache()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            service.clearCache()
+        } else {
+            // Setting the same info again also does it, but is too much work for every look and read.
+            service.serviceInfo?.let { service.serviceInfo = it }
+        }
     }
+
+    private val canClearCache get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
 

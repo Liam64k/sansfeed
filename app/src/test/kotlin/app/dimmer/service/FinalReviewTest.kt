@@ -9,6 +9,7 @@ import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.Escape
 import app.dimmer.data.UsageStore
 import kotlinx.coroutines.CoroutineScope
@@ -522,5 +523,88 @@ class FinalReviewTest {
         assertNull(h.pause.showing)
         assertTrue(h.cover.areas.isEmpty())
         assertEquals(0, h.phone.backs + h.phone.homes)
+    }
+
+    @Test fun `a cover makes way when a pop-up in use overlaps only a corner of it`() {
+        val video = REELS.copy(region = Bounds(0, 200, 1000, 2000))
+        fun coveredWith(popUp: Bounds): Boolean {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.windows(app(CHROME, popUp, layer = 2), app(INSTAGRAM, focused = false))
+            h.show(video); h.play(1_000)
+            return h.cover.areas.isNotEmpty()
+        }
+        assertFalse("200 x 150 pixels", coveredWith(Bounds(800, 1850, 1080, 2300)))
+        assertTrue("only the edge", coveredWith(Bounds(0, 1990, 1080, 2400)))
+    }
+
+    @Test fun `in split screen a shared edge or rounded corner doesn't take the cover away`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val top = Bounds(0, 0, 1080, 1210)
+        h.windows(app(CHROME, Bounds(0, 1190, 1080, 2400), layer = 2), app(INSTAGRAM, top, focused = false))
+        h.show(REELS.copy(region = Bounds(0, 200, 1080, 1210))); h.play(1_000)
+        assertTrue(h.cover.areas.isNotEmpty())
+    }
+
+    @Test fun `an invisible app window in front doesn't end grey, and is read again without any event`() {
+        val h = Harness(AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)).start()
+        h.phone.sections = listOf(REELS)
+        h.open(); h.play(3_000)
+        val before = h.grey.log.size
+        val screen = h.phone.screen
+        h.phone.screen = ScreenNode(visible = false)
+        h.show(); h.pass(2_000)
+        assertTrue(h.grey.on)
+        h.phone.screen = screen
+        h.phone.sections = listOf(REELS); h.pass(4_000)
+        assertTrue(h.grey.on)
+        assertEquals(before, h.grey.log.size)
+        h.show(); h.pass(2_000)
+        assertFalse("Really gone", h.grey.on)
+    }
+
+    @Test fun `Reels that Android first reports as invisible is still left, without any event`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.pass(3_000)
+        h.phone.onBack = { h.phone.sections = emptyList() }
+        val screen = h.phone.screen
+        h.phone.screen = ScreenNode(visible = false)
+        h.show(); h.pass(300)
+        h.phone.screen = screen
+        h.phone.sections = listOf(REELS); h.pass(1_500)
+        assertEquals(1, h.phone.backs)
+    }
+
+    @Test fun `a window that stays invisible is not read over and over`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.phone.screen = ScreenNode(visible = false)
+        h.open(); h.pass(60_000)
+        assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 8)
+    }
+
+    @Test fun `if the app is invisible under the pause of a section, the pause stays`() {
+        val h = Harness(waiting(INSTAGRAM_REELS)).start()
+        h.open(); h.pass(3_000)
+        h.show(REELS); h.pass(500)
+        assertNotNull(h.pause.showing)
+        val shown = h.pause.hides
+        h.phone.screen = ScreenNode(visible = false)
+        h.show(); h.play(12_000)
+        assertNotNull(h.pause.showing)
+        assertEquals("It doesn't come and go", shown, h.pause.hides)
+    }
+
+    @Test fun `when the keyboard opens or closes, the screen is read afresh, also once it has settled`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.play(3_000)
+        fun freshFrom(start: Long) = h.phone.freshReads.filter { it >= start }
+        for (windows in listOf(listOf(keyboard(), app(INSTAGRAM)), listOf(app(INSTAGRAM)))) {
+            val start = h.scheduler.currentTime
+            h.windows(*windows.toTypedArray()); h.pass(1_500)
+            assertTrue(freshFrom(start).any { it - start <= 400 })
+            assertTrue(freshFrom(start).any { it - start >= 500 })
+            val later = h.scheduler.currentTime
+            h.play(2_000)
+            assertTrue("Then as usual", freshFrom(later).isEmpty())
+        }
     }
 }

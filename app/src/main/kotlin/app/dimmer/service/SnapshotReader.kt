@@ -33,6 +33,25 @@ internal class SnapshotReader(
     /** An app that is slow to answer must not hold up the next read. */
     private val maxMillis: Long = 400,
 ) {
+    /**
+     * Reads a window that is in front. If its top element says it is invisible, Android's remembered copy is out of
+     * date, so it is asked once more. [top] gives that element, without using the copy when told so.
+     * When it is still invisible the snapshot is incomplete, because nothing was learned.
+     */
+    fun readWindow(
+        fresh: Boolean,
+        top: (fresh: Boolean) -> UiNode?,
+        packageName: String,
+        appVersion: String?,
+        window: Bounds,
+        windowClass: String? = null,
+        keepGoing: () -> Boolean = { true },
+    ): ScreenSnapshot? {
+        val first = top(fresh) ?: return null
+        val root = if (fresh || first.visible) first else top(true) ?: return null
+        return read(root, packageName, appVersion, window, windowClass, keepGoing)
+    }
+
     fun read(
         root: UiNode,
         packageName: String,
@@ -42,10 +61,10 @@ internal class SnapshotReader(
         keepGoing: () -> Boolean = { true },
     ): ScreenSnapshot {
         val stopAt = now() + maxMillis
-        var complete = true
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)
+        var complete = top.node.visible
         var level = listOf(top)
         var depth = 1
         copying@ while (level.isNotEmpty()) {

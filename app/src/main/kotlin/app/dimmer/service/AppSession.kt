@@ -83,6 +83,8 @@ internal class AppSession(
 
         /** Screens read before this may still show what Back is leaving. */
         var settledAt = 0L
+        /** Until then Android's remembered copy of the screen isn't trusted. */
+        var freshUntil = 0L
         /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
         var goingHomeUntil = 0L
         var pauseUp = false
@@ -272,8 +274,20 @@ internal class AppSession(
             visit.captured = false
             captures.onLeft()
         }
+        if (before.hasKeyboard() != scene.hasKeyboard()) readAfresh(visit)
         apply(visit)
         requestRead(visit)
+    }
+
+    private fun Scene.hasKeyboard() = (this as? Scene.Here)?.keyboard != null
+
+    /** The keyboard moves the page, and Android can go on remembering it as it was halfway. */
+    private fun readAfresh(visit: Visit) {
+        visit.freshUntil = clock.elapsed() + FRESH_AFTER_KEYBOARD_MILLIS
+        visit.scope.launch {
+            delay(KEYBOARD_SETTLES_MILLIS)
+            requestRead(visit)
+        }
     }
 
     private fun updateListening() = listen(
@@ -369,7 +383,8 @@ internal class AppSession(
         visit.reading = true
         val read = try {
             withContext(readContext) {
-                phone.capture(here.window, fresh = startedAt < visit.settledAt + FRESH_AFTER_BACK_MILLIS) { isActive }
+                val fresh = startedAt < maxOf(visit.settledAt + FRESH_AFTER_BACK_MILLIS, visit.freshUntil)
+                phone.capture(here.window, fresh) { isActive }
                     ?.let { shot ->
                         val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
                         Read(snapshot, graph.detector.detect(snapshot).filter { it.section.app == visit.app }, startedAt, change)
@@ -396,18 +411,22 @@ internal class AppSession(
 
     private fun accept(visit: Visit, read: Read, windowId: Int) {
         val snapshot = read.snapshot
-        if (snapshot == null) {
+        // The window is in front, so an invisible one is a mistake or about to change. Nothing was learned.
+        val seen = snapshot?.root?.visible == true
+        if (!seen) {
             visit.failedReads++
             // After a few tries, only when Android reports a change.
             if (visit.failedReads <= AFTER_FAILED_READS_MILLIS.size) requestRead(visit)
             // One failed read says nothing. After more, what was seen before is too old to act on.
             if (visit.failedReads == 1) return
+            // It may really be invisible under our own pause.
+            if (snapshot != null && overlays.pause.showing != null) return
         } else {
             visit.failedReads = 0
         }
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
-        visit.stillReads = if (same && snapshot != null && read.change == visit.change) visit.stillReads + 1 else 0
+        visit.stillReads = if (same && seen && read.change == visit.change) visit.stillReads + 1 else 0
         visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
@@ -420,7 +439,7 @@ internal class AppSession(
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read.startedAt) }
             }
         }
-        if (snapshot != null) {
+        if (snapshot != null && seen) {
             visit.captured = true
             captures.onCapture(snapshot, read.detections)
         }
@@ -631,7 +650,8 @@ internal class AppSession(
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
             // Never over a pop-up window that is being used. Split screen windows may share an edge.
-            val inTheWay = scene.inUse?.let { region.shareIn(it) > SHARED_EDGE } ?: false
+            val inTheWay = scene.inUse?.let { region.within(it) }
+                ?.let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } ?: false
             area.copy(region = region).takeUnless { region.isEmpty || inTheWay }
         }
         if (visible.isEmpty()) return hideCover(visit)
@@ -844,6 +864,8 @@ internal class AppSession(
         /** How long a screen change after Back may take before the result is judged. */
         const val SETTLE_MILLIS = 600L
         const val FRESH_AFTER_BACK_MILLIS = 2_000L
+        const val KEYBOARD_SETTLES_MILLIS = 600L
+        const val FRESH_AFTER_KEYBOARD_MILLIS = 1_000L
         /** After this long on another screen, the app didn't open on the section. */
         const val SETTLED_IN_MILLIS = 1_500L
         const val REAL_SCREEN_NODES = 30
@@ -854,7 +876,8 @@ internal class AppSession(
         /** The limit doesn't come closer while no time is counted. */
         const val SHORTEST_IDLE_WAKE_MILLIS = 1_000L
         const val COVER_LASTS_MILLIS = 1_200L
-        const val SHARED_EDGE = 0.02
+        /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
+        const val SHARED_EDGE_PIXELS = 24
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L
