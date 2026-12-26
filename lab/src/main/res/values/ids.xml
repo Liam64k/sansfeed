@@ -36,6 +36,7 @@
     <item type="id" name="message_composer_container" />
     <item type="id" name="message_list" />
     <item type="id" name="new_post_title" />
+    <item type="id" name="ngs_chat_icon_container" />
     <item type="id" name="ngs_community_icon_container" />
     <item type="id" name="ngs_map_icon_container" />
     <item type="id" name="ngs_spotlight_icon_container" />
