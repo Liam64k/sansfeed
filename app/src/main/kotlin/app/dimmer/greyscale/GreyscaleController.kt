@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.asStateFlow
 internal interface GreyRoute {
     fun availability(): GreyscaleAvailability
 
+    /** Whether [turnOn] is worth calling. */
+    fun canTry(): Boolean = availability() == GreyscaleAvailability.READY
+
+    /** True if grey that the user ended by hand only comes back after [turnOff]. */
+    val staysEnded: Boolean get() = false
+
     /** Returns false if it didn't work. */
     fun turnOn(): Boolean
 
@@ -24,8 +30,11 @@ internal interface GreyRoute {
     /** See [Greyscale.connect]. */
     fun connect(press: (() -> Boolean)?) = Unit
 
-    /** A setting of the phone that has to do with greyscale was changed, by anyone. */
-    fun settingsChanged() = Unit
+    /** Something new happened, so a route that has given up may try once more. */
+    fun allowOneMore() = Unit
+
+    /** When the phone has to be looked at again although nobody asks, because it may still change. Null if it needn't. */
+    fun lookAgainMillis(): Long? = null
 }
 
 /** Runs one task at a time, in order. */
@@ -57,8 +66,14 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
 
     /** The first ready route when grey was last turned on, even if a later one had to do it. */
     private var firstReady: GreyRoute? = null
+
+    /** The route that last turned grey on. */
+    private var used: GreyRoute? = null
     private var retries = 0
     private var retryWaiting = false
+
+    /** Counts planned looks. Only the newest still counts. */
+    private var looks = 0
     private var restores = 0
 
     private val _availability = MutableStateFlow(bestAvailability())
@@ -76,17 +91,17 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
             wanted = enabled
             queued = true
         }
-        worker.execute(::apply)
+        worker.execute(::applyAnew)
     }
 
     override fun refresh() = worker.execute {
+        applyAnew()
         _availability.value = bestAvailability()
-        apply()
     }
 
     override fun recover() {
         if (wanted == true || applied == false) return
-        worker.execute(::apply)
+        worker.execute(::applyAnew)
     }
 
     /** Like [refresh], and also undoes older grey that was out of reach until now. */
@@ -100,10 +115,8 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
         refresh()
     }
 
-    fun settingsChanged() {
-        worker.execute { phone.withLock { routes.forEach { it.settingsChanged() } } }
-        refresh()
-    }
+    /** A setting of the phone that has to do with greyscale was changed, by anyone. */
+    fun settingsChanged() = refresh()
 
     /**
      * For a crash or shutdown: ends grey before returning and ignores every later request. If [worker] is stuck
@@ -124,6 +137,11 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
         }
     }
 
+    private fun applyAnew() = phone.withLock {
+        routes.forEach { it.allowOneMore() }
+        apply()
+    }
+
     private fun apply() = phone.withLock {
         val on: Boolean
         val restart: Boolean
@@ -133,15 +151,22 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
             newVisit = false
             queued = false
         }
-        if (on && applied == true && (restart || otherRouteFirst())) turnOff()
+        if (on && applied == true) {
+            // Only where it is needed, because the screen goes back to colour in between.
+            if (otherRouteFirst() || restart && used?.staysEnded == true) turnOff()
+            else if (restart) applied = null
+        }
         if (applied != on) if (on) turnOn() else turnOff()
         if (stopped && applied != false) turnOff()
     }
 
     private fun turnOn() {
         firstReady = routes.firstOrNull(::isReady)
-        val worked = routes.any { route -> isReady(route) && attempt { route.turnOn() } }
-        applied = if (worked) true else null
+        used = routes.firstOrNull { route -> isReady(route) && attempt { route.turnOn() } }
+        applied = if (used != null) true else null
+        retries = 0
+        cancelLook()
+        if (used == null) routes.mapNotNull { it.lookAgainMillis() }.minOrNull()?.let(::lookLater)
     }
 
     /** Access was given or taken away since grey was turned on, so another route has to take over. */
@@ -150,7 +175,7 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
         return first != null && first !== firstReady
     }
 
-    private fun isReady(route: GreyRoute) = attempt { route.availability() == GreyscaleAvailability.READY }
+    private fun isReady(route: GreyRoute) = attempt { route.canTry() }
 
     /** Uses every route, because access may have changed since grey was turned on. */
     private fun turnOff() {
@@ -158,10 +183,12 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
         applied = if (worked) false else null
         if (worked) {
             retries = 0
+            cancelLook()
             val restore = ++restores
             worker.later(FORGET_AFTER_MILLIS) { forget(restore) }
         } else {
-            retryLater()
+            val wait = routes.mapNotNull { it.lookAgainMillis() }.minOrNull()
+            if (wait != null) lookLater(wait) else retryLater()
         }
     }
 
@@ -172,11 +199,25 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
             retries = 0
             return
         }
+        lookLater(RETRY_AFTER_MILLIS[retries++])
+    }
+
+    private fun lookLater(delayMillis: Long) {
         retryWaiting = true
-        worker.later(RETRY_AFTER_MILLIS[retries++]) {
-            phone.withLock { retryWaiting = false }
-            apply()
+        val look = ++looks
+        worker.later(delayMillis) {
+            phone.withLock {
+                if (look == looks) {
+                    retryWaiting = false
+                    apply()
+                }
+            }
         }
+    }
+
+    private fun cancelLook() {
+        retryWaiting = false
+        looks++
     }
 
     private fun forget(restore: Int) = phone.withLock {

@@ -1,5 +1,6 @@
 package app.dimmer.greyscale
 
+import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_COMPUTER
 import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_SETUP
 import app.dimmer.greyscale.GreyscaleAvailability.READY
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ class ShortcutRouteTest {
         var accepts = true
         private val arriving = mutableListOf<Long>()
         private var now = 0L
+        override fun now() = now
         fun press(): Boolean {
             if (!accepts) return false
             presses++
@@ -32,6 +34,7 @@ class ShortcutRouteTest {
     }
 
     private class FakeMemory(override var ours: Boolean = false, var works: Boolean = true) : ShortcutRoute.Memory {
+        override var worked = false
         override fun save(ours: Boolean): Boolean { if (works) this.ours = ours; return works }
     }
 
@@ -117,8 +120,14 @@ class ShortcutRouteTest {
         assertFalse(next.turnOff())
         assertTrue(phone.grey)
         next.connect(phone::press)
-        assertTrue(next.turnOff())
+        next.turnOff()
         assertFalse(phone.grey)
+        // A press of the earlier process may still be on its way.
+        phone.enabled = "1"
+        next.turnOff()
+        assertFalse(phone.grey)
+        phone.pause(60_000)
+        assertTrue(next.turnOff())
     }
 
     @Test fun `the note is on disk before the press`() {
@@ -137,30 +146,45 @@ class ShortcutRouteTest {
         assertEquals(0, phone.presses)
     }
 
-    @Test fun `a phone that ignores the press gets one retry, and is no longer called ready`() {
+    @Test fun `a phone that ignores presses isn't called ready, but is tried again`() {
         phone.delay = null
         val route = route()
-        repeat(10) { assertFalse(route.turnOn()) }
-        assertEquals(2, phone.presses)
-        assertEquals(NEEDS_SETUP, route.availability())
-        // Setting it up again gives it a new chance.
+        assertFalse(route.turnOn())
+        assertEquals("One can get lost", READY, route.availability())
+        repeat(100) { phone.pause(5_000); assertFalse(route.turnOn()) }
+        assertEquals(4, phone.presses)
+        // The setup is right, so it must not ask for that.
+        assertEquals(NEEDS_COMPUTER, route.availability())
+        assertTrue(route.canTry())
+        route.allowOneMore()
         phone.delay = 100
-        route.settingsChanged()
+        route.turnOn()
+        assertTrue(phone.grey)
         assertEquals(READY, route.availability())
-        assertTrue(route.turnOn())
     }
 
-    @Test fun `a phone that ignores the press off gets one retry`() {
+    @Test fun `lost presses on a phone where it has worked change nothing about being ready`() {
+        val route = route()
+        route.turnOn()
+        route.turnOff()
+        phone.delay = null
+        repeat(20) { route.turnOn(); phone.pause(20_000) }
+        assertEquals(READY, route.availability())
+    }
+
+    @Test fun `a lost press off is tried again, with pauses`() {
         val route = route()
         route.turnOn()
         phone.delay = null
         repeat(10) { assertFalse(route.turnOff()) }
-        assertEquals(3, phone.presses)
+        assertEquals(2, phone.presses)
         assertTrue(memory.ours)
+        repeat(100) { phone.pause(5_000); assertFalse(route.turnOff()) }
+        assertEquals(5, phone.presses)
         // The user holds the volume keys.
         phone.enabled = "0"
         assertTrue(route.turnOff())
-        assertEquals(3, phone.presses)
+        assertEquals(5, phone.presses)
     }
 
     @Test fun `a press refused by Android doesn't count`() {
@@ -172,40 +196,30 @@ class ShortcutRouteTest {
         assertTrue(route.turnOn())
     }
 
-    @Test fun `a press that arrives after the user has left is undone`() {
-        phone.delay = 3_500
-        val route = route()
-        assertFalse(route.turnOn())
-        assertFalse(route.turnOff())
-        phone.pause(1_000)
-        assertTrue(phone.grey)
-        phone.delay = 100
-        assertTrue(route.turnOff())
-        assertFalse(phone.grey)
-    }
-
-    @Test fun `a slow press off and its retry don't leave the phone grey`() {
-        val route = route()
-        route.turnOn()
-        phone.delay = 4_000
-        assertFalse(route.turnOff())
-        // Both arrive during the second try, the first one off and the second one on again.
-        phone.delay = 1_500
-        assertFalse(route.turnOff())
-        assertTrue(phone.grey)
-        phone.delay = 100
-        assertTrue(route.turnOff())
-        assertFalse(phone.grey)
-    }
-
     @Test fun `a press that never arrives doesn't keep the note for ever`() {
         phone.delay = null
         val route = route()
         assertFalse(route.turnOn())
-        repeat(2) { assertFalse(route.turnOff()) }
+        assertFalse(route.turnOff())
+        phone.pause(60_000)
         assertTrue(route.turnOff())
         route.forget()
         assertFalse(memory.ours)
+    }
+
+    @Test fun `grey the user chooses once it has worked is no missing setup`() {
+        val route = route()
+        phone.enabled = "1"
+        assertEquals(NEEDS_SETUP, route.availability())
+        phone.enabled = "0"
+        route.turnOn()
+        assertEquals(READY, route.availability())
+        route.turnOff()
+        route.forget()
+        phone.enabled = "1"
+        assertEquals(READY, route.availability())
+        assertTrue(route.turnOff())
+        assertTrue(phone.grey)
     }
 
     @Test fun `changing the shortcut while grey stops Dimmer from pressing`() {
