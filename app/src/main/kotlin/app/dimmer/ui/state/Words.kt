@@ -1,5 +1,6 @@
 package app.dimmer.ui.state
 
+import android.os.Build
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionGroup
@@ -57,6 +58,10 @@ object Words {
         GreyscaleMode.WHOLE_APP -> "Whole app"
         GreyscaleMode.SHORT_VIDEOS -> "Only in short videos"
     }
+
+    /** What Android's own settings call the access that greyscale needs. Renamed in Android 16. */
+    fun greyscaleAccess(sdk: Int = Build.VERSION.SDK_INT): String =
+        if (sdk >= Build.VERSION_CODES.BAKLAVA) "Modes access" else "Do Not Disturb access"
 
     fun theme(mode: ThemeMode): String = when (mode) {
         ThemeMode.SYSTEM -> "Same as phone"

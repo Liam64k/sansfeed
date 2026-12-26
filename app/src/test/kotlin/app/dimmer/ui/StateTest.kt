@@ -54,6 +54,11 @@ class StateTest {
 
     // Words
 
+    @Test fun `greyscale access has the name Android gives it`() {
+        assertEquals("Do Not Disturb access", Words.greyscaleAccess(sdk = 35))
+        assertEquals("Modes access", Words.greyscaleAccess(sdk = 36))
+    }
+
     @Test fun `times read naturally`() {
         assertEquals(
             listOf("5 min", "45 min", "1 hour", "1 hour 30 min", "2 hours", "4 hours"),

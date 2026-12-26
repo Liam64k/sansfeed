@@ -135,7 +135,7 @@ fun RulesScreen(
             label = "Greyscale",
             value = if (unsupported) "Unavailable on this phone" else shown(state.greyscale, Words::greyscale),
             note = when (state.greyscaleStatus) {
-                GreyStatus.NEEDS_ACCESS -> "Needs Do Not Disturb access"
+                GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
                 GreyStatus.MODE_OFF -> "Turned off in Android's settings"
                 GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
             }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF }
@@ -186,10 +186,10 @@ fun RulesScreen(
         Sheet.GREYSCALE_ACCESS -> {
             val off = state.greyscaleStatus == GreyStatus.MODE_OFF
             Ask(
-                title = if (off) "Turn on Dimmer's greyscale mode" else "Allow Do Not Disturb access",
+                title = if (off) "Turn on Dimmer's greyscale mode" else "Allow ${Words.greyscaleAccess()}",
                 text = if (off) "Dimmer turns the screen grey with an Android mode, and that mode is turned off. " +
                     "Your notifications still arrive as normal."
-                else "Android turns the screen grey through Do Not Disturb. Your notifications still arrive as normal.",
+                else "Android turns the screen grey with a mode. Your notifications still arrive as normal.",
                 confirm = "Open settings",
                 dismiss = "Not now",
                 onConfirm = { close(); onOpenGreyscaleAccess() },

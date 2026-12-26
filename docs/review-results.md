@@ -70,3 +70,18 @@ Codex, on 928d836: `D:/AndroidDev/research/limits-late-review.md`. All five find
 | 10. Loading settings, unlocks and used time delays a block | only the used time |
 | 11. A slow page with a playing video is read without a rest | accepted |
 | 12. An incomplete read can end a visit | accepted |
+
+### Fourth review of the reading, on bbaca1e
+
+Codex: `D:/AndroidDev/research/reading-final-2-review.md`. Findings 1 to 4 block the merge and were checked in the code by the coordinator. Nothing found that makes blocking slower on a normal fast phone.
+
+| Finding | Decision |
+|---|---|
+| 1. Back can still close an app that opens straight on Reels after a loading page of 30 or more elements | accepted; when in doubt, cover |
+| 2. A withheld tab makes the next one count as the first, so the wrong tab is blocked | accepted |
+| 3. While the used time is still loading, a cover stays over a page that no longer has the section | accepted |
+| 4. On a slow, changing page the rests keep an old cover up | accepted |
+| 5. A read from before a page opening can still confirm a cover or Back | accepted |
+| 6. The second try for a withheld element ignores the time limit | accepted |
+| 7. An app that answers nothing is asked again without a rest | accepted |
+| 8. On a page that never stops changing, a new section can wait about 20 s for a fresh read | known gap |
