@@ -315,10 +315,11 @@ class DimmerViewModelTest {
 
     @Test fun `used today follows the calendar day`() = test {
         val model = model()
-        val seen = mutableListOf<Long>()
+        val seen = mutableListOf<Long?>()
         backgroundScope.launch(dispatcher) { model.usedToday(SocialApp.INSTAGRAM).toList(seen) }
         phone.today.value = 101L
-        assertEquals(listOf(100_000L, 101_000L), seen)
+        // Nothing is known about a day until its own number is there.
+        assertEquals(listOf(null, 100_000L, null, 101_000L), seen)
     }
 
     @Test fun `removing data empties the settings first, and only ends once everything else is gone`() = test {

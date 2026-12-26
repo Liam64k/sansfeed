@@ -267,8 +267,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         }
         composable(Route.APP) { entry ->
             val app = SocialApp.entries.find { it.name == entry.arguments?.getString("name") } ?: return@composable
-            // Null until the saved time has been read.
-            val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle<Long?>(null)
+            val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle(null)
             // Kept while the page slides away after its app was removed.
             var last by remember { mutableStateOf(appState(app, s, facts, support, used)) }
             appState(app, s, facts, support, used)?.let { last = it }

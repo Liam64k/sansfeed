@@ -191,8 +191,16 @@ class DimmerViewModel(
         null
     }
 
-    /** Follows the calendar day, so it starts again at midnight and after a clock or time zone change. */
-    fun usedToday(app: SocialApp): Flow<Long> = phone.today.flatMapLatest { day -> services().usage.used(app, day) }
+    /**
+     * Follows the calendar day, so it starts again at midnight and after a clock or time zone change. Null until
+     * the number of that day has been read.
+     */
+    fun usedToday(app: SocialApp): Flow<Long?> = phone.today.flatMapLatest { day ->
+        flow {
+            emit(null)
+            emitAll(services().usage.used(app, day))
+        }
+    }
 
     fun edit(app: SocialApp?, edit: Edit) = save { update { applyEdit(it, app, edit, support::supports) } }
 
