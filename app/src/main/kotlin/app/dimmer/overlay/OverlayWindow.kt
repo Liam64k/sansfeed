@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -43,7 +45,10 @@ internal class OverlayWindow(
 ) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private val owners = Owners()
+    private val handler = Handler(Looper.getMainLooper())
     private var backCallback: Any? = null
+    private var params: LayoutParams? = null
+    private var afterFocus: (() -> Unit)? = null
     private var opened = false
     private var closed = false
 
@@ -62,6 +67,11 @@ internal class OverlayWindow(
         override fun onAttachedToWindow() {
             super.onAttachedToWindow()
             listenForBack()
+        }
+
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            super.onWindowFocusChanged(hasFocus)
+            if (!hasFocus && afterFocus != null) focusGivenUpIn(FOCUS_SETTLE_MILLIS)
         }
 
         override fun onDetachedFromWindow() {
@@ -85,6 +95,7 @@ internal class OverlayWindow(
         return try {
             windowManager.addView(root, params)
             opened = true
+            this.params = params
             true
         } catch (e: RuntimeException) {
             // BadTokenException, or IllegalStateException while the service is shutting down.
@@ -96,6 +107,7 @@ internal class OverlayWindow(
 
     fun update(params: LayoutParams) {
         if (closed) return
+        this.params = params
         try {
             windowManager.updateViewLayout(root, params)
         } catch (e: IllegalArgumentException) {
@@ -103,6 +115,35 @@ internal class OverlayWindow(
             release()
             onGone()
         }
+    }
+
+    /**
+     * Lets the app underneath have key input while this window still covers it, then runs [then].
+     * A Back press sent sooner is lost, because Android moves the focus a few frames later.
+     */
+    fun giveUpFocus(then: () -> Unit) {
+        val params = params ?: return
+        afterFocus = then
+        focusGivenUpIn(FOCUS_TIMEOUT_MILLIS)
+        update(params.apply { flags = flags or LayoutParams.FLAG_NOT_FOCUSABLE })
+    }
+
+    /** Undoes [giveUpFocus] if its callback hasn't run yet. */
+    fun takeFocusBack() {
+        val params = params ?: return
+        if (afterFocus == null) return
+        afterFocus = null
+        handler.removeCallbacksAndMessages(null)
+        update(params.apply { flags = flags and LayoutParams.FLAG_NOT_FOCUSABLE.inv() })
+    }
+
+    private fun focusGivenUpIn(millis: Long) {
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({
+            val then = afterFocus
+            afterFocus = null
+            then?.invoke()
+        }, millis)
     }
 
     /** Safe to call more than once, and when the system has already removed the window. */
@@ -123,6 +164,8 @@ internal class OverlayWindow(
 
     private fun release() {
         closed = true
+        afterFocus = null
+        handler.removeCallbacksAndMessages(null)
         stopListeningForBack()
         composeView.disposeComposition()
         owners.stop()
@@ -166,6 +209,8 @@ internal class OverlayWindow(
 
     companion object {
         private const val TAG = "OverlayWindow"
+        private const val FOCUS_SETTLE_MILLIS = 50L
+        private const val FOCUS_TIMEOUT_MILLIS = 300L
 
         /**
          * Covers the whole screen, system bars included, unless the caller changes that.

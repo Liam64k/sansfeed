@@ -13,7 +13,7 @@ import app.dimmer.core.engine.Action
 
 /**
  * The full-screen pause. It takes itself down before it runs a callback, so [showing] is null by
- * then, and a Back press made by the callback reaches the app underneath instead of this window.
+ * then. onLeave runs a moment after the tap, once the app underneath can receive a Back press.
  */
 class ComposePauseOverlay(private val service: AccessibilityService) : PauseOverlay {
 
@@ -26,11 +26,17 @@ class ComposePauseOverlay(private val service: AccessibilityService) : PauseOver
 
     private var shown by mutableStateOf<Shown?>(null)
     private var window: OverlayWindow? = null
+    private var leaving = false
     private val media = MediaPause(service)
 
     override val showing: Action.ShowPause? get() = shown?.request
 
     override fun show(request: Action.ShowPause, onUnlock: () -> Unit, onLeave: () -> Unit) {
+        // A choice stands if the same app is shown again before it is carried out.
+        if (leaving && shown?.request?.target?.app != request.target.app) {
+            leaving = false
+            window?.takeFocusBack()
+        }
         shown = Shown(
             request = request,
             countdown = countdownFor(request, shown?.request, shown?.countdown, SystemClock.elapsedRealtime()),
@@ -59,17 +65,21 @@ class ComposePauseOverlay(private val service: AccessibilityService) : PauseOver
 
     private fun takeDown() {
         shown = null
+        leaving = false
         window?.close()
         window = null
     }
 
     private fun unlock() {
         val current = shown ?: return
+        if (leaving) return
         if (current.countdown.isOver(SystemClock.elapsedRealtime())) finish(current.onUnlock)
     }
 
     private fun leave() {
-        finish((shown ?: return).onLeave)
+        if (shown == null || leaving) return
+        leaving = true
+        window?.giveUpFocus { shown?.let { finish(it.onLeave) } }
     }
 
     private fun finish(callback: () -> Unit) {

@@ -61,7 +61,9 @@ internal object OverlayType {
         fontWeight = FontWeight.Normal,
         fontSize = 96.sp,
         lineHeight = 1.1.em,
+        // Digits of equal width, so the number doesn't jitter. They sit loose at this size.
         fontFeatureSettings = "tnum",
+        letterSpacing = (-0.03).em,
     )
     val secondary = TextStyle(
         fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 1.4.em,
@@ -76,7 +78,7 @@ internal object OverlaySize {
     val step = 8.dp
     val buttonHeight = 56.dp
     val buttonsMaxWidth = 320.dp
-    val buttonsMaxWidthInRow = 480.dp
+    val buttonsMaxWidthInRow = 600.dp
     val outline = 1.dp
     /** Below this window height the two buttons sit side by side so both stay on screen. */
     val shortWindow = 480.dp
