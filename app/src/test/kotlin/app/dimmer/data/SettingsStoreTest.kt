@@ -145,6 +145,11 @@ class SettingsStoreTest {
         assertEquals(false, load("""{"apps":{"x":{}},"onboardingDone":false}""").resetAfterDamage)
     }
 
+    @Test fun `an unfinished removal is remembered after a restart`() {
+        open { store -> store.update { DimmerSettings(removingData = true) } }
+        assertEquals(DimmerSettings(removingData = true), open { it.settings.first() })
+    }
+
     @Test fun `edits at the same moment are all kept`() {
         val apps = SocialApp.entries
         open { store ->

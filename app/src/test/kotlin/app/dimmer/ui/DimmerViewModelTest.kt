@@ -258,11 +258,11 @@ class DimmerViewModelTest {
         assertEquals(listOf(100_000L, 101_000L), seen)
     }
 
-    @Test fun `removing data clears the settings first, then everything else`() = test {
+    @Test fun `removing data empties the settings first, and only ends once everything else is gone`() = test {
         val model = model()
         val done = collected(model.done)
         model.removeData("page")
-        assertEquals(listOf("settings", "clear unlocks", "clear usage"), log)
+        assertEquals(listOf("settings", "clear unlocks", "clear usage", "settings"), log)
         assertEquals(DimmerSettings(), model.snapshot.value!!.settings)
         assertEquals(listOf<Done>(Done.DataRemoved("page")), done)
     }
@@ -275,8 +275,10 @@ class DimmerViewModelTest {
         model.removeData("page")
         assertEquals(listOf(Problem.DATA_NOT_REMOVED), problems)
         assertTrue(done.isEmpty())
+        assertEquals(DimmerSettings(removingData = true), store.settings.value)
         usageFailing = false
         model.removeData("page")
         assertEquals(1, done.size)
+        assertEquals(DimmerSettings(), store.settings.value)
     }
 }

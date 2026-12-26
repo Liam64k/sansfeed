@@ -116,9 +116,9 @@ object SettingsEdits {
 
     /**
      * Moves numbers to the nearest choice on offer and drops sections that belong to another app. Setting up again
-     * ends the note about damaged settings.
+     * ends the note about damaged settings. While all data is being removed, nothing else is kept.
      */
-    fun valid(s: DimmerSettings): DimmerSettings = s.copy(
+    fun valid(s: DimmerSettings): DimmerSettings = if (s.removingData) DimmerSettings(removingData = true) else s.copy(
         apps = s.apps.mapValues { (app, settings) -> valid(app, settings) },
         resetAfterDamage = s.resetAfterDamage && !s.onboardingDone,
     )
