@@ -22,9 +22,9 @@ class DimmerAccessibilityService : AccessibilityService() {
     private var running: Running? = null
 
     private inner class Running(provider: AppGraphProvider) {
-        val phone = AndroidPhone(this@DimmerAccessibilityService)
-        private val reading = Executors.newSingleThreadExecutor { Thread(it, "ScreenReader") }.asCoroutineDispatcher()
-        val session = AppSession(
+        private val reader = Executors.newSingleThreadExecutor { Thread(it, "ScreenReader") }
+        val phone = AndroidPhone(this@DimmerAccessibilityService, reader) { session.onWindows() }
+        val session: AppSession = AppSession(
             graph = provider.appGraph,
             overlays = provider.overlayFactory.create(this@DimmerAccessibilityService),
             phone = phone,
@@ -32,7 +32,7 @@ class DimmerAccessibilityService : AccessibilityService() {
             captures = provider.createCaptureSink(this@DimmerAccessibilityService),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
             saves = lastingScope,
-            readContext = reading,
+            readContext = reader.asCoroutineDispatcher(),
         )
         private val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = when (intent.action) {
@@ -72,7 +72,7 @@ class DimmerAccessibilityService : AccessibilityService() {
             attempt("Stopping") { session.stop() }
             attempt("Leaving calls") { stopCallUpdates() }
             attempt("Leaving the clock and screen") { stopReceiver() }
-            attempt("Ending the reader") { reading.close() }
+            attempt("Ending the reader") { reader.shutdown() }
         }
     }
 
