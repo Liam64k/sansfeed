@@ -27,7 +27,10 @@ import app.dimmer.core.screen.Bounds
  *
  * The status bar and navigation buttons are never covered.
  */
-class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverlay {
+class WindowCoverOverlay(
+    private val service: AccessibilityService,
+    private val theme: OverlayTheme = OverlayTheme(),
+) : CoverOverlay {
     private var covers = emptyList<Cover>()
 
     override fun show(areas: List<CoverArea>) {
@@ -66,7 +69,7 @@ class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverl
         ).apply { place(region) }
 
         private val window = OverlayWindow(service, onGone = { covers = covers - this }) {
-            CoverContent(OverlayText.blocked(section))
+            CoverContent(OverlayText.blocked(section), theme.colors())
         }
 
         val isOpen: Boolean get() = window.isOpen
@@ -94,8 +97,7 @@ private fun LayoutParams.place(area: Bounds) {
 }
 
 @Composable
-private fun CoverContent(text: String) {
-    val colors = overlayColors()
+private fun CoverContent(text: String, colors: OverlayColors) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()

@@ -15,7 +15,10 @@ import app.dimmer.core.engine.Action
  * The full-screen pause. It takes itself down before it runs a callback, so [showing] is null by
  * then. onLeave runs a moment after the tap, once the app underneath can receive a Back press.
  */
-class ComposePauseOverlay(private val service: AccessibilityService) : PauseOverlay {
+class ComposePauseOverlay(
+    private val service: AccessibilityService,
+    private val theme: OverlayTheme = OverlayTheme(),
+) : PauseOverlay {
 
     private data class Shown(
         val request: Action.ShowPause,
@@ -53,7 +56,7 @@ class ComposePauseOverlay(private val service: AccessibilityService) : PauseOver
 
     private fun openWindow() {
         val opened = OverlayWindow(service, onBack = ::leave, onGone = ::hide) {
-            shown?.let { PauseScreen(it.request, it.countdown, onOpen = ::unlock, onLeave = ::leave) }
+            shown?.let { PauseScreen(it.request, it.countdown, ::unlock, ::leave, theme.colors()) }
         }
         if (opened.open(windowParams())) {
             window = opened
