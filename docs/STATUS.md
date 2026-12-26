@@ -9,7 +9,7 @@ Updated: 25 December 2026, 23:54
 | 1 Decision engine | merged, 58 tests pass | done | main |
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules, first four apps | running | subagent | t2-rules |
-| 3 Rules, other five apps | waits for 2 | not started | |
+| 3 Rules, other five apps | research done, Codex is preparing test screens, rules wait for 2 | Codex | t3-rules |
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
