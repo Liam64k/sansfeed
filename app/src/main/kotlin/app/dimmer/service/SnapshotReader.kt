@@ -22,24 +22,29 @@ internal interface UiNode {
     fun child(index: Int): UiNode?
 }
 
+/** What was read of a window. The snapshot is complete if the reader got to the end of the page. */
+internal class Reading(
+    val snapshot: ScreenSnapshot,
+    /** The app counted elements that it then didn't have. What isn't in the snapshot may be there. */
+    val hasGaps: Boolean = false,
+)
+
 /**
- * Copies the screen level by level, so a long list can't use up the limit before the tabs below it are reached.
+ * Copies the screen level by level, so a long list can't use up the time before the tabs below it are reached.
  * It never asks for text, and leaves out the label of anything the user types in.
  */
 internal class SnapshotReader(
     private val now: () -> Long,
-    private val maxNodes: Int = 600,
-    private val maxLevels: Int = 60,
-    /** An app that is slow to answer must not hold up the next read. */
-    private val maxMillis: Long = 400,
+    /** Only against a page that never ends. Real ones have a few hundred elements and up to about 40 levels. */
+    private val maxNodes: Int = 3_000,
+    private val maxLevels: Int = 200,
+    /** An app that is slow to answer must not hold up the reader for good. */
+    private val maxMillis: Long = 5_000,
 ) {
     /**
      * Reads a window that is in front. If its top element says it is invisible, Android's remembered copy is out of
      * date, so it is asked once more. [top] gives that element, without using the copy when told so.
      * When it is still invisible the snapshot is incomplete, because nothing was learned.
-     *
-     * Without the copy a big page can take longer than [maxMillis]. What was read by then is in the copy again, so a
-     * second try from there gets further.
      */
     fun readWindow(
         fresh: Boolean,
@@ -49,15 +54,12 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
-    ): ScreenSnapshot? {
-        fun readFrom(root: UiNode) = read(root, packageName, appVersion, window, windowClass, keepGoing)
-
-        val remembered = if (fresh) null else top(false) ?: return null
-        if (remembered?.visible == true) return readFrom(remembered)
-        val startedAt = now()
-        val shot = readFrom(top(true) ?: return null)
-        if (shot.complete || now() - startedAt < maxMillis || !keepGoing()) return shot
-        return top(false)?.let(::readFrom) ?: shot
+    ): Reading? {
+        // The call that is running can't be stopped, but no other starts after this.
+        val stopAt = now() + maxMillis
+        val first = top(fresh) ?: return null
+        val root = if (fresh || first.visible || now() >= stopAt || !keepGoing()) first else top(true) ?: return null
+        return read(root, packageName, appVersion, window, windowClass, keepGoing, stopAt)
     }
 
     fun read(
@@ -67,12 +69,13 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
-    ): ScreenSnapshot {
-        val stopAt = now() + maxMillis
+        stopAt: Long = now() + maxMillis,
+    ): Reading {
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)
         var complete = top.node.visible
+        var hasGaps = false
         var level = listOf(top)
         var depth = 1
         copying@ while (level.isNotEmpty()) {
@@ -90,9 +93,19 @@ internal class SnapshotReader(
                         break@copying
                     }
                     asked++
-                    val child = parent.source.child(index)
+                    var child = parent.source.child(index)
                     if (child == null) {
-                        complete = false
+                        if (now() >= stopAt || !keepGoing()) {
+                            complete = false
+                            break@copying
+                        }
+                        // It can be gone for a moment while the page changes.
+                        child = parent.source.child(index)
+                    }
+                    if (child == null) {
+                        hasGaps = true
+                        // Rules can ask for the first tab, so the ones after it keep their places.
+                        parent.children += null
                         continue
                     }
                     val copy = Copy(child)
@@ -103,7 +116,7 @@ internal class SnapshotReader(
             level = next
             depth++
         }
-        return ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass)
+        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass), hasGaps)
     }
 
     private class Copy(val source: UiNode) {
@@ -117,13 +130,15 @@ internal class SnapshotReader(
             scrollable = source.scrollable,
             clickable = source.clickable,
         )
-        val children = mutableListOf<Copy>()
+        /** Null for one that is missing. */
+        val children = mutableListOf<Copy?>()
 
-        fun build(): ScreenNode = if (children.isEmpty()) node else node.copy(children = children.map { it.build() })
+        fun build(): ScreenNode = if (children.isEmpty()) node else node.copy(children = children.map { it?.build() ?: MISSING })
     }
 
     private companion object {
         /** Rules match how a label starts. The rest could be someone's post. */
         const val MAX_LABEL = 80
+        val MISSING = ScreenNode(visible = false)
     }
 }

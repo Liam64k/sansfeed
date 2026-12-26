@@ -10,6 +10,8 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
@@ -23,20 +25,29 @@ import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.overlay.CoverOverlay
 import app.dimmer.overlay.PauseOverlay
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.Semaphore
+import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 
 internal const val INSTAGRAM = "com.instagram.android"
 internal const val YOUTUBE = "com.google.android.youtube"
@@ -74,10 +85,54 @@ internal class Harness(
     private val dispatcher = StandardTestDispatcher(scheduler)
     private fun newScope() = CoroutineScope(dispatcher + SupervisorJob() + CoroutineExceptionHandler { _, e -> problems += e })
 
+    /**
+     * Reads a [SlowPage] on a thread of its own that sleeps on the test's clock. Meanwhile the test goes on, like the
+     * main thread of a phone. Only one of the two ever runs.
+     */
+    private inner class Reader : CoroutineDispatcher() {
+        private inner class Turn { val mine = Semaphore(0); val over = Semaphore(0) }
+        private val turn = ThreadLocal<Turn>()
+        private val alarms = newScope()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (phone.page == null) return dispatcher.dispatch(context, block)
+            val new = Turn()
+            thread(isDaemon = true) {
+                new.mine.acquire()
+                turn.set(new)
+                try { block.run() } finally { new.over.release() }
+            }
+            alarms.launch { run(new) }
+        }
+
+        private fun run(turn: Turn) { turn.mine.release(); turn.over.acquire() }
+
+        fun sleep(millis: Long) {
+            val mine = turn.get()!!
+            alarms.launch { delay(millis); run(mine) }
+            mine.over.release()
+            mine.mine.acquire()
+        }
+    }
+    private val reader = Reader()
+
+    /** Until then the main thread is held up by something else, and what other threads send it has to wait. */
+    var mainBusyUntil = 0L
+
+    @OptIn(InternalCoroutinesApi::class)
+    private inner class Main : CoroutineDispatcher(), Delay by dispatcher as Delay {
+        private val alarms = newScope()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val wait = mainBusyUntil - scheduler.currentTime
+            if (wait <= 0) dispatcher.dispatch(context, block) else alarms.launch { kotlinx.coroutines.delay(wait); block.run() }
+        }
+    }
+    private val main = Main()
+
     inner class Clock : SessionClock {
         var zoneNow = zone
         var wallOffset = LocalDateTime.parse(this@Harness.startAt).atZone(zone).toInstant().toEpochMilli() - BOOTED
-        override fun elapsed() = BOOTED + scheduler.currentTime + phone.spent
+        override fun elapsed() = BOOTED + scheduler.currentTime
         override fun wall() = elapsed() + wallOffset
         override fun zone() = zoneNow
     }
@@ -92,13 +147,11 @@ internal class Harness(
         var sections = listOf<Detection>()
         /** What Android remembers, when that is out of date. Only a fresh read finds [sections]. */
         var sectionsRemembered: List<Detection>? = null
-        /** Time that reading slow pages has taken, which the scheduler knows nothing about. */
-        val spent get() = pages.sumOf { it.spent }
-        private val pages = mutableSetOf<SlowPage>()
-        /** Used instead of [screen] and read by the real reader. [sections] are found once the element "section" was read. */
+        /** Used instead of [screen] and [sections]: the real reader reads it, and the shipped rules judge it. */
         var page: SlowPage? = null
-            set(value) { field = value; value?.let(pages::add) }
+            set(value) { field = value; value?.sleep = reader::sleep }
         var complete = true
+        var hasGaps = false
         var screen = ScreenNode(children = List(40) { ScreenNode() })
         var windowClass: String? = "MainActivity"
         var readable = true
@@ -116,6 +169,8 @@ internal class Harness(
         override fun usable() = usable
         override fun windows(look: Look): List<WindowFacts> {
             windowLooks++
+            // Windows and elements are remembered together, so asking for a fresh list forgets both.
+            if (look != Look.QUICK) page?.forget()
             val real = (if (look != Look.QUICK) windowsWhenFresh else null) ?: windows
             if (pause.showing == null) return real
             if (pause.leaving) return listOf(ownOverlay(focused = false)) + real
@@ -123,21 +178,23 @@ internal class Harness(
         }
         override fun call() = call
         override fun isHome(packageName: String) = packageName == LAUNCHER
-        override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+        override fun capture(
+            window: AppWindow,
+            fresh: Boolean,
+            keepGoing: () -> Boolean,
+        ): Reading? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
-            page?.let { page ->
-                val shot = SnapshotReader({ clock.elapsed() }).readWindow(
+            if (readable) page?.let { page ->
+                return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
                 )
-                detected = if (shot != null && shot.root.children.any { it.viewId == "section" }) sections else emptyList()
-                return shot
             }
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections
             duringRead()
-            return snapshot.takeIf { readable }
+            return Reading(snapshot, hasGaps).takeIf { readable }
         }
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         override fun back() {
@@ -322,7 +379,11 @@ internal class Harness(
         override val greyscale get() = grey
         override val detector = SectionDetector {
             detectedIn += it.packageName
-            if (detectorFails) error("bad rule") else detected
+            when {
+                detectorFails -> error("bad rule")
+                phone.page != null -> shipped.detect(it)
+                else -> detected
+            }
         }
         private val real = DefaultDecisionEngine()
         override val engine = app.dimmer.core.engine.DecisionEngine { decisions++; real.decide(it) }
@@ -331,7 +392,7 @@ internal class Harness(
     var session = newSession()
 
     private fun newSession() = AppSession(
-        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, dispatcher,
+        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope() + main, saves, reader,
     )
 
     fun now() = scheduler.currentTime
@@ -388,38 +449,85 @@ internal class Harness(
 internal fun blocked(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.BLOCK })
 internal fun waiting(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.WAIT })
 
-/** A page of an app that takes [millisEach] to answer for every element that Android has no copy of. */
+private val shipped = RuleDetector(RuleSet.bundled())
+
+/**
+ * A page of Instagram with [size] elements below the top one, that takes [millisEach] to answer for every element
+ * that Android has no copy of. It is the Reels tab, the feed, or a page the rules don't know.
+ */
 internal class SlowPage(
     private val size: Int,
-    private val millisEach: Long,
+    var millisEach: Long,
     private val visibleFrom: Long = 0L,
+    /** Where the video is. The tabs come first. */
     private val sectionAt: Int = size - 1,
+    /** Whether it is Reels now. Android's copy can still say otherwise. */
+    var hasSection: Boolean = true,
+    private val isFeed: Boolean = false,
+    /** Elements that don't exist for now, although their parent counts them. */
+    var missing: Set<Int> = emptySet(),
+    /** Window checks forget Android's copy this often, also in the middle of a read. */
+    private val forgottenEvery: Long = Long.MAX_VALUE,
 ) {
+    /** How long it has been read in all. */
     var spent = 0L
-    private val copied = mutableSetOf<Int>()
+    var asked = 0
+    var sleep: (Long) -> Unit = {}
+    private val copied = mutableMapOf<Int, Element>()
     private var rememberedVisible: Boolean? = null
+    private var forgottenAt = 0L
 
-    fun top(fresh: Boolean, now: Long): UiNode {
-        if (fresh) { copied.clear(); rememberedVisible = null }
+    /** The app takes this long, and then gives nothing at all. */
+    var refusesAfter: Long? = null
+
+    fun top(fresh: Boolean, now: Long): UiNode? {
+        if (fresh) forget()
+        refusesAfter?.let { spent += it; sleep(it); return null }
         val visible = rememberedVisible ?: (now >= visibleFrom).also { rememberedVisible = it }
-        return Element("root", size, visible)
+        return Element("root", SCREEN, size, visible)
     }
 
-    /** The app reports a change, after which Android asks for a few elements again. */
-    fun changed() { copied -= setOf(1, 2, 3) }
+    fun forget() { copied.clear(); rememberedVisible = null }
 
-    private inner class Element(name: String, override val childCount: Int, override val visible: Boolean = true) : UiNode {
-        override val resourceName = "app:id/$name"
+    /** The app reports a change, after which Android asks for a few elements again, the tabs among them. */
+    fun changed() { copied -= setOf(0, 1, 2, 3) }
+
+    private fun now(index: Int) = when (index) {
+        0 -> Element("tab_bar", Bounds(0, 2211, 1080, 2337))
+        1 -> Element("clips_tab", Bounds(216, 2211, 432, 2337), selected = hasSection)
+        2 -> Element("feed_tab", Bounds(0, 2211, 216, 2337), selected = isFeed)
+        sectionAt -> when {
+            hasSection -> Element("clips_viewer_view_pager", VIDEO)
+            isFeed -> Element("sticky_header_list", VIDEO, inside = Element("list", VIDEO, scrollable = true))
+            else -> Element("list", VIDEO)
+        }
+        else -> Element("item$index", Bounds(0, 300, 1080, 400))
+    }
+
+    private inner class Element(
+        name: String,
+        override val bounds: Bounds,
+        private val children: Int = 0,
+        override val visible: Boolean = true,
+        override val selected: Boolean = false,
+        override val scrollable: Boolean = false,
+        private val inside: UiNode? = null,
+    ) : UiNode {
+        override val childCount = if (inside == null) children else 1
+        override val resourceName = "$INSTAGRAM:id/$name"
         override val className = "android.view.View"
         override val label: String? = null
         override val editable = false
-        override val bounds = SCREEN
-        override val selected = false
-        override val scrollable = false
         override val clickable = false
-        override fun child(index: Int): UiNode {
-            if (copied.add(index)) spent += millisEach
-            return Element(if (index == sectionAt) "section" else "item$index", 0)
+        override fun child(index: Int): UiNode? {
+            if (inside != null) return inside
+            if (spent - forgottenAt >= forgottenEvery) { forget(); forgottenAt = spent }
+            copied[index]?.let { return it }
+            asked++
+            spent += millisEach
+            if (millisEach > 0) sleep(millisEach)
+            if (index in missing) return null
+            return now(index).also { copied[index] = it }
         }
     }
 }

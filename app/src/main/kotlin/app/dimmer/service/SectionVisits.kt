@@ -19,10 +19,14 @@ internal class Sighting(
     val detections: List<Detection>,
     val readAt: Long,
     val windowId: Int,
-    /** It proves that sections it lacks aren't there. */
+    /** It got to the end of the page. */
     val complete: Boolean = true,
+    /** Sections it lacks may be there all the same. */
+    val hasGaps: Boolean = false,
     /** The window is one of the app's own screens, not a dialog over it. */
     val isScreen: Boolean = false,
+    /** With a slow app this can be seconds after [readAt]. */
+    val endedAt: Long = readAt,
 )
 
 /** One stay in a section, however often the detector loses sight of it for a moment. */
@@ -33,6 +37,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var region: Bounds? = null
         private set
     var regionAt = 0L
+        private set
+    var seenAt = 0L
         private set
     var backTries = 0
     val canGoBack: Boolean get() = !noMoreBack && backTries < arrival.mostBackTries
@@ -49,9 +55,10 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     fun seen(detection: Detection, sighting: Sighting) {
         this.detection = detection
         windowId = sighting.windowId
+        seenAt = sighting.endedAt
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
-            regionAt = sighting.readAt
+            regionAt = sighting.endedAt
         }
         // They got out and came straight back, so ask again instead of sending them away.
         if (missingForSure && sighting.readAt - (missingSince ?: sighting.readAt) >= LEFT_MILLIS) leavingSince = null
@@ -62,8 +69,9 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     fun missed(sighting: Sighting) {
         // A dialog in its own window says nothing about the screen behind it.
         if (sighting.windowId != windowId && !sighting.isScreen) return
+        if (!sighting.complete) return
         if (missingSince == null) missingSince = sighting.readAt
-        if (sighting.complete) missingForSure = true
+        if (!sighting.hasGaps) missingForSure = true
     }
 
     fun isOver(at: Long): Boolean {
@@ -75,7 +83,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
         const val LEFT_MILLIS = 500L
-        /** For reads that stopped early, where a missing section proves little. */
+        /** For pages with gaps, where a missing section proves little. */
         const val GONE_WHEN_UNSURE_MILLIS = 5_000L
     }
 }

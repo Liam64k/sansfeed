@@ -9,13 +9,14 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.ScreenSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
@@ -34,7 +35,11 @@ internal class AndroidPhone(
 
     private var level = Listening.NOTHING
 
-    private val owners = WindowOwners({ background.execute(it) }, { service.mainExecutor.execute(it) }) {
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val owners = WindowOwners(
+        { background.execute(it) }, { service.mainExecutor.execute(it) }, { millis, ask -> handler.postDelayed(ask, millis) },
+    ) {
         // Asking can make Android keep a copy again.
         if (level != Listening.SCREEN) attempt("Forgetting a window") { keepNothing() }
         onOwnerFound()
@@ -131,7 +136,7 @@ internal class AndroidPhone(
         launcher?.activityInfo?.packageName == packageName
     }
 
-    override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+    override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading? {
         fun top(fresh: Boolean): UiNode? {
             if (fresh) forgetWhatWasRead()
             val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null

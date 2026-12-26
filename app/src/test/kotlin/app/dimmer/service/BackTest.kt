@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -95,14 +96,14 @@ class BackTest {
         assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
     }
 
-    @Test fun `an app that can't be read is left alone after a few tries`() {
+    @Test fun `an app that can't be read is tried less and less often`() {
         val h = Harness(blockReels).start()
         h.phone.readable = false
         h.open(); h.pass(30_000)
         val before = h.phone.reads.size
         assertTrue("$before", before <= 7)
         h.pass(600_000)
-        assertEquals(before, h.phone.reads.size)
+        assertTrue("${h.phone.reads.size - before}", h.phone.reads.size - before in 10..21)
         h.phone.readable = true
         h.show(REELS); h.play(1_000)
         assertTrue("The next change is read again", h.phone.reads.size > before)
@@ -233,7 +234,7 @@ class BackTest {
         h.phone.sections = emptyList()
         h.windows(app(INSTAGRAM, id = 78)); h.play(3_000)
         h.phone.sections = listOf(REELS)
-        h.open(); h.play(300)
+        h.open(); h.play(400)
         assertEquals(3, h.phone.backs)
     }
 
