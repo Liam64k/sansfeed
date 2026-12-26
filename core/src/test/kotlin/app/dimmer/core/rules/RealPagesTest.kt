@@ -238,7 +238,7 @@ class RealPagesTest {
     }
 
     private fun MutableList<Fixture>.youtube() {
-        for (name in listOf("youtube-home", "youtube-home-landscape")) addPage(name, saved(name), YOUTUBE_HOME)
+        for (name in listOf("youtube-home", "youtube-home-landscape")) addPage(name, saved(name), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
         for (name in listOf("youtube-search-typing", "youtube-search-results", "youtube-subscriptions",
             "youtube-library", "youtube-shorts-tab-error")) addPage(name, saved(name))
         fun pivot(tab: Int) = node("pivot_bar", row(2208, 2400), node(null, row(2208, 2340),
@@ -248,14 +248,20 @@ class RealPagesTest {
         val results = node("results", row(367, 2400), type = RECYCLER, scrollable = true)
         fun home(vararg extra: ScreenNode) = screen(YOUTUBE, results, toolbar, pivot(0), *extra)
         val reel = node("reel_recycler", row(97, 2208), node("reel_player_page_container", row(97, 2208)), type = RECYCLER)
-        addPage("current home", home(), YOUTUBE_HOME)
+        addPage("current home", home(), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
         val second = Bounds(216, 2200, 432, 2400)
         val other = node("pivot_bar", row(2200, 2400), node(null, Bounds(0, 2200, 216, 2400)),
             node(null, second, node(null, second, selected = true)))
         addPage("first child of second tab", screen(YOUTUBE, other, toolbar, results))
         addPage("subscriptions", screen(YOUTUBE, results, toolbar, pivot(3)))
-        addPage("mini player", home(node("watch_player", Bounds(560, 1900, 1050, 2180))), YOUTUBE_HOME)
-        addPage("shelf", home(node("reel_recycler", row(700, 1400)), node("reel_time_bar", PHONE)), YOUTUBE_HOME)
+        // Since 21.44, Subscriptions is a tab inside Home.
+        fun subs(on: Int) = node("tabs_bar_view", row(232, 367), node("tabs_bar", row(232, 367), node(null, row(232, 367),
+            *Array(3) { node("tabs_bar_text_tab_view", Bounds(it * 200, 232, it * 200 + 200, 367), type = BUTTON, selected = it == on, clickable = true) }, type = LINEAR)))
+        addPage("home tab", home(subs(0)), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
+        addPage("subs tab", home(subs(1)))
+        addPage("older subscriptions", home(node("mysubs_filter_bar", row(232, 367))))
+        addPage("mini player", home(node("watch_player", Bounds(560, 1900, 1050, 2180))), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
+        addPage("shelf", home(node("reel_recycler", row(700, 1400)), node("reel_time_bar", PHONE)), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
         addPage("video above home", home(node("watch_player", row(97, 705))))
         addPage("full screen video", screen(YOUTUBE, node("watch_player", PHONE)))
         addPage("tablet comments", screen(YOUTUBE, reel,
@@ -355,7 +361,7 @@ class RealPagesTest {
 
     private fun MutableList<Fixture>.overlays() {
         fun over(section: Section, vararg ids: String) {
-            val base = first { it.expected == listOf(section) && it.page.window == PHONE }.page
+            val base = first { section in it.expected && it.page.window == PHONE }.page
             for (id in ids) addPage("$id over $section", base.beside(node(id, PHONE)))
             addPage("typing over $section", base.beside(node(null, row(1200, 1330), type = EDIT_TEXT)))
         }
@@ -405,9 +411,9 @@ class RealPagesTest {
                         variant == Variant.CUT_OFF -> emptyList()
                         page == SPOTLIGHT -> listOf(SNAPCHAT_SPOTLIGHT)
                         page == STORIES -> listOf(SNAPCHAT_STORIES)
-                        page == FOR_YOU && variant != Variant.GERMAN -> listOf(X_HOME, X_FOR_YOU)
+                        page == FOR_YOU -> listOf(X_HOME, X_FOR_YOU)
                         page in listOf(FOR_YOU, FOLLOWING, SCROLLED, LABEL_IN_CONTENT) -> listOf(X_HOME)
-                        app == SocialApp.REDDIT && page == HOME -> listOf(REDDIT_HOME)
+                        app == SocialApp.REDDIT && page == HOME -> listOf(REDDIT_HOME, REDDIT_SUGGESTED)
                         app == SocialApp.REDDIT && page == VIDEO_FEED -> listOf(REDDIT_VIDEOS)
                         app == SocialApp.PINTEREST && page == HOME -> listOf(PINTEREST_HOME)
                         app == SocialApp.THREADS && page in listOf(HOME, LINKED_POST) -> listOf(THREADS_HOME)

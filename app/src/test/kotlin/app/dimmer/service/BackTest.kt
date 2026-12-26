@@ -4,7 +4,6 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -37,7 +36,6 @@ class BackTest {
         h.play(60_000)
         assertEquals(2, h.phone.backs)
         assertTrue(h.cover.areas.isEmpty())
-        assertEquals(0, h.phone.homes)
     }
 
     @Test fun `the second try waits for the screen to settle and is judged on a newer read`() {
@@ -110,15 +108,17 @@ class BackTest {
         assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
     }
 
-    @Test fun `a read that is waiting is dropped when no setting needs it any more`() {
+    @Test fun `when nothing is blocked any more, only the slow reads for usage are left`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000)
         h.session.onContent(INSTAGRAM); h.pass(0)
         h.session.onContent(INSTAGRAM)
         val before = h.phone.reads.size
         h.change { app.dimmer.core.model.AppSettings() }
-        h.pass(5_000)
-        assertEquals(before, h.phone.reads.size)
+        h.play(10_000)
+        assertEquals(0, h.phone.backs)
+        // One was already planned.
+        assertTrue("${h.phone.reads.size - before}", h.phone.reads.size - before in 5..6)
     }
 
     @Test fun `coming back to the section later gets new tries`() {
@@ -209,7 +209,6 @@ class BackTest {
         h.phone.sections = listOf(REELS_NO_REGION)
         h.open(); h.play(10_000)
         assertEquals(0, h.phone.backs)
-        assertEquals(0, h.phone.homes)
     }
 
     @Test fun `a dialog over the section gives no new tries`() {
@@ -379,16 +378,15 @@ class BackTest {
         h.detectorFails = true
         h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
         assertEquals(0, h.phone.backs)
-        assertNull(h.pause.showing)
     }
 
     @Test fun `ringing holds everything until it stops`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000)
-        h.phone.call = CallState.RINGING
+        h.phone.ringing = true
         h.show(REELS); h.play(5_000)
         assertEquals(0, h.phone.backs)
-        h.phone.call = CallState.NONE
+        h.phone.ringing = false
         h.phone.onBack = { h.show() }
         h.play(1_500)
         assertEquals(1, h.phone.backs)

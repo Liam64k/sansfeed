@@ -26,7 +26,7 @@ class RuleSetTest {
     @Test fun `sections without a safe marker have no rule, so the app can leave them out`() = assertEquals(
         setOf(
             Section.INSTAGRAM_LIVE, Section.INSTAGRAM_SHOP, Section.TIKTOK_EXPLORE, Section.TIKTOK_SHOP,
-            Section.YOUTUBE_SHORTS_BUTTON, Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_SUGGESTED,
+            Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_SUGGESTED,
         ),
         Section.entries.filterNot { bundled.supports(it) }.toSet(),
     )

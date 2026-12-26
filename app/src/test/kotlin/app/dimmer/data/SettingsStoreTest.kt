@@ -215,22 +215,23 @@ class SettingsStoreTest {
         assertEquals(
             listOf(Schedule(1, setOf(Weekday.TUESDAY), 60, 120, sections = setOf(Section.REDDIT_HOME))),
             schedules(
-                """{"id":1,"days":["tue","MONDAY","someday",1,null],"start":60,"end":120,"apps":null,
+                """{"id":1,"days":["tue","MONDAY","someday",1,null],"start":60,"end":120,"apps":null,"enabled":true,
                     "sections":["reddit_home","reddit_home","reddit_answers",{},null]}""",
             ),
         )
         assertEquals(
             "lists that can't be read", listOf(Schedule(1, emptySet(), 60, 120)),
-            schedules("""{"id":1,"days":"mon","start":60,"end":120,"apps":null,"sections":7,"greyscale":[],"enabled":null}"""),
+            schedules("""{"id":1,"days":"mon","start":60,"end":120,"apps":null,"sections":7,"greyscale":[],"enabled":true}"""),
         )
     }
 
-    @Test fun `times out of range are brought into range when read and when saved`() {
+    @Test fun `a schedule with times out of range is dropped, and saved ones are brought into range`() {
         fun times(start: String, end: String) =
             schedules("""{"id":1,"start":$start,"end":$end,"apps":null}""").single().let { it.start to it.end }
-        assertEquals(0 to 1439, times("-5", "1440"))
-        assertEquals(1439 to 0, times("99999999999", "-1e300"))
-        assertEquals(540 to 1439, times("540.9", "1e999"))
+        assertEquals(540 to 1439, times("540.9", "1439"))
+        // Two of them brought into range could be equal, and that means all day.
+        for ((start, end) in listOf("-5" to "60", "60" to "1440", "2000" to "2100", "99999999999" to "-1e300", "1e999" to "1"))
+            assertEquals("$start $end", emptyList<Schedule>(), schedules("""{"id":1,"start":$start,"end":$end,"apps":null,"enabled":true}"""))
         file.delete()
         open { store -> store.update { DimmerSettings(schedules = listOf(Schedule(1, start = -1, end = 5000))) } }
         assertEquals(listOf(Schedule(1, start = 0, end = 1439)), open { it.settings.first() }.schedules)

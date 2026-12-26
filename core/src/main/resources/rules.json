@@ -259,9 +259,25 @@
           ]
         },
         {
+          "section": "youtube_shorts_button",
+          "proven": false,
+          "evidence": [
+            "Shorts, the second button in pivot_bar, named the same in English, Indonesian and Portuguese: captures of 21.44, 21.49.124 and 21.50.522. Only phones held upright"
+          ],
+          "rules": [
+            {
+              "escape": "COVER",
+              "all": [{ "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} }],
+              "region": { "of": { "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} } }
+            }
+          ]
+        },
+        {
           "section": "youtube_home",
           "proven": false,
           "evidence": [
+            "tabs_bar_text_tab_view, Subs as the second tab inside Home: Scroll-Sloth capture of 21.44. That it is marked as selected: one project, no capture",
+            "mysubs_filter_bar on Subscriptions: Unscroll capture from October 2026",
             "pivot_bar, youtube_logo, toolbar_container, results: seen on 19.17.42, where Home showed an update notice and no videos; Scroll-Sloth capture of 21.41.525",
             "first item of pivot_bar selected on Home: seen on 19.17.42; Unscroll capture from October 2026",
             "watch_player, modern_miniplayer_close, floaty_close_button: resource names inside the installed YouTube 19.17.42"
@@ -281,7 +297,8 @@
                   "minWidth": 0.8,
                   "minHeight": 0.5
                 },
-                { "ids": ["search_query", "search_edit_text"] }
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "index": 1 }
               ],
               "region": {
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -289,6 +306,42 @@
                 "above": [{"ids": ["pivot_bar"]}],
                 "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
               }
+            }
+          ]
+        },
+        {
+          "section": "youtube_suggested",
+          "proven": false,
+          "evidence": [
+            "Home: see youtube_home",
+            "Subs in tabs_bar at the top: Scroll-Sloth capture of 21.44. Subscriptions in pivot_bar on older versions: Unscroll capture from October 2026. By name, because the order differs, and only in English",
+            "that they react to a press from an accessibility service: no source"
+          ],
+          "rules": [
+            {
+              "escape": "TAP",
+              "all": [
+                { "selected": true, "index": 0, "minWidth": 0.1, "parent": {"minWidth": 0.9, "parent": {"ids": ["pivot_bar"]}} },
+                { "ids": ["youtube_logo"] },
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8 },
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "index": 1 }
+              ],
+              "region": {
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["toolbar_container"]}],
+                "above": [{"ids": ["pivot_bar"]}],
+                "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
+              },
+              "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
             }
           ]
         }
@@ -781,27 +834,31 @@
           "proven": false,
           "evidence": [
             "scaffold_home_tabbed inside MainLanding, home_navigation_bar_title, and a bottom row whose first item is selected on Home: TimeHUD captures of 12.33.1; the first two also in slowth, 12.52.0",
+            "the bar and the row of tabs leave the tree while scrolling: slowth and TimeHUD captures",
             "screens left out: Search and PostDetail in Zen Mode, UserProfileScreen in SaneFeed, VideoTab and MediaGallery in Scrolless tests"
           ],
           "rules": [
             {
               "escape": "COVER",
               "all": [
-                { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} },
+                { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} }
+              ],
+              "unless": [
+                { "ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery", "NotificationTabbed", "RootDm", "message_list_v2", "xchat_conversation_list"] },
+                { "className": "android.widget.EditText" },
                 {
                   "selected": true,
-                  "index": 0,
                   "minWidth": 0.1,
                   "maxWidth": 0.3,
                   "minTop": 0.75,
                   "maxHeight": 0.2,
+                  "any": [{"index": 1}, {"index": 2}, {"index": 3}, {"index": 4}],
                   "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.75, "inside": {"ids": ["MainLanding"]} }
                 }
               ],
-              "unless": [{"ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} },
-                "above": [
+                "aboveIfShown": [
                   {
                     "minChildren": 4,
                     "minWidth": 0.9,
@@ -832,34 +889,32 @@
           "evidence": [
             "scaffold_home_tabbed inside MainLanding, home_navigation_bar_title, and a bottom row whose first item is selected on Home: TimeHUD captures of 12.33.1; the first two also in slowth, 12.52.0",
             "screens left out: Search and PostDetail in Zen Mode, UserProfileScreen in SaneFeed, VideoTab and MediaGallery in Scrolless tests",
-            "selected item labelled For you in the row at the top: TimeHUD capture of 12.33.1. English only, and gone while that row is scrolled away"
+            "For you is the first item of the scrolling row at the top, selected and not clickable, and Following the second, clickable: TimeHUD capture of 12.33.1. By place, so in any language, but only seen in English",
+            "two blockers press that second item, a third says it doesn't always work"
           ],
           "rules": [
             {
-              "escape": "COVER",
+              "escape": "TAP",
               "all": [
                 { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} },
+                { "selected": true, "index": 0, "parent": { "scrollable": true, "maxHeight": 0.15, "maxBottom": 0.4, "inside": {"ids": ["scaffold_home_tabbed"]} } }
+              ],
+              "unless": [
+                { "ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery", "NotificationTabbed", "RootDm", "message_list_v2", "xchat_conversation_list"] },
+                { "className": "android.widget.EditText" },
                 {
                   "selected": true,
-                  "index": 0,
                   "minWidth": 0.1,
                   "maxWidth": 0.3,
                   "minTop": 0.75,
                   "maxHeight": 0.2,
+                  "any": [{"index": 1}, {"index": 2}, {"index": 3}, {"index": 4}],
                   "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.75, "inside": {"ids": ["MainLanding"]} }
-                },
-                {
-                  "selected": true,
-                  "maxHeight": 0.15,
-                  "maxBottom": 0.4,
-                  "has": [{"labelPrefixes": ["For you", "For You"]}],
-                  "inside": { "ids": ["scaffold_home_tabbed"] }
                 }
               ],
-              "unless": [{"ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} },
-                "above": [
+                "aboveIfShown": [
                   {
                     "minChildren": 4,
                     "minWidth": 0.9,
@@ -880,7 +935,24 @@
                     "inside": { "ids": ["scaffold_home_tabbed"] }
                   }
                 ]
-              }
+              },
+              "tap": { "index": 1, "clickable": true, "selected": false, "parent": { "scrollable": true, "maxHeight": 0.15, "maxBottom": 0.4, "inside": {"ids": ["scaffold_home_tabbed"]} } }
+            }
+          ]
+        },
+        {
+          "section": "x_explore_button",
+          "proven": false,
+          "evidence": [
+            "second of five items in the bar below, the first selected on Home: TimeHUD capture of 12.33.1", 
+            "no capture shows the Explore page itself, which holds both Trending and search, so only its button can be hidden"
+          ],
+          "rules": [
+            {
+              "escape": "COVER",
+              "all": [{ "index": 1, "minTop": 0.75, "maxWidth": 0.3, "maxHeight": 0.2, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.75, "maxHeight": 0.2, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} }],
+              "unless": [{"className": "android.widget.EditText"}],
+              "region": { "of": { "index": 1, "minTop": 0.75, "maxWidth": 0.3, "maxHeight": 0.2, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.75, "maxHeight": 0.2, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} } }
             }
           ]
         }
@@ -911,6 +983,31 @@
                 ],
                 "aboveIfShown": [{"ids": ["bottom_nav"]}]
               }
+            }
+          ]
+        },
+        {
+          "section": "reddit_suggested",
+          "proven": false,
+          "evidence": [
+            "the feed: see reddit_home",
+            "home_tab_home and home_tab_following in home_tab_bar, where the one that is open can't be clicked: Veil capture from 14 November 2026. Not every account has them yet",
+            "that the tab reacts to a press from an accessibility service: no source"
+          ],
+          "rules": [
+            {
+              "escape": "TAP",
+              "all": [{"ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}]}, {"ids": ["home_tab_following"], "clickable": true}],
+              "unless": [{"ids": ["home_tab_following"], "selected": true}, {"ids": ["subreddit_screen_surface", "fbp_screen"]}, {"className": "android.widget.EditText"}],
+              "region": {
+                "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
+                "belowIfShown": [
+                  { "ids": ["home_revamp_m1_app_bar", "main_top_app_bar_search"] },
+                  { "minWidth": 0.9, "maxBottom": 0.25, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
+                ],
+                "aboveIfShown": [{"ids": ["bottom_nav"]}]
+              },
+              "tap": { "ids": ["home_tab_following"] }
             }
           ]
         },

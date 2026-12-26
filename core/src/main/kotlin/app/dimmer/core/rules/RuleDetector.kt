@@ -80,10 +80,12 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     fun isSmall(area: Bounds): Boolean =
         area.width.toLong() * area.height <= LARGEST_BUTTON * window.width * window.height
 
+    private fun labelIn(element: Element): String? = (element.position..element.last).firstNotNullOfOrNull { elements[it].node.label }
+
     /** The first element that matches, or the nearest one around it that can be pressed. Never a whole page. */
     fun tapTarget(match: NodeMatch): TapTarget? = find(match).firstNotNullOfOrNull { found ->
         generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.takeIf { isSmall(it.area) }
-            ?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds, label = found.node.label) }
+            ?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds, label = labelIn(found)) }
             // Without a name, anything else in its place would do as well.
             ?.takeIf { it.viewId != null || it.label != null }
     }
@@ -100,6 +102,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.labelPrefixes.isEmpty() || match.labelPrefixes.any { node.label?.startsWith(it) == true }) &&
             (match.selected == null || node.selected == match.selected) &&
             (match.scrollable == null || node.scrollable == match.scrollable) &&
+            (match.clickable == null || node.clickable == match.clickable) &&
             (match.index == null || index == match.index) &&
             (match.last == null || (index == (parent?.node?.children?.size ?: 1) - 1) == match.last) &&
             (match.minChildren == null || node.children.size >= match.minChildren) &&

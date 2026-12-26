@@ -134,6 +134,8 @@ internal class AppSession(
         var captured = false
         /** The phone is ringing. */
         var ringing = false
+        /** Nothing has happened yet that makes the last tap wrong. Also seen by the reader's thread. */
+        @Volatile var tapStands = false
         /** What [apply] went by last. */
         var settings: AppSettings? = null
         /** Since when Android can't say what is in front, or null. */
@@ -249,6 +251,7 @@ internal class AppSession(
             moved(it)
             it.turn++
             it.outdated = true
+            it.tapStands = false
             it.read = null
             hideCover(it)
             requestRead(it)
@@ -324,6 +327,7 @@ internal class AppSession(
         val before = visit.scene
         if (before == scene && visit.ringing == phone.ringing()) return
         visit.scene = scene
+        visit.tapStands = false
         visit.unclearSince = if (scene == Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
         if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
             moved(visit)
@@ -349,6 +353,7 @@ internal class AppSession(
     private fun readAfresh(visit: Visit) {
         visit.openedAt = clock.elapsed()
         visit.page++
+        visit.tapStands = false
         visit.restUntil = 0L
         visit.failedReads = 0
         visit.partialReads = 0
@@ -556,7 +561,8 @@ internal class AppSession(
     /** Something to go back to, not a start screen, an app that is still loading, or the section on its way. */
     private fun isRealScreen(visit: Visit, read: Read): Boolean =
         read.provesAbsence && isUnchanged(visit, read) && (
-            read.detections.isNotEmpty() ||
+            // The bar with its buttons can be there before anything else.
+            read.detections.any { it.section.kind != SectionKind.BUTTON } ||
                 isLoaded(visit, read) && read.snapshot?.root?.hasAtLeast(REAL_SCREEN_NODES) == true
             )
 
@@ -610,6 +616,7 @@ internal class AppSession(
         val appSettings = settingsNow(visit) ?: return
         if (appSettings != visit.settings) {
             visit.settings = appSettings
+            visit.tapStands = false
             // A schedule began or ended. Acting on it takes a read from now.
             requestRead(visit)
         }
@@ -653,6 +660,7 @@ internal class AppSession(
 
     /** The phone is ringing: nothing may be in the way. */
     private fun makeWay(visit: Visit) {
+        visit.tapStands = false
         hideCover(visit)
         // A call that is only a banner over the app changes nothing.
         if (!mayBeGrey(sceneNow(visit))) setGrey(false)
@@ -686,16 +694,14 @@ internal class AppSession(
         if (read?.snapshot == null) return usage.section?.takeIf {
             clock.elapsed() - (visit.sections[it]?.seenAt ?: 0L) < SECTION_COUNTS_UNSEEN_MILLIS
         }
-        // The page under it is not in use either.
-        if (visit.covered.any { it.kind == SectionKind.SUGGESTED }) return null
         val seen = read.detections.filter { it.section.kind == SectionKind.PAGE }
         // A viewer lies over the page it was opened from.
         val top = seen.firstOrNull { it.escape == Escape.GO_BACK } ?: seen.firstOrNull()
-        if (top != null) return top.section.takeUnless { it in visit.covered }
+        // The cover of a suggested feed lies over the feed it is part of.
+        val underCover = top?.escape != Escape.GO_BACK && visit.covered.any { it.kind == SectionKind.SUGGESTED }
+        if (top != null) return top.section.takeUnless { it in visit.covered || underCover }
         // The detector can lose it for a moment.
-        val last = usage.section ?: return null
-        val gone = read.provesAbsence && visit.sections[last]?.isOver(clock.elapsed()) != false
-        return last.takeUnless { gone || it in visit.covered }
+        return usage.section?.takeUnless { it in visit.covered || visit.sections[it]?.isOver(clock.elapsed()) != false }
     }
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
@@ -835,14 +841,14 @@ internal class AppSession(
         val stay = surelyIn(visit, tap.section, tap.fallback, scene, justRead) ?: return
         stay.taps++
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
-        val turn = visit.turn
-        val page = visit.page
+        visit.tapStands = true
         visit.scope.launch {
-            val press = withContext(readContext) { attempt("Finding a tab", null) { phone.find(scene.window, tap.target) } }
+            val press = withContext(readContext) { attempt("Finding a tab", null) { if (visit.tapStands) phone.find(scene.window, tap.target) else null } }
             // Looking for it takes a moment, in which anything can have happened.
-            val same = visit === this@AppSession.visit && visit.turn == turn && visit.page == page &&
+            val same = visit === this@AppSession.visit && visit.tapStands &&
                 settingsNow(visit)?.blocks(tap.section) == true && inFront(visit, Look.BEFORE_ACTING) == scene
             if (press != null && same && attempt("Pressing a tab", false) { press() }) pressed(visit, tap)
+            // A slow app takes the press late, and what was read until then says nothing.
             visit.settledAt = clock.elapsed() + SETTLE_MILLIS
             readWhenSettled(visit)
         }
@@ -926,9 +932,10 @@ internal class AppSession(
             usage.millisUntilSave(),
             // Counted from the time that was decided for, so a change right after it isn't missed.
             Schedules.nextChange(settings?.schedules.orEmpty(), visit.decidedAt)?.let { Duration.between(clock.now(), it).toMillis() + 1 },
-            usage.section?.let { visit.sections[it] }?.overAt()?.let { it - now }?.takeIf { it > 0 },
             visit.unclearSince?.let { it + UNCLEAR_LASTS_MILLIS - now }?.takeIf { it > 0 },
             visit.covered.mapNotNull { visit.sections[it] }.minOfOrNull { coverEnds(visit, it) - now },
+            // On a still page nothing else would end the time counted for a section that is gone.
+            usage.section?.let { visit.sections[it]?.overAt }?.let { it - now }?.takeIf { it > 0 },
             UNSURE_CHECK_MILLIS.takeIf { grey && visit.read?.complete == false },
         ).min().coerceAtLeast(if (visit.covered.isEmpty()) SHORTEST_IDLE_WAKE_MILLIS else SHORTEST_WAKE_MILLIS)
         visit.wake?.cancel()

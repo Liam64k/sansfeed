@@ -56,6 +56,6 @@ class CatalogTest {
     @Test fun `groups start with short videos, then other pages, then the switches`() {
         assertEquals(SectionGroup.SHORT_VIDEOS, SectionGroup.all.first().displayName)
         assertEquals(SectionGroup.all.map { it.kind }.sorted(), SectionGroup.all.map { it.kind })
-        assertEquals(listOf(SectionGroup.SUGGESTED, SectionGroup.BUTTONS, "Map button"), SectionGroup.all.takeLast(3).map { it.displayName })
+        assertEquals(listOf(SectionGroup.SUGGESTED, SectionGroup.BUTTONS, "Map button", "Explore button"), SectionGroup.all.takeLast(4).map { it.displayName })
     }
 }

@@ -76,7 +76,7 @@ class YouTubeRulesTest {
 
     @Test fun `a shorts shelf and progress bar are not the player`() {
         val shelf = node("reel_recycler", row(700, 1400), type = RECYCLER)
-        assertEquals(listOf(Section.YOUTUBE_HOME), home(shelf, node("reel_time_bar", PHONE)).sections())
+        assertEquals(listOf(Section.YOUTUBE_HOME, Section.YOUTUBE_SUGGESTED), home(shelf, node("reel_time_bar", PHONE)).sections())
     }
 
     @Test fun `shorts comments are left alone`() {

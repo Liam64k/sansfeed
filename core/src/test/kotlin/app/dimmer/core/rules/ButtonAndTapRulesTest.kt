@@ -94,4 +94,46 @@ class ButtonAndTapRulesTest {
         val found = assertFinds(Section.TIKTOK_SUGGESTED, forYou("Følger", "For deg"), "Følger")
         assertEquals(null, found.tap)
     }
+
+    // The others
+
+    @Test fun `YouTube's Shorts button and Subscriptions`() {
+        val names = listOf("Home", "Shorts", "Create", "Subscriptions", "You")
+        fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
+        val pivot = node("pivot_bar", row(2211, 2337), node(null, row(2211, 2337), *names.mapIndexed { i, name ->
+            node(null, box(i), type = BUTTON, label = name, selected = i == 0, clickable = true)
+        }.toTypedArray(), type = LINEAR))
+        val top = node("toolbar_container", row(0, 232), node("youtube_logo", Bounds(0, 97, 363, 232)))
+        val home = screen(YOUTUBE, node("results", row(367, 2400), scrollable = true), top, pivot)
+        assertEquals(box(1), home.regionOf(Section.YOUTUBE_SHORTS_BUTTON))
+        assertEquals(TapTarget(null, BUTTON, box(3), label = "Subscriptions"), home.tapFor(Section.YOUTUBE_SUGGESTED))
+        val subs = node("tabs_bar_text_tab_view", Bounds(200, 232, 400, 367), type = BUTTON, label = "Subs", clickable = true)
+        val newer = screen(YOUTUBE, top, node("tabs_bar", row(232, 367), subs), home.root.edit { if (it.label == "Subscriptions") it.copy(label = "Other") else it })
+        assertEquals(TapTarget("tabs_bar_text_tab_view", BUTTON, subs.bounds, label = "Subs"), newer.tapFor(Section.YOUTUBE_SUGGESTED))
+    }
+
+    private val x = "com.twitter.android"
+    private fun xHome(on: Int, tabs: Int = 5) = screen(x, node("MainLanding", PHONE,
+        node("scaffold_home_tabbed", PHONE, node(null, row(261, 396), *Array(3) {
+            val box = Bounds(it * 290, 261, it * 290 + 290, 396)
+            node(null, box, node(null, box, label = listOf("Für dich", "Folge ich", "Liste")[it]), type = VIEW, selected = it == on, clickable = it != on)
+        }, scrollable = true)),
+        node(null, row(2140, 2298), *Array(tabs) { node(null, Bounds(it * 216, 2140, it * 216 + 216, 2298), selected = it == 0) })))
+
+    @Test fun `X's second tab and its Explore button`() {
+        assertEquals(TapTarget(null, VIEW, Bounds(290, 261, 580, 396), label = "Folge ich"), xHome(0).tapFor(Section.X_FOR_YOU))
+        assertEquals(emptyList<Section>(), xHome(1).detectAll().map { it.section } - listOf(Section.X_HOME, Section.X_EXPLORE_BUTTON))
+        assertEquals(Bounds(216, 2140, 432, 2298), xHome(2).regionOf(Section.X_EXPLORE_BUTTON))
+        assertEquals("with another number of buttons it could be any of them", null, xHome(0, tabs = 4).regionOf(Section.X_EXPLORE_BUTTON))
+    }
+
+    @Test fun `Reddit's Following tab`() {
+        fun home(open: String?) = screen("com.reddit.frontpage",
+            node("home_screen_surface", row(200, 2180), node("feed_lazy_column", row(200, 2180), scrollable = true)),
+            node("home_tab_bar", row(60, 200), *listOf("home_tab_home", "home_tab_following").mapIndexed { i, id ->
+                node(id, Bounds(i * 400, 60, i * 400 + 400, 200), type = VIEW, clickable = open != null && id != open)
+            }.toTypedArray()))
+        assertEquals(TapTarget("home_tab_following", VIEW, Bounds(400, 60, 800, 200)), home("home_tab_home").tapFor(Section.REDDIT_SUGGESTED))
+        for (open in listOf("home_tab_following", null)) assertEquals("$open", listOf(Section.REDDIT_HOME), home(open).sections())
+    }
 }

@@ -71,11 +71,14 @@ class OtherAppRulesTest {
         assertFinds(Section.X_HOME, xApp(0, timeline()), "tab")
     }
 
-    @Test fun `x for you is found next to home, by its English name only`() {
+    @Test fun `x for you is found next to home, by its place in any language`() {
         val both = xApp(0, timeline(xHeader(0, "For you"))).detect()
         assertEquals(listOf(Section.X_HOME, Section.X_FOR_YOU), both.map { it.section })
         assertEquals(both[0].region, both[1].region)
-        assertEquals(listOf(Section.X_HOME), xApp(0, timeline(xHeader(0, "Für dich"))).sections())
+        assertEquals(listOf(Section.X_HOME, Section.X_FOR_YOU), xApp(0, timeline(xHeader(0, "Für dich"))).sections())
+        assertEquals("Following is open", listOf(Section.X_HOME), xApp(0, timeline(xHeader(1, "For you"))).sections())
+        // While scrolling both rows are gone, and then nobody can tell which feed it is.
+        assertEquals(listOf(Section.X_HOME), screen(x, node("MainLanding", PHONE, timeline())).sections())
     }
 
     @Test fun `x timeline behind another page doesn't count`() {

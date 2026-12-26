@@ -24,11 +24,8 @@ class OtherAppScreensTest {
             for (variant in Variant.entries) {
                 val snapshot = OtherAppScreens.build(case.app, case.page, variant)
                 val expected = when (variant) {
-                    Variant.PHONE, Variant.SPLIT -> case.expected
+                    Variant.PHONE, Variant.SPLIT, Variant.GERMAN -> case.expected
                     Variant.CUT_OFF -> emptyList() // Each prefix lacks a distinguishing condition.
-                    Variant.GERMAN -> case.expected.filterNot {
-                        it == X_FOR_YOU
-                    }
                 }
                 val basis = if (variant == Variant.PHONE) case.basis else "assumption"
                 val actual = detector.detect(snapshot).map { it.section }.filter { it.kind != SectionKind.BUTTON }.sorted()
@@ -87,7 +84,7 @@ class OtherAppScreensTest {
         assumption(X, POST_OVER_FEED)
         assumption(X, LABEL_IN_CONTENT, X_HOME)
 
-        evidence(REDDIT, HOME, REDDIT_HOME)
+        evidence(REDDIT, HOME, REDDIT_HOME, REDDIT_SUGGESTED)
         assumption(REDDIT, POPULAR)
         assumption(REDDIT, VIDEO_FEED, REDDIT_VIDEOS)
         evidence(REDDIT, SUBREDDIT)

@@ -42,7 +42,7 @@ class RemoveAllDataTest {
     }
     private val usage = object : UsageStore {
         override fun use(firstDay: Long, lastDay: Long): Flow<List<Use>> = flowOf(emptyList())
-        override suspend fun add(stretches: List<Stretch>) = Unit
+        override suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean) = Unit
         override suspend fun clear() {
             if (usageFailing) throw IOException("disk full")
             hasUsage = false

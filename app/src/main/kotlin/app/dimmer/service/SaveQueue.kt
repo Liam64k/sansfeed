@@ -9,29 +9,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * Runs storage work one piece at a time in the order it was asked for, a few times if it fails. [scope] must outlive the service: work already asked for is finished after [close].
+ * Runs storage work one piece at a time in the order it was asked for. [scope] must outlive the service: work already asked for is finished after [close].
  */
-internal class SaveQueue(scope: CoroutineScope) {
+internal class SaveQueue(private val scope: CoroutineScope) {
     private val work = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     init {
         scope.launch {
             for (piece in work) {
-                // Also after the service was stopped, when nothing would come along to try it again.
-                for (wait in TRY_AGAIN_MILLIS + null) try {
+                try {
                     piece()
-                    break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     logProblem("Storage failed", e)
-                    wait?.let { delay(it) }
                 }
             }
         }
     }
 
     fun add(piece: suspend () -> Unit) { work.trySend(piece) }
+
+    /** On the thread of the scope, also after [close]. */
+    fun later(millis: Long, action: () -> Unit) { scope.launch { delay(millis); action() } }
 
     fun close() { work.close() }
 }
@@ -56,4 +56,3 @@ internal fun logProblem(what: String, error: Exception) {
 }
 
 private const val RETRY_MILLIS = 5_000L
-private val TRY_AGAIN_MILLIS = listOf(1_000L, 5_000L, 30_000L, 60_000L)

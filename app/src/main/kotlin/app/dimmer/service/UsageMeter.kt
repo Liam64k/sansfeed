@@ -21,8 +21,12 @@ internal class UsageMeter(
      */
     private data class Now(val app: SocialApp, val section: Section?, val startElapsed: Long, val startWall: Long, val zone: ZoneId)
 
+    private class Piece(val stretch: Stretch) {
+        var tries = 0
+    }
+
     private var now: Now? = null
-    private var unsaved = mutableListOf<Stretch>()
+    private var unsaved = mutableListOf<Piece>()
     private var savedAt = clock.elapsed()
     /** Goes up with every [discard], so a save that is still waiting leaves out what was removed meanwhile. */
     private val discards = mutableMapOf<SocialApp, Int>()
@@ -32,7 +36,9 @@ internal class UsageMeter(
     /** The section that is being counted, if any. */
     val section: Section? get() = now?.section
 
-    fun millisUntilSave(): Long = if (now == null) SAVE_EVERY_MILLIS else (savedAt + SAVE_EVERY_MILLIS - clock.elapsed()).coerceAtLeast(0)
+    fun millisUntilSave(): Long =
+        if (now == null && unsaved.isEmpty()) SAVE_EVERY_MILLIS
+        else (savedAt + SAVE_EVERY_MILLIS - clock.elapsed()).coerceAtLeast(0)
 
     /** From now on time counts for [section] of [app], or for the rest of it when that is null. */
     fun count(app: SocialApp, section: Section?) {
@@ -45,7 +51,8 @@ internal class UsageMeter(
 
     /** Stops counting and saves. */
     fun stop() {
-        if (now == null && unsaved.isEmpty()) return
+        // What couldn't be saved a moment ago waits, or this would use up its tries.
+        if (now == null && (unsaved.isEmpty() || millisUntilSave() > 0)) return
         cut()
         now = null
         save()
@@ -65,7 +72,7 @@ internal class UsageMeter(
     /** The app was removed. What isn't saved yet never will be, so it can't undo a "remove data". */
     fun discard(app: SocialApp) {
         if (now?.app == app) now = null
-        unsaved.removeAll { it.app == app }
+        unsaved.removeAll { it.stretch.app == app }
         discards.merge(app, 1, Int::plus)
     }
 
@@ -75,22 +82,31 @@ internal class UsageMeter(
         val duration = clock.elapsed() - done.startElapsed
         now = done.copy(startElapsed = clock.elapsed(), startWall = clock.wall(), zone = clock.zone())
         if (duration <= 0) return
-        unsaved += Stretch(done.app, done.section, done.startWall + duration, duration, done.zone)
+        unsaved += Piece(Stretch(done.app, done.section, done.startWall + duration, duration, done.zone))
     }
 
     private fun save() {
         savedAt = clock.elapsed()
-        val done = unsaved
-        if (done.isEmpty()) return
+        val pieces = unsaved
+        if (pieces.isEmpty()) return
         unsaved = mutableListOf()
         val before = discards.toMap()
         saves.add {
-            store.add(done) { app -> discards[app] == before[app] && mayWrite(app) }
+            fun wanted(app: SocialApp) = discards[app] == before[app]
+            try {
+                store.add(pieces.map { it.stretch }) { wanted(it) && mayWrite(it) }
+            } catch (e: Exception) {
+                // Goes along with the next save, or by itself if the user has left.
+                unsaved += pieces.filter { ++it.tries < MOST_TRIES && wanted(it.stretch.app) }
+                saves.later(SAVE_EVERY_MILLIS) { if (now == null) stop() }
+                throw e
+            }
         }
     }
 
     companion object {
         const val SAVE_EVERY_MILLIS = 60_000L
+        private const val MOST_TRIES = 10
         private const val CLOCK_CHANGE_MILLIS = 2_000L
     }
 }

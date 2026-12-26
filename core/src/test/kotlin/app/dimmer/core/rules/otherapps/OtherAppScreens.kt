@@ -135,7 +135,7 @@ internal object OtherAppScreens {
             val timeline = node(window, "scaffold_home_tabbed", children = buildList { // L89-92,98-99
                 if (page != SCROLLED) {
                     val left = bar.copy(right = 540)
-                    add(node(bar, children = listOf(
+                    add(node(bar, scroll = true, children = listOf(
                         node(left, selected = page == FOR_YOU, click = true,
                             children = listOf(node(left, label = "For you"))),
                         node(bar.copy(left = 540), selected = page != FOR_YOU, click = true),

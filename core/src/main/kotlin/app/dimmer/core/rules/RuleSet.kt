@@ -135,6 +135,7 @@ internal data class NodeMatch(
     val labelPrefixes: List<String> = emptyList(),
     val selected: Boolean? = null,
     val scrollable: Boolean? = null,
+    val clickable: Boolean? = null,
     /** Position among its siblings, starting at 0. */
     val index: Int? = null,
     /** Whether it comes last among its siblings. */
