@@ -55,8 +55,9 @@ class DefaultDecisionEngine : DecisionEngine {
         val greyscale = when (settings.greyscale) {
             GreyscaleMode.OFF -> false
             GreyscaleMode.WHOLE_APP -> true
-            // Turning grey while already leaving would only flash.
-            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && detections.any { it.section.isShortVideo }
+            // Turning grey while already leaving would only flash. Blocked videos can't be watched, also under a cover.
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack &&
+                detections.any { it.section.isShortVideo && settings.modeOf(it.section) != SectionMode.BLOCK }
         }
 
         val appPauseAt = when {

@@ -220,6 +220,11 @@ class SettingsEditsTest {
             }
     }
 
+    @Test fun `while all data is being removed there are no apps and no choices`() = assertEquals(
+        DimmerSettings(removingData = true),
+        SettingsEdits.valid(with(X).copy(onboardingDone = true, accessibilityConsent = true, removingData = true)),
+    )
+
     @Test fun `out of range numbers become the nearest choice`() {
         fun fix(wait: Int, unlock: Int, limit: Int?) = SettingsEdits
             .editApp(with(X), X) { it.copy(waitSeconds = wait, unlockMinutes = unlock, dailyLimitMinutes = limit) }.of(X)

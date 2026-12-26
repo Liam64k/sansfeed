@@ -23,10 +23,11 @@ internal fun logStorageProblem(what: String, cause: Throwable) {
 internal suspend fun waitToRetry(attempt: Long) =
     delay((FIRST_RETRY_MILLIS shl attempt.coerceAtMost(5).toInt()).coerceAtMost(LONGEST_RETRY_MILLIS))
 
-internal fun <T> defaultsWhenCorrupted(serializer: Serializer<T>) = ReplaceFileCorruptionHandler { problem ->
-    logStorageProblem("Saved data was unreadable", problem)
-    serializer.defaultValue
-}
+internal fun <T> defaultsWhenCorrupted(serializer: Serializer<T>, replacement: T = serializer.defaultValue) =
+    ReplaceFileCorruptionHandler { problem ->
+        logStorageProblem("Saved data was unreadable", problem)
+        replacement
+    }
 
 /**
  * Tries again when the file can't be read. Watchers keep the value they have, or wait, because defaults would look

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.okio.OkioSerializer
 import androidx.datastore.core.okio.OkioStorage
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,13 +36,14 @@ fun <S, T> withFileStore(
     file: File,
     serializer: Serializer<S>,
     disk: FileSystem = FileSystem.SYSTEM,
+    whenCorrupted: ReplaceFileCorruptionHandler<S> = defaultsWhenCorrupted(serializer),
     block: suspend (DataStore<S>) -> T,
 ): T = runBlocking {
     val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     try {
         block(DataStoreFactory.create(
             OkioStorage(disk, OkioVersion(serializer)) { file.toOkioPath() },
-            defaultsWhenCorrupted(serializer),
+            whenCorrupted,
             scope = scope,
         ))
     } finally {

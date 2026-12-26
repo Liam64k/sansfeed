@@ -33,7 +33,7 @@ import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
 
 @Composable
-fun WelcomeScreen(onStart: () -> Unit) = Page(
+fun WelcomeScreen(resetAfterDamage: Boolean = false, onStart: () -> Unit) = Page(
     title = "Dimmer",
     header = {
         Text(
@@ -48,7 +48,11 @@ fun WelcomeScreen(onStart: () -> Unit) = Page(
     },
     bottom = { FilledButton("Get started", onStart, Modifier.fillMaxWidth()) },
     anchorBottom = true,
-) {}
+) {
+    if (resetAfterDamage) {
+        Paragraph("Dimmer's settings were damaged and had to be reset. Nothing is blocked until you set it up again.")
+    }
+}
 
 /** Instead of a page that stays empty when the settings can't be read. */
 @Composable

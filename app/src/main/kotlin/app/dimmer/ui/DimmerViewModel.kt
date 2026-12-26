@@ -7,6 +7,7 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.data.removeAllData
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.GreyStatus
@@ -207,11 +208,8 @@ class DimmerViewModel(
         Done.SetUp(page, agreed)
     }
 
-    /** Settings go first: from then on the service saves nothing, so nothing deleted can come back. */
     fun removeData(page: String) = submit(page, Problem.DATA_NOT_REMOVED) {
-        update { DimmerSettings() }
-        unlocks.clear()
-        usage.clear()
+        removeAllData(settings, unlocks, usage)
         Done.DataRemoved(page)
     }
 

@@ -269,7 +269,8 @@ class IndependentDecisionEngineTest {
         val grey = when (config.greyscale) {
             GreyscaleMode.OFF -> false
             GreyscaleMode.WHOLE_APP -> true
-            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && detections.any { it.section.isShortVideo }
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack &&
+                detections.any { it.section.isShortVideo && config.sections[it.section] != SectionMode.BLOCK }
         }
         Decision(action, grey)
     }

@@ -13,6 +13,7 @@ class PauseTimerTest {
     private val timer = PauseTimer()
 
     private val reels = pause(Target.Part(Section.INSTAGRAM_REELS))
+    private val stories = pause(Target.Part(Section.INSTAGRAM_STORIES))
     private val instagram = pause(Target.WholeApp(SocialApp.INSTAGRAM))
 
     private fun pause(target: Target, wait: Int = 10) =
@@ -49,6 +50,49 @@ class PauseTimerTest {
         timer.interrupted(start + 4_000)
         assertEquals(6, left(reels, start + 63_000))
         assertEquals(5, left(reels, start + 64_000))
+    }
+
+    @Test fun `an interrupted wait does not count for another section`() {
+        left(reels, start)
+        timer.interrupted(start + 9_000)
+        assertEquals(10, left(stories, start + 10_000))
+    }
+
+    @Test fun `a finished wait that was interrupted does not open another section`() {
+        left(reels, start)
+        timer.interrupted(start + 12_000)
+        assertEquals(10, left(stories, start + 13_000))
+    }
+
+    @Test fun `an interrupted wait for a section does not count for opening the whole app`() {
+        left(reels, start)
+        timer.interrupted(start + 9_000)
+        assertEquals(10, left(instagram, start + 10_000))
+    }
+
+    @Test fun `an interrupted wait for opening the whole app carries on for it, not for a section`() {
+        left(instagram, start)
+        timer.interrupted(start + 4_000)
+        assertEquals(6, left(instagram, start + 10_000))
+        timer.interrupted(start + 11_000)
+        assertEquals(10, left(reels, start + 12_000))
+    }
+
+    @Test fun `after moving to the whole app without a break, that is what an interruption remembers`() {
+        left(reels, start)
+        assertEquals(6, left(instagram, start + 4_000))
+        timer.interrupted(start + 5_000)
+        assertEquals(5, left(instagram, start + 10_000))
+        timer.interrupted(start + 10_000)
+        assertEquals(10, left(reels, start + 11_000))
+    }
+
+    @Test fun `going to another section in between does not bring back the first wait`() {
+        left(reels, start)
+        timer.interrupted(start + 4_000)
+        left(stories, start + 5_000)
+        timer.interrupted(start + 6_000)
+        assertEquals(10, left(reels, start + 7_000))
     }
 
     @Test fun `starts fresh 61 seconds after an interruption`() {

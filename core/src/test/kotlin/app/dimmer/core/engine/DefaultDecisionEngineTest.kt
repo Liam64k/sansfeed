@@ -420,10 +420,16 @@ class DefaultDecisionEngineTest {
         assertTrue(decide(paused, on(INSTAGRAM_REELS)).greyscale)
     }
 
-    @Test fun `short video greyscale does not flash while going back, but stays under a cover`() {
-        val grey = modes(INSTAGRAM_REELS to BLOCK).copy(greyscale = GreyscaleMode.SHORT_VIDEOS)
-        assertFalse(decide(grey, on(INSTAGRAM_REELS)).greyscale)
-        assertTrue(decide(grey, coverable(INSTAGRAM_REELS, region)).greyscale)
+    @Test fun `short video greyscale leaves out blocked sections, however they are blocked`() {
+        fun grey(mode: SectionMode, found: Detection) =
+            decide(modes(INSTAGRAM_REELS to mode).copy(greyscale = GreyscaleMode.SHORT_VIDEOS), found).greyscale
+        assertFalse("left with Back", grey(BLOCK, on(INSTAGRAM_REELS)))
+        assertFalse("covered", grey(BLOCK, coverable(INSTAGRAM_REELS, region)))
+        assertFalse("no area to cover", grey(BLOCK, coverable(INSTAGRAM_REELS, null)))
+        for (mode in listOf(WAIT, ALLOW)) {
+            assertTrue("$mode", grey(mode, on(INSTAGRAM_REELS)))
+            assertTrue("$mode", grey(mode, coverable(INSTAGRAM_REELS, region)))
+        }
     }
 
     @Test fun `greyscale off stays off in short videos`() =
