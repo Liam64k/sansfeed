@@ -105,12 +105,14 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
         parts = SectionGroup.all.mapNotNull { group ->
             val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
             if (here.isEmpty()) return@mapNotNull null
+            val apps = here.map { it.app }.distinct()
             PartLine(
                 key = PartKey.Group(group),
                 name = group.displayName,
                 // Clearer than leaving people to wonder which app "Popular" is in.
-                note = here.map { it.app }.distinct().singleOrNull()?.displayName,
+                note = apps.singleOrNull()?.displayName,
                 mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports)),
+                inEveryApp = apps.size == all.apps.size,
             )
         },
         partsNote = null,

@@ -47,8 +47,14 @@ sealed interface PartKey {
     data class Group(val group: SectionGroup) : PartKey
 }
 
-/** One line of Allow, Wait, Block. */
-data class PartLine(val key: PartKey, val name: String, val note: String?, val mode: Shared<SectionMode>)
+/** One line of Allow, Wait, Block. [inEveryApp] is false while an app on this page has no such part. */
+data class PartLine(
+    val key: PartKey,
+    val name: String,
+    val note: String?,
+    val mode: Shared<SectionMode>,
+    val inEveryApp: Boolean = true,
+)
 
 /** The page for one app, or for all of them when [app] is null. */
 data class RulesState(

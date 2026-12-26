@@ -3,7 +3,6 @@ package app.dimmer.ui.state
 import android.os.Build
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
-import app.dimmer.core.model.SectionGroup
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
@@ -14,6 +13,9 @@ object Words {
     const val MIXED = "Mixed"
     const val NOTHING_SET = "Everything allowed"
     const val ALL_APPS = "Change every app at once"
+    /** Letters that always fit two lines next to an icon on a phone 320 dp wide. A shortened line breaks less evenly. */
+    private const val WHOLE_LINE = 57
+    private const val SHORTENED_LINE = 54
 
     /** For when none of them is there. */
     val WORKS_WITH: String get() =
@@ -84,24 +86,32 @@ object Words {
             waitBeforeOpening = s.waitBeforeOpening,
             greyscale = greyscale(activeGreyscale(app, s, support), grey),
             limit = s.dailyLimitMinutes?.let { aDay(it) },
-        ) ?: NOTHING_SET
+        ).let(::sentence) ?: NOTHING_SET
     }
 
-    /** What every app has in common. Sections that only some apps have are left out, so it is true of all of them. */
+    /** What every app has in common. Parts that only some apps have are left out, so it is true of all of them. */
     fun summary(all: RulesState): String {
-        val videos = all.parts.filter { it.name == SectionGroup.SHORT_VIDEOS }
-        fun named(mode: SectionMode) = videos.filter { it.mode.valueOrNull == mode }.map { it.name }
+        fun named(mode: SectionMode) = all.parts.filter { it.inEveryApp && it.mode.valueOrNull == mode }.map { it.name }
+        val videosOnlyMeansNothing = all.shortVideosBlocked || all.shortVideoGreyscaleSkipsApps
         return phrases(
             blocked = named(SectionMode.BLOCK),
             waits = named(SectionMode.WAIT),
             waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
             greyscale = greyscale(
-                all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && all.shortVideosBlocked }
+                all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && videosOnlyMeansNothing }
                     ?: GreyscaleMode.OFF,
                 all.greyscaleStatus,
             ),
-            limit = all.dailyLimitMinutes.valueOrNull?.let { limitForEach(it) },
-        ) ?: ALL_APPS
+            limit = all.dailyLimitMinutes.valueOrNull?.let { "${aDay(it)} each" },
+        ).let(::inTwoLines) ?: ALL_APPS
+    }
+
+    /** Fits the narrowest phone at normal text size. What comes last gives way first, and the line says so. */
+    private fun inTwoLines(phrases: List<String>): String? {
+        val whole = sentence(phrases)
+        if (whole == null || whole.length <= WHOLE_LINE || phrases.size == 1) return whole
+        val shorter = (phrases.size - 1 downTo 1).mapNotNull { sentence(phrases.take(it) + "and more") }
+        return shorter.firstOrNull { it.length <= SHORTENED_LINE } ?: shorter.last()
     }
 
     /** Never says the screen turns grey while it can't. */
@@ -119,13 +129,14 @@ object Words {
         waitBeforeOpening: Boolean,
         greyscale: String?,
         limit: String?,
-    ): String? = listOfNotNull(
+    ): List<String> = listOfNotNull(
         blocked.takeIf { it.isNotEmpty() }?.let { "${list(it)} blocked" },
         waits.takeIf { it.isNotEmpty() }?.let { "wait before ${list(it)}" },
         "wait before opening".takeIf { waitBeforeOpening },
         greyscale,
         limit,
-    ).takeIf { it.isNotEmpty() }
-        ?.joinToString(", ")
-        ?.replaceFirstChar { it.uppercase() }
+    )
+
+    private fun sentence(phrases: List<String>): String? =
+        phrases.takeIf { it.isNotEmpty() }?.joinToString(", ")?.replaceFirstChar { it.uppercase() }
 }
