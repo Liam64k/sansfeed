@@ -18,18 +18,13 @@ import app.dimmer.core.model.ThemeMode
 import app.dimmer.ui.DimmerUi
 import app.dimmer.ui.DimmerViewModel
 import app.dimmer.ui.Phone
-import app.dimmer.ui.UiServices
-import app.dimmer.ui.standin.StandIns
 import app.dimmer.ui.theme.DimmerTheme
 
 class MainActivity : ComponentActivity() {
     private val phone by lazy { Phone(applicationContext) }
     private val model: DimmerViewModel by viewModels {
-        viewModelFactory { initializer { DimmerViewModel(phone) { services() } } }
+        viewModelFactory { initializer { DimmerViewModel(phone) { (application as DimmerApp).appGraph.uiServices() } } }
     }
-
-    /** At merge: `(application as DimmerApp).appGraph.uiServices()`. Runs in the background. */
-    private suspend fun services(): UiServices = StandIns.services(applicationContext)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

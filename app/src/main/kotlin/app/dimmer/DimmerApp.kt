@@ -10,17 +10,14 @@ import app.dimmer.service.AppGraphProvider
 import app.dimmer.service.OverlayFactory
 import app.dimmer.service.Overlays
 import app.dimmer.service.ScreenCaptureSink
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 
 class DimmerApp : Application(), AppGraphProvider {
-    private val startup = lazy { ProcessGreyscale(CoroutineScope(Dispatchers.IO)) { ModeGreyscale(this) } }
-    override val appGraph by lazy { RealAppGraph(this, startup.value) }
+    override val appGraph by lazy { RealAppGraph(this, ModeGreyscale(this)) }
 
     override fun onCreate() {
         super.onCreate()
-        // Start recovery even when no accessibility service connects.
-        startup.value
+        // Grey left behind by a crash must end even if the service never starts again.
+        appGraph.greyscale.recover()
     }
 
     override val overlayFactory = OverlayFactory { service ->
