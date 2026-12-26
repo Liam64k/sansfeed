@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /**
@@ -17,8 +19,10 @@ import java.io.IOException
 class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStore {
     constructor(context: Context) : this(UsageDatabase.get(context).usage())
 
+    private val writing = Mutex()
+
     override fun use(firstDay: Long, lastDay: Long): Flow<List<Use>> = dao.watch(firstDay, lastDay)
-        .map { rows -> rows.mapNotNull { it.toUse() } }
+        .map { rows -> rows.mapNotNull { it.toUse() }.addedUp() }
         .retryWhen { cause, attempt ->
             if (cause !is SQLException) return@retryWhen false
             logStorageProblem("Reading use failed", cause)
@@ -33,16 +37,21 @@ class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStor
         return Use(day, app, sections[section]?.takeIf { it.app == app }, millis)
     }
 
+    /** Several sections this version doesn't know become one entry together with the rest of their app. */
+    private fun List<Use>.addedUp(): List<Use> =
+        groupBy { it.copy(millis = 0) }.map { (key, same) -> key.copy(millis = same.sumOf { it.millis }) }
+
     /** Saves all or nothing, so after a failure the same stretches can safely be added again. */
-    override suspend fun add(stretches: List<Stretch>) {
-        val rows = stretches.flatMap { stretch ->
+    override suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean) = writing.withLock {
+        val apps = stretches.mapTo(mutableSetOf()) { it.app }.filterTo(mutableSetOf()) { mayWrite(it) }
+        val rows = stretches.filter { it.app in apps }.flatMap { stretch ->
             splitByDay(stretch.endMillis - stretch.durationMillis, stretch.endMillis, stretch.zone)
                 .map { UsageRow(it.epochDay, stretch.app.savedName, stretch.section?.savedName.orEmpty(), it.millis) }
         }.groupBy { it.copy(millis = 0) }.map { (key, same) -> key.copy(millis = same.sumOf { it.millis }) }
         if (rows.isNotEmpty()) orIoException { dao.record(rows, UsageStore.KEEP_DAYS) }
     }
 
-    override suspend fun clear() = orIoException { dao.clear() }
+    override suspend fun clear() = writing.withLock { orIoException { dao.clear() } }
 
     private suspend fun <T> orIoException(block: suspend () -> T): T = try {
         block()

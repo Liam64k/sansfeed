@@ -10,12 +10,14 @@ data class SectionGroup(val displayName: String, val kind: SectionKind, val sect
         const val SUGGESTED = "Suggested feeds"
         const val BUTTONS = "Short video buttons"
 
+        private val otherButtons = setOf(Section.SNAPCHAT_MAP_BUTTON, Section.X_EXPLORE_BUTTON)
+
         /** Pages first, short videos at the top. */
         val all: List<SectionGroup> = Section.entries
             .groupBy {
                 it.kind to when {
                     it.kind == SectionKind.SUGGESTED -> SUGGESTED
-                    it.kind == SectionKind.BUTTON -> BUTTONS
+                    it.kind == SectionKind.BUTTON && it !in otherButtons -> BUTTONS
                     it.isShortVideo -> SHORT_VIDEOS
                     else -> it.displayName
                 }

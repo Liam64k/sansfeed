@@ -67,20 +67,21 @@ internal object SettingsSerializer : Serializer<DimmerSettings> {
     /** Null without an id or times: a schedule that runs at the wrong time is worse than none. */
     private fun readSchedule(element: JsonElement): Schedule? {
         val saved = element as? JsonObject ?: return null
-        // A list of apps that can't be read must not turn into "every app".
+        // A list of apps that is missing or can't be read must not turn into "every app". That is saved as null.
         val apps = when (val named = saved["apps"]) {
-            null, JsonNull -> null
+            JsonNull -> null
             else -> (named as? JsonArray)?.known(SocialApp.serializer()) ?: return null
         }
         return Schedule(
             id = saved.intAt("id") ?: return null,
             days = (saved["days"] as? JsonArray)?.known(Weekday.serializer()).orEmpty(),
-            start = saved.intAt("start") ?: return null,
-            end = saved.intAt("end") ?: return null,
+            start = saved.minuteAt("start") ?: return null,
+            end = saved.minuteAt("end") ?: return null,
             apps = apps,
             sections = (saved["sections"] as? JsonArray)?.known(Section.serializer()).orEmpty(),
             greyscale = saved.booleanAt("greyscale") ?: false,
-            enabled = saved.booleanAt("enabled") ?: true,
+            // Rather one that has to be turned on again than one that the user had turned off.
+            enabled = saved.booleanAt("enabled") ?: false,
         )
     }
 }
@@ -92,8 +93,9 @@ internal fun InputStream.readJsonObject(): JsonObject = try {
     throw CorruptionException("Not JSON", e)
 } ?: throw CorruptionException("Not a JSON object")
 
+/** For enums. Anything but text is left out first, because decoding an object or list as one throws an IndexOutOfBoundsException. */
 internal fun <T> JsonElement?.decodeOrNull(type: DeserializationStrategy<T>): T? = try {
-    this?.let { storageJson.decodeFromJsonElement(type, it) }
+    (this as? JsonPrimitive)?.takeIf { it.isString }?.let { storageJson.decodeFromJsonElement(type, it) }
 } catch (_: IllegalArgumentException) { // Includes SerializationException.
     null
 }
@@ -103,6 +105,8 @@ private fun JsonObject.booleanAt(key: String) = (this[key] as? JsonPrimitive)?.b
 
 /** Read as a decimal so a number too large for an Int becomes the largest Int, and is then brought into range. */
 private fun JsonObject.intAt(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeUnless { it.isNaN() }?.toInt()
+
+private fun JsonObject.minuteAt(key: String) = intAt(key)?.takeIf { it in 0 until Schedule.MINUTES_A_DAY }
 
 private fun <T : Any> JsonArray.known(type: DeserializationStrategy<T>): Set<T> = mapNotNullTo(mutableSetOf()) { it.decodeOrNull(type) }
 

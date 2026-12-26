@@ -4,6 +4,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.TapStep
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -87,11 +88,13 @@ internal data class Rule(
     val region: RegionRule? = null,
     /** What to press to leave. The element itself or the one around it that takes the press. */
     val tap: NodeMatch? = null,
+    val tapStep: TapStep = TapStep.ONLY,
 ) {
     fun validate() {
         require((escape == Escape.TAP) == (tap != null)) { "a rule that taps, and no other, says what to tap" }
+        require(tap != null || tapStep == TapStep.ONLY) { "a step of a tap needs something to tap" }
         tap?.validate()
-        require(all.isNotEmpty()) { "a rule must name something that has to be on screen" }
+        require(all.isNotEmpty() || windowClasses.isNotEmpty()) { "a rule must name something that has to be on screen" }
         require(escape != Escape.COVER || region != null) { "a rule that covers needs a region" }
         require(windowClasses.none { it.isBlank() }) { "blank window class" }
         (all + unless).forEach { it.validate() }
@@ -124,13 +127,21 @@ internal data class NodeMatch(
     val ids: List<String> = emptyList(),
     val idContains: String? = null,
     val className: String? = null,
+    /** Or one of these. */
+    val classNames: List<String> = emptyList(),
+    /** The whole accessibility label is one of these. */
+    val labels: List<String> = emptyList(),
     /** The accessibility label starts with one of these. Depends on the phone's language, so a last resort. */
     val labelPrefixes: List<String> = emptyList(),
     val selected: Boolean? = null,
     val scrollable: Boolean? = null,
+    val clickable: Boolean? = null,
     /** Position among its siblings, starting at 0. */
     val index: Int? = null,
+    /** Whether it comes last among its siblings. */
+    val last: Boolean? = null,
     val minChildren: Int? = null,
+    val maxChildren: Int? = null,
     val minWidth: Double? = null,
     val maxWidth: Double? = null,
     val minHeight: Double? = null,
@@ -152,16 +163,17 @@ internal data class NodeMatch(
     fun validate(says: Boolean = true) {
         require(this != EMPTY) { "a matcher without conditions would match everything" }
         require(!says || saysWhatItIs) { "a matcher with only a size, place or \"not selected\" fits almost every screen" }
-        require((ids + labelPrefixes + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
+        require((ids + labelPrefixes + labels + classNames + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
         require(index == null || index >= 0) { "an index starts at 0" }
-        require(minChildren == null || minChildren > 0) { "minChildren starts at 1" }
+        require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }
         (has + listOfNotNull(parent, inside, over)).forEach { it.validate() }
     }
 
     private val saysWhatItIs: Boolean
-        get() = ids.isNotEmpty() || idContains != null || className != null || labelPrefixes.isNotEmpty() ||
+        get() = ids.isNotEmpty() || idContains != null || className != null || classNames.isNotEmpty() ||
+            labels.isNotEmpty() || labelPrefixes.isNotEmpty() ||
             selected == true || scrollable == true || parent != null || inside != null || has.isNotEmpty() || over != null
 
     private companion object { val EMPTY = NodeMatch() }

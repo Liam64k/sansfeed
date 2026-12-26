@@ -57,8 +57,11 @@ class WindowCoverOverlay(
         // One that turned out to be gone is dropped, and comes back with the next decision.
         spare.forEach { it.close() }
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
-        if (visible.any { it.section.isShortVideo }) media.start() else media.stop()
+        matchSound()
     }
+
+    /** Only for covers that Android really put on screen. */
+    private fun matchSound() = if (covers.any { it.isOpen && it.section.playsVideo }) media.start() else media.stop()
 
     override fun hide() {
         val old = covers
@@ -83,16 +86,19 @@ class WindowCoverOverlay(
             BlockedCover(OverlayText.blocked(section), showsText = section.kind != SectionKind.BUTTON, theme.colors())
         }
 
+        val isOpen: Boolean get() = window?.isOpen == true
+
         /** Open, or refused and about to be tried again. */
-        val isWanted: Boolean get() = window?.isOpen == true || retry.waiting
+        val isWanted: Boolean get() = isOpen || retry.waiting
 
         fun open() = retry.open(
-            open = { newWindow().also { window = it }.open(params) },
+            open = { newWindow().also { window = it }.open(params).also { matchSound() } },
             refused = ::drop,
         )
 
         private fun drop() {
             covers = covers - this
+            matchSound()
         }
 
         fun change(area: CoverArea) {

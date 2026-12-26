@@ -71,10 +71,10 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         if (!sighting.hasGaps) missingForSure = true
     }
 
-    fun isOver(at: Long): Boolean {
-        val since = missingSince ?: return false
-        return at - since >= if (missingForSure) GONE_MILLIS else GONE_WHEN_UNSURE_MILLIS
-    }
+    /** When the stay ends unless the section is found again. Null while it isn't missing. */
+    val overAt: Long? get() = missingSince?.let { it + if (missingForSure) GONE_MILLIS else GONE_WHEN_UNSURE_MILLIS }
+
+    fun isOver(at: Long): Boolean = overAt.let { it != null && at >= it }
 
     companion object {
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */

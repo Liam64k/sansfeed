@@ -76,11 +76,14 @@ abstract class UsageDatabase : RoomDatabase() {
         }
 
         fun get(context: Context): UsageDatabase = instance ?: synchronized(this) {
-            instance ?: Room.databaseBuilder(context.applicationContext, UsageDatabase::class.java, "usage.db")
+            instance ?: open(context.applicationContext).also { instance = it }
+        }
+
+        internal fun open(context: Context): UsageDatabase =
+            Room.databaseBuilder(context, UsageDatabase::class.java, "usage.db")
                 .addMigrations(AddSections)
                 // Going back to an older app version loses a few days of use instead of crashing.
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
-                .build().also { instance = it }
-        }
+                .build()
     }
 }

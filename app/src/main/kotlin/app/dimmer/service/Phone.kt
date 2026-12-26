@@ -22,11 +22,13 @@ internal interface Phone {
     fun forgetScreen(packageName: String)
 
     fun back()
+
     /**
-     * Presses [target] in [window] if it is still there, unchanged and in the same place. Runs away from the main
-     * thread. False if it isn't, or the app wouldn't take the press.
+     * Finds [target] in [window] if it is still there, unchanged and in the same place. Runs away from the main
+     * thread. What it gives presses it, on the main thread, and is false if the app wouldn't take the press.
      */
-    fun tap(window: AppWindow, target: TapTarget): Boolean
+    fun find(window: AppWindow, target: TapTarget): (() -> Boolean)?
+
     /** False if Android refused, so it has to be asked again. */
     fun listen(level: Listening): Boolean
 }

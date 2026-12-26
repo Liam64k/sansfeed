@@ -2,8 +2,10 @@ package app.dimmer.data
 
 import android.os.StrictMode
 import android.os.strictmode.Violation
-import androidx.test.platform.app.InstrumentationRegistry
+import app.dimmer.RealAppGraph
+import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
+import app.dimmer.greyscale.ModeGreyscale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -23,7 +25,7 @@ class StorageMainThreadTest {
     private val reportMillis = 200L
 
     @Test fun firstCallsFromTheMainThreadDoNotTouchTheDiskThere() = runBlocking<Unit> {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val context = OwnFiles.create()
         val problems = CopyOnWriteArrayList<Violation>()
         withContext(Dispatchers.Main) {
             val before = StrictMode.getThreadPolicy()
@@ -37,19 +39,14 @@ class StorageMainThreadTest {
                 assertTrue("the detector works", problems.isNotEmpty())
                 problems.clear()
                 withTimeout(20_000) {
-                    val usage = RoomUsageStore(context)
-                    usage.usedMillis(SocialApp.X, 1)
-                    usage.used(SocialApp.X, 1).first()
-                    usage.add(SocialApp.X, 1_000_000, 1_000, ZoneOffset.UTC)
+                    val usage = RoomUsageStore(UsageDatabase.open(context).usage())
+                    usage.use(0, 1).first()
+                    usage.add(listOf(Stretch(SocialApp.X, Section.X_HOME, 1_000_000, 1_000, ZoneOffset.UTC)))
                     usage.clear()
                     val settings = DataStoreSettingsStore(context)
                     settings.settings.first()
                     settings.update { it }
-                    val unlocks = DataStoreUnlockStore(context)
-                    unlocks.unlocks.first()
-                    unlocks.unlock(emptySet(), 1)
-                    unlocks.revoke(SocialApp.X)
-                    unlocks.clear()
+                    RealAppGraph(context, ModeGreyscale(context)).removeOldFiles()
                 }
                 delay(reportMillis)
             } finally {

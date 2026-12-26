@@ -18,12 +18,14 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
         if (snapshot.window.isEmpty) return emptyList()
         val screen = Screen(snapshot)
         return app.sections.mapNotNull { entry ->
-            entry.rules.firstOrNull { screen.matches(it, app.unless) }
+            // Those are pages to leave alone, but a hidden button stays hidden there as well.
+            val unless = if (entry.section.kind == SectionKind.BUTTON) emptyList() else app.unless
+            entry.rules.firstOrNull { screen.matches(it, unless) }
                 ?.let { rule ->
                     val region = rule.region?.let(screen::region)
                     // Much larger than a button, so whatever it is, hiding it would hide something else.
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
-                    Detection(entry.section, rule.escape, region, rule.tap?.let(screen::tapTarget))
+                    Detection(entry.section, rule.escape, region, rule.tap?.let(screen::tapTarget)?.copy(step = rule.tapStep))
                 }
         }
     }
@@ -78,10 +80,15 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     fun isSmall(area: Bounds): Boolean =
         area.width.toLong() * area.height <= LARGEST_BUTTON * window.width * window.height
 
+    private fun labelIn(element: Element): String? = (element.position..element.last).firstNotNullOfOrNull { elements[it].node.label }
+
     /** The first element that matches, or the nearest one around it that can be pressed. Never a whole page. */
     fun tapTarget(match: NodeMatch): TapTarget? = find(match).firstNotNullOfOrNull { found ->
         generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.takeIf { isSmall(it.area) }
-    }?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds) }
+            ?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds, label = labelIn(found)) }
+            // Without a name, anything else in its place would do as well.
+            ?.takeIf { it.viewId != null || it.label != null }
+    }
 
     private fun find(match: NodeMatch): Sequence<Element> =
         elements.asSequence().filter { !it.area.isEmpty && it.fits(match) }
@@ -90,11 +97,16 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         (match.ids.isEmpty() || node.viewId in match.ids) &&
             (match.idContains == null || node.viewId?.contains(match.idContains) == true) &&
             (match.className == null || node.className == match.className) &&
+            (match.classNames.isEmpty() || node.className in match.classNames) &&
+            (match.labels.isEmpty() || node.label in match.labels) &&
             (match.labelPrefixes.isEmpty() || match.labelPrefixes.any { node.label?.startsWith(it) == true }) &&
             (match.selected == null || node.selected == match.selected) &&
             (match.scrollable == null || node.scrollable == match.scrollable) &&
+            (match.clickable == null || node.clickable == match.clickable) &&
             (match.index == null || index == match.index) &&
+            (match.last == null || (index == (parent?.node?.children?.size ?: 1) - 1) == match.last) &&
             (match.minChildren == null || node.children.size >= match.minChildren) &&
+            (match.maxChildren == null || node.children.size <= match.maxChildren) &&
             (match.minWidth == null || area.width >= match.minWidth * window.width) &&
             (match.maxWidth == null || area.width <= match.maxWidth * window.width) &&
             (match.minHeight == null || area.height >= match.minHeight * window.height) &&

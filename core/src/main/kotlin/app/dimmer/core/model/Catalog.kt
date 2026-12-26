@@ -56,6 +56,7 @@ enum class Section(
     @SerialName("tiktok_live") TIKTOK_LIVE(SocialApp.TIKTOK, "Live"),
     @SerialName("tiktok_shop") TIKTOK_SHOP(SocialApp.TIKTOK, "Shop"),
     @SerialName("youtube_home") YOUTUBE_HOME(SocialApp.YOUTUBE, "Home feed"),
+    @SerialName("youtube_suggested") YOUTUBE_SUGGESTED(SocialApp.YOUTUBE, "Suggested videos", kind = SectionKind.SUGGESTED),
     @SerialName("youtube_shorts") YOUTUBE_SHORTS(SocialApp.YOUTUBE, "Shorts", isShortVideo = true),
     @SerialName("youtube_shorts_button") YOUTUBE_SHORTS_BUTTON(SocialApp.YOUTUBE, "Shorts button", kind = SectionKind.BUTTON),
     @SerialName("snapchat_spotlight") SNAPCHAT_SPOTLIGHT(SocialApp.SNAPCHAT, "Spotlight", isShortVideo = true),
@@ -64,9 +65,11 @@ enum class Section(
     @SerialName("snapchat_stories") SNAPCHAT_STORIES(SocialApp.SNAPCHAT, "Stories"),
     @SerialName("snapchat_discover") SNAPCHAT_DISCOVER(SocialApp.SNAPCHAT, "Discover"),
     @SerialName("snapchat_map") SNAPCHAT_MAP(SocialApp.SNAPCHAT, "Map"),
+    @SerialName("snapchat_map_button") SNAPCHAT_MAP_BUTTON(SocialApp.SNAPCHAT, "Map button", kind = SectionKind.BUTTON),
     @SerialName("x_home") X_HOME(SocialApp.X, "Home feed"),
     @SerialName("x_for_you") X_FOR_YOU(SocialApp.X, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("x_explore") X_EXPLORE(SocialApp.X, "Explore"),
+    @SerialName("x_explore_button") X_EXPLORE_BUTTON(SocialApp.X, "Explore button", kind = SectionKind.BUTTON),
     @SerialName("x_videos") X_VIDEOS(SocialApp.X, "Video feed", isShortVideo = true),
     @SerialName("facebook_feed") FACEBOOK_FEED(SocialApp.FACEBOOK, "Home feed"),
     @SerialName("facebook_reels") FACEBOOK_REELS(SocialApp.FACEBOOK, "Reels", isShortVideo = true),
@@ -75,9 +78,14 @@ enum class Section(
     @SerialName("facebook_stories") FACEBOOK_STORIES(SocialApp.FACEBOOK, "Stories"),
     @SerialName("facebook_marketplace") FACEBOOK_MARKETPLACE(SocialApp.FACEBOOK, "Marketplace"),
     @SerialName("reddit_home") REDDIT_HOME(SocialApp.REDDIT, "Home feed"),
+    @SerialName("reddit_suggested") REDDIT_SUGGESTED(SocialApp.REDDIT, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("reddit_popular") REDDIT_POPULAR(SocialApp.REDDIT, "Popular"),
     @SerialName("reddit_videos") REDDIT_VIDEOS(SocialApp.REDDIT, "Video feed", isShortVideo = true),
     @SerialName("threads_home") THREADS_HOME(SocialApp.THREADS, "Home feed"),
     @SerialName("threads_suggested") THREADS_SUGGESTED(SocialApp.THREADS, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("pinterest_home") PINTEREST_HOME(SocialApp.PINTEREST, "Home feed"),
+    @SerialName("pinterest_explore") PINTEREST_EXPLORE(SocialApp.PINTEREST, "Explore");
+
+    /** Its sound would go on under a cover. */
+    val playsVideo: Boolean get() = isShortVideo || this == TIKTOK_SUGGESTED
 }

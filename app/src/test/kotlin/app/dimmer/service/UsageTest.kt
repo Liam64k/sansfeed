@@ -1,6 +1,5 @@
 package app.dimmer.service
 
-import app.dimmer.core.engine.PauseReason
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
@@ -8,16 +7,12 @@ import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 
 /** Time counted, days, clocks, consent and restarts. */
 class UsageTest {
-    private val quarterHour = AppSettings(dailyLimitMinutes = 15)
-
     @Test fun `time is saved every minute and when leaving, and counted once`() {
         val h = Harness().start()
         h.open(); h.pass(150_000)
@@ -28,71 +23,56 @@ class UsageTest {
         assertEquals(150_000L, h.usage.on("2026-03-10"))
     }
 
-    @Test fun `a limit reached in the middle of a video pauses at that moment`() {
-        val h = Harness(quarterHour).start()
-        h.open(); h.pass(15 * MINUTE - 100)
-        assertNull(h.pause.showing)
-        h.pass(100)
-        assertEquals(PauseReason.DAILY_LIMIT, h.pause.showing?.reason)
-    }
-
-    @Test fun `slow storage changes neither the total nor the moment of the limit`() {
-        val h = Harness(quarterHour).start()
+    @Test fun `slow storage doesn't change the total`() {
+        val h = Harness().start()
         h.usage.slow = 700
-        h.open(); h.pass(15 * MINUTE - 100)
-        assertNull(h.pause.showing)
-        h.pass(100)
-        assertNotNull(h.pause.showing)
-        h.pass(5_000)
+        h.open(); h.pass(15 * MINUTE)
+        h.open(LAUNCHER); h.pass(5_000)
         assertEquals(15 * MINUTE, h.usage.on("2026-03-10"))
     }
 
-    @Test fun `failed saving keeps the time and saves it later`() {
-        val h = Harness(quarterHour).start()
+    @Test fun `failed saving keeps the time and saves it once, later`() {
+        val h = Harness().start()
         h.open(); h.pass(8 * MINUTE)
         h.usage.failing = true
         h.pass(6 * MINUTE)
         assertEquals(8 * MINUTE, h.usage.on("2026-03-10"))
-        h.pass(MINUTE)
-        assertNotNull("The limit still works", h.pause.showing)
         h.usage.failing = false
-        h.pause.tapOpen(); h.pass(MINUTE)
-        h.pass(1_000)
+        h.pass(2 * MINUTE)
+        assertEquals(16 * MINUTE, h.usage.on("2026-03-10"))
+        h.open(LAUNCHER); h.pass(10 * MINUTE)
         assertEquals(16 * MINUTE, h.usage.on("2026-03-10"))
     }
 
-    @Test fun `saving that never works is given up, but still counts for now`() {
-        val h = Harness(quarterHour).start()
+    @Test fun `time that couldn't be saved on leaving is saved with the next visit`() {
+        val h = Harness().start()
         h.usage.failing = true
-        h.open(); h.pass(15 * MINUTE)
-        assertNotNull(h.pause.showing)
-        h.pause.tapOpen(); h.pass(25 * MINUTE)
+        h.open(); h.pass(20_000)
+        h.open(LAUNCHER); h.pass(MINUTE)
+        h.usage.failing = false
+        h.open(); h.pass(5_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(25_000L, h.usage.on("2026-03-10"))
+    }
+
+    @Test fun `saving that never works is given up`() {
+        val h = Harness().start()
+        h.usage.failing = true
+        h.open(); h.pass(40 * MINUTE)
         h.usage.failing = false
         h.pass(2 * MINUTE)
         assertTrue("Only recent pieces are tried again", h.usage.on("2026-03-10") in 5 * MINUTE..13 * MINUTE)
     }
 
-    @Test fun `unreadable storage keeps the last known time, also after leaving and coming back`() {
-        val h = Harness(quarterHour).start()
-        h.open(); h.pass(10 * MINUTE)
-        h.usage.unreadable = true
-        h.pass(2 * MINUTE)
-        h.open(LAUNCHER); h.pass(MINUTE)
-        h.open(); h.pass(3 * MINUTE - 100)
-        assertNull(h.pause.showing)
-        h.pass(100)
-        assertNotNull("Fifteen minutes in all", h.pause.showing)
-    }
-
-    @Test fun `storage that can't be read at first is tried again, and blocking doesn't wait for it`() {
-        val h = Harness(quarterHour.copy(waitBeforeOpening = true)).start()
-        h.usage.saved.value = mapOf((SocialApp.INSTAGRAM to java.time.LocalDate.parse("2026-03-10").toEpochDay()) to 20 * MINUTE)
-        h.usage.unreadable = true
-        h.open()
-        assertEquals(PauseReason.OPENING, h.pause.showing?.reason)
-        h.usage.unreadable = false
-        h.pass(5_000)
-        assertEquals(PauseReason.DAILY_LIMIT, h.pause.showing?.reason)
+    @Test fun `while storage fails, the notification shade doesn't use up the tries`() {
+        val h = Harness().start()
+        h.usage.failing = true
+        h.open(); h.pass(50_000)
+        repeat(20) { h.windows(shade(), app(INSTAGRAM, focused = false)); h.pass(100); h.session.onClockOrCallChanged(); h.pass(100) }
+        h.usage.failing = false
+        h.open(); h.pass(10_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(60_000L, h.usage.on("2026-03-10"))
     }
 
     @Test fun `removing the app throws away unsaved time, even when it is already waiting to be saved`() {
@@ -103,7 +83,7 @@ class UsageTest {
         h.open(); h.pass(0)
         h.open(LAUNCHER); h.open(); h.pass(500)
         h.settings.value = h.settings.value.copy(apps = emptyMap()); h.pass(0)
-        h.usage.saved.value = emptyMap()
+        h.usage.saved.value = emptyList()
         h.pass(60_000)
         assertTrue("At most the write already under way", h.usage.adds.size <= 1)
         val h2 = Harness().start()
@@ -112,20 +92,47 @@ class UsageTest {
         assertTrue(h2.usage.adds.isEmpty())
     }
 
+    @Test fun `removing an app and adding it again at once doesn't bring back its unsaved time`() {
+        val h = Harness().start()
+        h.usage.failing = true
+        h.open(); h.pass(70_000)
+        val before = h.settings.value
+        h.settings.value = before.copy(apps = emptyMap()); h.pass(0)
+        h.settings.value = before; h.pass(0)
+        h.usage.failing = false
+        h.pass(5_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(5_000L, h.usage.on("2026-03-10"))
+    }
+
+    @Test fun `removing one app leaves the unsaved time of the others`() {
+        val h = Harness(others = mapOf(SocialApp.YOUTUBE to AppSettings())).start()
+        h.usage.failing = true
+        h.open(YOUTUBE); h.pass(20_000)
+        h.open(); h.pass(20_000)
+        h.settings.value = h.settings.value.copy(apps = h.settings.value.apps - SocialApp.INSTAGRAM); h.pass(0)
+        h.usage.failing = false
+        h.open(YOUTUBE); h.pass(5_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(25_000L, h.usage.on("2026-03-10", SocialApp.YOUTUBE))
+        assertEquals(0L, h.usage.on("2026-03-10"))
+    }
+
     @Test fun `queued time isn't written after the service stopped and the app was removed`() {
         val h = Harness().start()
         h.usage.slow = 2_000
         h.open(); h.pass(3_000)
-        h.session.stop() // Loading is still under way, so the save waits.
+        h.open(LAUNCHER); h.open(); h.pass(1_000)
+        h.session.stop() // The first save is still under way, so the second one waits.
         h.settings.value = h.settings.value.copy(apps = emptyMap())
         h.pass(20_000)
-        assertTrue(h.usage.adds.isEmpty())
+        assertEquals(listOf(3_000L), h.usage.adds.flatten().map { it.durationMillis })
     }
 
     @Test fun `time is saved every minute while the phone rings`() {
         val h = Harness().start()
         h.open(); h.pass(55_000)
-        h.phone.call = CallState.RINGING
+        h.phone.ringing = true
         h.session.onClockOrCallChanged(); h.pass(5_000)
         assertEquals(MINUTE, h.usage.on("2026-03-10"))
         h.pass(MINUTE)
@@ -135,7 +142,7 @@ class UsageTest {
     @Test fun `a phone that rings while time should be saved isn't kept busy`() {
         val h = Harness().start()
         h.open(); h.pass(55_000)
-        h.phone.call = CallState.RINGING
+        h.phone.ringing = true
         h.session.onClockOrCallChanged(); h.pass(5_000)
         val looks = h.phone.windowLooks
         h.pass(MINUTE)
@@ -150,10 +157,9 @@ class UsageTest {
         assertEquals(MINUTE, h.usage.on("2026-03-10"))
     }
 
-    @Test fun `the pause, the shade, a dialog, the lock screen and picture in picture don't count`() {
-        val h = Harness(AppSettings(waitBeforeOpening = true)).start()
-        h.open(); h.pass(30_000)
-        h.pause.tapOpen(); h.pass(10_000)
+    @Test fun `the shade, a dialog, the lock screen and picture in picture don't count`() {
+        val h = Harness().start()
+        h.open(); h.pass(10_000)
         h.windows(shade(), app(INSTAGRAM, focused = false)); h.pass(20_000)
         h.open(); h.pass(5_000)
         h.windows(app("com.google.android.permissioncontroller")); h.pass(20_000)
@@ -171,15 +177,16 @@ class UsageTest {
         assertEquals(30_000L, h.usage.on("2026-03-10"))
     }
 
-    @Test fun `a limit that is almost reached doesn't keep the phone busy while no time is counted`() {
-        val h = Harness(quarterHour).start()
-        h.open(); h.pass(15 * MINUTE - 20)
-        h.windows(shade(), app(INSTAGRAM, focused = false))
-        val decisions = h.decisions
-        h.pass(10_000)
-        assertTrue("${h.decisions - decisions}", h.decisions - decisions <= 11)
-        h.open(); h.pass(50)
-        assertNotNull(h.pause.showing)
+    @Test fun `the phone isn't kept busy while no time is counted`() {
+        val covering = listOf(shade(), app("com.google.android.permissioncontroller", layer = 2))
+        for (window in covering) {
+            val h = Harness().start()
+            h.open(); h.pass(90_000)
+            h.windows(window, app(INSTAGRAM, focused = false)); h.pass(MINUTE)
+            val looks = h.phone.windowLooks
+            h.pass(10 * MINUTE)
+            assertTrue("${h.phone.windowLooks - looks} looks in ten minutes", h.phone.windowLooks - looks <= 11)
+        }
     }
 
     @Test fun `midnight splits the time and starts a new day`() {
@@ -188,26 +195,6 @@ class UsageTest {
         h.open(LAUNCHER); h.pass(0)
         assertEquals(30_000L, h.usage.on("2026-03-10"))
         assertEquals(20_000L, h.usage.on("2026-03-11"))
-    }
-
-    @Test fun `yesterday's limit pause goes away at midnight`() {
-        val h = Harness(quarterHour, startAt = "2026-03-10T23:44:00").start()
-        h.open(); h.pass(15 * MINUTE)
-        assertNotNull(h.pause.showing)
-        h.pass(MINUTE - 100)
-        assertNotNull(h.pause.showing)
-        h.pass(200)
-        assertNull(h.pause.showing)
-        h.pass(15 * MINUTE - 1_000)
-        assertNull(h.pause.showing)
-        h.pass(1_000)
-        assertNotNull(h.pause.showing)
-    }
-
-    @Test fun `a day with 23 hours ends at its own midnight`() {
-        // Clocks go forward at 01:00 on 29 March 2026.
-        val h = Harness(quarterHour, startAt = "2026-03-29T00:50", zone = ZoneId.of("Europe/London")).start()
-        assertEquals((22 * 60 + 10) * MINUTE, h.clock.millisUntilTomorrow())
     }
 
     @Test fun `moving the clock adds nothing to the time used`() {
@@ -222,10 +209,8 @@ class UsageTest {
     }
 
     @Test fun `moving the clock to another day keeps the old time on the old day, even if Android doesn't say so`() {
-        val h = Harness(quarterHour).start()
-        h.open(); h.pass(15 * MINUTE)
-        assertNotNull(h.pause.showing)
-        h.pause.tapOpen(); h.pass(30_000)
+        val h = Harness().start()
+        h.open(); h.pass(15 * MINUTE + 30_000)
         h.clock.wallOffset += 48 * 60 * MINUTE
         h.pass(31_000)
         h.open(LAUNCHER); h.pass(0)
@@ -233,26 +218,14 @@ class UsageTest {
         assertTrue(h.usage.on("2026-03-12") <= 31_000)
     }
 
-    @Test fun `flying across the date line starts another day`() {
-        val h = Harness(quarterHour, startAt = "2026-03-10T23:30").start()
-        h.open(); h.pass(15 * MINUTE)
-        assertNotNull(h.pause.showing)
-        h.clock.zoneNow = ZoneId.of("Asia/Tokyo")
-        h.session.onClockOrCallChanged(); h.pass(0)
-        assertNull(h.pause.showing)
-    }
-
     @Test fun `time used before the time zone changed stays on its own day`() {
-        val h = Harness(quarterHour, startAt = "2026-12-26T23:30", zone = ZoneId.of("America/Toronto")).start()
+        val h = Harness(startAt = "2026-12-26T23:30", zone = ZoneId.of("America/Toronto")).start()
         h.open(); h.pass(45_000)
         h.clock.zoneNow = ZoneId.of("Europe/London")
-        h.session.onClockOrCallChanged(); h.pass(0)
+        h.session.onClockOrCallChanged(); h.pass(10_000)
+        h.open(LAUNCHER); h.pass(0)
         assertEquals(45_000L, h.usage.on("2026-12-26"))
-        assertEquals(0L, h.usage.on("2026-12-27"))
-        h.pass(15 * MINUTE - 100)
-        assertNull("The new day has its whole limit", h.pause.showing)
-        h.pass(100)
-        assertNotNull(h.pause.showing)
+        assertEquals(10_000L, h.usage.on("2026-12-27"))
     }
 
     @Test fun `a time zone further west doesn't move today's time to yesterday`() {
@@ -286,14 +259,6 @@ class UsageTest {
         assertEquals(0L, h.usage.on("2026-12-27"))
     }
 
-    @Test fun `clearing saved time applies to the visit in progress`() {
-        val h = Harness(quarterHour).start()
-        h.open(); h.pass(15 * MINUTE)
-        assertNotNull(h.pause.showing)
-        h.usage.saved.value = emptyMap(); h.pass(0)
-        assertNull(h.pause.showing)
-    }
-
     @Test fun `quick switches between two apps count each one's own time`() {
         val h = Harness(others = mapOf(SocialApp.YOUTUBE to AppSettings())).start()
         repeat(100) {
@@ -306,21 +271,22 @@ class UsageTest {
     }
 
     @Test fun `nothing is looked at without consent`() {
-        val h = Harness(blocked(Section.INSTAGRAM_REELS).copy(waitBeforeOpening = true))
+        val h = Harness(blocked(Section.INSTAGRAM_REELS).copy(greyscale = GreyscaleMode.WHOLE_APP))
         h.settings.value = h.settings.value.copy(accessibilityConsent = false)
         h.phone.sections = listOf(REELS)
         h.start(); h.open(); h.play(10_000)
         assertEquals(0, h.phone.windowLooks)
         assertEquals(0, h.phone.reads.size)
         assertEquals(Listening.NOTHING, h.phone.level)
-        assertNull(h.pause.showing)
+        assertFalse(h.grey.on)
         h.settings.value = h.settings.value.copy(accessibilityConsent = true); h.pass(0)
-        assertNotNull("Agreeing starts it without a restart", h.pause.showing)
+        assertTrue("Agreeing starts it without a restart", h.grey.on)
         h.settings.value = h.settings.value.copy(accessibilityConsent = false); h.pass(0)
         val looks = h.phone.windowLooks
-        assertNull(h.pause.showing)
+        assertFalse(h.grey.on)
         h.play(10_000)
         assertEquals(looks, h.phone.windowLooks)
+        assertTrue(h.cover.areas.isEmpty())
     }
 
     @Test fun `apps that aren't controlled are never read, saved or listened to`() {
@@ -335,13 +301,6 @@ class UsageTest {
         assertEquals(Listening.WINDOWS, h.phone.level)
     }
 
-    @Test fun `the screen isn't read when no setting depends on it`() {
-        val h = Harness(AppSettings(waitBeforeOpening = true, greyscale = GreyscaleMode.WHOLE_APP, dailyLimitMinutes = 60)).start()
-        h.open(); h.play(5_000)
-        assertEquals(0, h.phone.reads.size)
-        assertTrue(h.grey.on)
-    }
-
     @Test fun `reads are never closer than 150 ms and slow down when nothing changes`() {
         val h = Harness(blocked(Section.INSTAGRAM_REELS)).start()
         h.open(); h.play(10_000, step = 10)
@@ -349,15 +308,17 @@ class UsageTest {
         assertTrue("${h.phone.reads.size}", h.phone.reads.size < 40)
     }
 
-    @Test fun `killed and started again while grey and paused`() {
-        val h = Harness(AppSettings(waitBeforeOpening = true, greyscale = GreyscaleMode.WHOLE_APP, dailyLimitMinutes = 15)).start()
-        h.open(); h.pause.tapOpen(); h.pass(10 * MINUTE)
+    @Test fun `killed and started again while grey and covered`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE).copy(greyscale = GreyscaleMode.WHOLE_APP)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.pass(10 * MINUTE)
         val dead = h.session
         h.grey.log.clear()
         h.restart()
         assertEquals("recover", h.grey.log.first())
         assertTrue(h.grey.on)
-        assertNull("The unlock was saved", h.pause.showing)
+        h.pass(500)
+        assertTrue(h.cover.areas.isNotEmpty())
         dead.stop()
     }
 
@@ -390,12 +351,12 @@ class UsageTest {
         assertFalse(h.grey.on)
     }
 
-    @Test fun `the capture hook sees reads, leaving and nothing else`() {
+    @Test fun `the capture hook sees reads, leaving and nothing else, and makes reading quick`() {
         val h = Harness().start()
-        h.open(); h.play(1_000)
-        assertTrue(h.captures.log.isEmpty())
         h.captures.wantsScreen = true
-        h.open(LAUNCHER); h.open(); h.pass(500); h.open(LAUNCHER)
+        h.open(); h.play(2_000)
+        assertTrue("${h.phone.reads}", h.phone.reads.size >= 8)
+        h.open(LAUNCHER)
         assertEquals("left", h.captures.log.last())
         assertTrue("capture" in h.captures.log)
         h.open(); h.pass(500)

@@ -1,8 +1,11 @@
 package app.dimmer.data
 
 import android.database.SQLException
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.Section.INSTAGRAM_REELS
+import app.dimmer.core.model.Section.INSTAGRAM_STORIES
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.SocialApp.INSTAGRAM
-import app.dimmer.core.model.SocialApp.REDDIT
 import app.dimmer.core.model.SocialApp.YOUTUBE
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -34,18 +37,24 @@ class UsageStoreTest {
 
     /** Keeps rows in memory. The real queries run on a phone in StorageDeviceTest. */
     private open class FakeDao : UsageDao {
-        val rows = MutableStateFlow(emptyMap<Pair<Long, String>, Long>())
-        override fun watch(day: Long, app: String): Flow<Long?> = rows.map { it[day to app] }
-        override suspend fun millis(day: Long, app: String): Long? = rows.value[day to app]
+        val rows = MutableStateFlow(emptyList<UsageRow>())
+        val records = mutableListOf<List<UsageRow>>()
+        private fun UsageRow.key() = Triple(day, app, section)
+        override fun watch(first: Long, last: Long): Flow<List<UsageRow>> = rows.map { all -> all.filter { it.day in first..last } }
         override suspend fun insertIfMissing(row: UsageRow) =
-            rows.update { if (row.day to row.app in it) it else it + ((row.day to row.app) to row.millis) }
-        override suspend fun increase(day: Long, app: String, millis: Long) =
-            rows.update { all -> all.mapValues { (key, old) -> if (key == day to app) old + millis else old } }
-        override suspend fun prune(today: Long, keep: Int) = rows.update { all ->
-            val recent = all.keys.map { it.first }.distinct().sortedDescending().take(keep)
-            all.filterKeys { it.first in recent || it.first >= today }
+            rows.update { all -> if (all.any { it.key() == row.key() }) all else all + row }
+        override suspend fun increase(day: Long, app: String, section: String, millis: Long) = rows.update { all ->
+            all.map { if (it.key() == Triple(day, app, section)) it.copy(millis = it.millis + millis) else it }
         }
-        override suspend fun clear() = rows.update { emptyMap() }
+        override suspend fun prune(today: Long, keep: Int) = rows.update { all ->
+            val recent = all.map { it.day }.distinct().sortedDescending().take(keep)
+            all.filter { it.day in recent || it.day >= today }
+        }
+        override suspend fun clear() = rows.update { emptyList() }
+        override suspend fun record(rows: List<UsageRow>, keep: Int) {
+            records += rows
+            super.record(rows, keep)
+        }
     }
 
     private val dao = FakeDao()
@@ -56,68 +65,106 @@ class UsageStoreTest {
     private val today = day("2026-12-25")
     private val noon = at("2026-12-25T12:00")
 
-    @Test fun `use adds up per app`() = runTest {
-        store.add(INSTAGRAM, noon, minute, london)
-        store.add(INSTAGRAM, noon + hour, minute, london)
-        store.add(YOUTUBE, noon, 5 * minute, london)
-        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
-        assertEquals(5 * minute, store.usedMillis(YOUTUBE, today))
-        assertEquals(0L, store.usedMillis(REDDIT, today))
-        assertEquals(0L, store.usedMillis(INSTAGRAM, today + 1))
+    private fun stretch(section: Section?, end: Long = noon, millis: Long = minute, app: SocialApp = INSTAGRAM, zone: ZoneId = london) =
+        Stretch(app, section, end, millis, zone)
+    private suspend fun RoomUsageStore.on(day: Long) = use(day, day).first().toSet()
+
+    @Test fun `sections and the rest of the app add up apart from each other`() = runTest {
+        store.add(listOf(stretch(INSTAGRAM_REELS), stretch(null, millis = 2 * minute), stretch(INSTAGRAM_REELS, noon + hour, 3 * minute)))
+        store.add(listOf(stretch(null), stretch(INSTAGRAM_STORIES), stretch(null, millis = 5 * minute, app = YOUTUBE)))
+        assertEquals(
+            setOf(
+                Use(today, INSTAGRAM, INSTAGRAM_REELS, 4 * minute), Use(today, INSTAGRAM, INSTAGRAM_STORIES, minute),
+                Use(today, INSTAGRAM, null, 3 * minute), Use(today, YOUTUBE, null, 5 * minute),
+            ),
+            store.on(today),
+        )
+        assertEquals(emptySet<Use>(), store.on(today + 1))
     }
 
-    @Test fun `use across midnight goes to both days`() = runTest {
-        store.add(INSTAGRAM, at("2026-12-26T00:20"), 50 * minute, london)
-        assertEquals(30 * minute, store.usedMillis(INSTAGRAM, today))
-        assertEquals(20 * minute, store.usedMillis(INSTAGRAM, today + 1))
+    @Test fun `each stretch is split at midnight`() = runTest {
+        val end = at("2026-12-26T00:20")
+        store.add(listOf(stretch(INSTAGRAM_REELS, end, 50 * minute), stretch(null, end, 21 * minute), stretch(INSTAGRAM_REELS, end + hour, hour)))
+        assertEquals(setOf(Use(today, INSTAGRAM, INSTAGRAM_REELS, 30 * minute), Use(today, INSTAGRAM, null, minute)), store.on(today))
+        assertEquals(
+            setOf(Use(today + 1, INSTAGRAM, INSTAGRAM_REELS, 80 * minute), Use(today + 1, INSTAGRAM, null, 20 * minute)),
+            store.on(today + 1),
+        )
     }
 
-    @Test fun `a duration that makes no sense counts nothing`() = runTest {
-        for (bad in listOf(0, -1, -hour, 24 * hour + 1, Long.MAX_VALUE, Long.MIN_VALUE)) {
-            store.add(INSTAGRAM, noon, bad, london)
-            store.add(INSTAGRAM, Long.MIN_VALUE, bad, london)
-            store.add(INSTAGRAM, Long.MAX_VALUE, bad, london)
+    @Test fun `a duration that makes no sense counts nothing, and the good ones beside it still count`() = runTest {
+        val bad = listOf(0, -1, -hour, 24 * hour + 1, Long.MAX_VALUE, Long.MIN_VALUE).flatMap { millis ->
+            listOf(noon, Long.MIN_VALUE, Long.MAX_VALUE).map { stretch(INSTAGRAM_REELS, it, millis) }
         }
-        assertTrue(dao.rows.value.toString(), dao.rows.value.isEmpty())
+        store.add(bad)
+        store.add(emptyList())
+        assertTrue(dao.records.toString(), dao.records.isEmpty())
+        store.add(bad + stretch(null))
+        assertEquals(setOf(Use(today, INSTAGRAM, null, minute)), store.on(today))
     }
 
     @Test fun `use goes to the date in the zone it was used in`() = runTest {
         val end = at("2026-12-25T23:30")
-        store.add(INSTAGRAM, end, 10 * minute, london)
-        store.add(INSTAGRAM, end, 5 * minute, ZoneId.of("Asia/Tokyo"))
-        assertEquals(10 * minute, store.usedMillis(INSTAGRAM, today))
-        assertEquals(5 * minute, store.usedMillis(INSTAGRAM, today + 1))
+        store.add(listOf(stretch(null, end, 10 * minute), stretch(null, end, 5 * minute, zone = ZoneId.of("Asia/Tokyo"))))
+        assertEquals(setOf(Use(today, INSTAGRAM, null, 10 * minute)), store.on(today))
+        assertEquals(setOf(Use(today + 1, INSTAGRAM, null, 5 * minute)), store.on(today + 1))
     }
 
-    @Test fun `someone watching sees new use for that app and day only`() = runTest {
-        val seen = mutableListOf<Long>()
-        backgroundScope.launch { store.used(INSTAGRAM, today).toList(seen) }
+    @Test fun `someone watching a range sees new use on those days only`() = runTest {
+        val seen = mutableListOf<List<Use>>()
+        backgroundScope.launch { store.use(today - 1, today).toList(seen) }
         runCurrent()
-        store.add(INSTAGRAM, noon, minute, london); runCurrent()
-        store.add(YOUTUBE, noon, minute, london); runCurrent()
-        store.add(INSTAGRAM, noon + 24 * hour, minute, london); runCurrent()
+        val yesterday = Use(today - 1, INSTAGRAM, null, minute)
+        val reels = Use(today, INSTAGRAM, INSTAGRAM_REELS, minute)
+        store.add(listOf(stretch(null, noon - 24 * hour))); runCurrent()
+        store.add(listOf(stretch(null, noon - 48 * hour))); runCurrent()
+        store.add(listOf(stretch(INSTAGRAM_REELS))); runCurrent()
+        store.add(listOf(stretch(null, noon + 24 * hour))); runCurrent()
         store.clear(); runCurrent()
-        assertEquals(listOf(0L, minute, 0L), seen)
+        assertEquals(listOf(emptyList(), listOf(yesterday), listOf(yesterday, reels), emptyList()), seen)
     }
 
-    @Test fun `only the last seven days of use are kept`() = runTest {
-        for (date in 1..20) store.add(INSTAGRAM, at("2026-12-%02dT10:00".format(date)), minute, london)
-        assertEquals((14..20).map { day("2026-12-$it") }, dao.rows.value.keys.map { it.first }.sorted())
+    @Test fun `only the last seven days with use are kept, with all their sections`() = runTest {
+        val dates = (1..19 step 2).map { "2026-12-%02d".format(it) }
+        for (date in dates) store.add(listOf(stretch(INSTAGRAM_REELS, at("${date}T10:00")), stretch(null, at("${date}T11:00"), app = YOUTUBE)))
+        val kept = dates.takeLast(7).map(::day)
+        assertEquals(kept.flatMap { listOf(it, it) }, store.use(0, today).first().map { it.epochDay }.sorted())
+    }
+
+    @Test fun `several old days in one call don't push out the newest`() = runTest {
+        store.add((0L..9L).map { stretch(null, noon - it * 24 * hour) })
+        assertEquals((today - 6..today).toList(), store.use(0, today).first().map { it.epochDay }.sorted())
     }
 
     @Test fun `a clock set wrong for a moment does not lose today's use`() = runTest {
-        store.add(INSTAGRAM, noon, minute, london)
-        store.add(INSTAGRAM, at("2030-06-01T10:00"), minute, london)
-        store.add(INSTAGRAM, at("1970-01-02T10:00"), minute, london)
-        store.add(INSTAGRAM, noon + hour, minute, london)
-        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
+        for (end in listOf(noon, at("2030-06-01T10:00"), at("1970-01-02T10:00"), noon + hour)) store.add(listOf(stretch(null, end)))
+        assertEquals(setOf(Use(today, INSTAGRAM, null, 2 * minute)), store.on(today))
     }
 
     @Test fun `days saved while the clock was years ahead do not push out today`() = runTest {
-        for (date in 1..9) store.add(INSTAGRAM, at("2030-06-%02dT10:00".format(date)), minute, london)
-        store.add(INSTAGRAM, noon, minute, london)
-        store.add(INSTAGRAM, noon + hour, minute, london)
-        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
+        for (date in 1..9) store.add(listOf(stretch(null, at("2030-06-%02dT10:00".format(date)))))
+        store.add(listOf(stretch(null)))
+        store.add(listOf(stretch(null, noon + hour)))
+        assertEquals(setOf(Use(today, INSTAGRAM, null, 2 * minute)), store.on(today))
+    }
+
+    @Test fun `an unknown app is left out, and an unknown section counts for the rest of its app`() = runTest {
+        dao.rows.value = listOf(
+            UsageRow(today, "bluesky", "", 1), UsageRow(today, "bluesky", "instagram_reels", 2), UsageRow(today, "INSTAGRAM", "", 4),
+            UsageRow(today, "instagram", "", 10), UsageRow(today, "instagram", "instagram_notes", 20),
+            UsageRow(today, "instagram", "youtube_shorts", 40), UsageRow(today, "instagram", "instagram_reels", 80),
+            UsageRow(today - 1, "instagram", "instagram_notes", 160),
+        )
+        // One entry for each app and section, so nobody who looks one up misses the others.
+        assertEquals(setOf(Use(today, INSTAGRAM, null, 70), Use(today, INSTAGRAM, INSTAGRAM_REELS, 80)), store.on(today))
+        assertEquals(2, store.use(today, today).first().size)
+        assertEquals(setOf(Use(today - 1, INSTAGRAM, null, 160)), store.on(today - 1))
+    }
+
+    @Test fun `all stretches of one call go to the database together`() = runTest {
+        store.add(listOf(stretch(null), stretch(INSTAGRAM_REELS), stretch(null, app = YOUTUBE), stretch(null, at("2026-12-26T00:20"), hour)))
+        assertEquals(1, dao.records.size)
+        assertEquals(3 * minute + hour, dao.records.single().sumOf { it.millis })
     }
 
     @Test fun `a broken database throws, and trying again counts the time once`() = runTest {
@@ -125,28 +172,27 @@ class UsageStoreTest {
             var broken = true
             private fun check() { if (broken) throw SQLException() }
             override suspend fun record(rows: List<UsageRow>, keep: Int) { check(); super.record(rows, keep) }
-            override suspend fun millis(day: Long, app: String): Long? { check(); return super.millis(day, app) }
             override suspend fun clear() { check(); super.clear() }
         }
         val store = RoomUsageStore(flaky)
-        assertWriteFails { store.add(INSTAGRAM, noon, minute, london) }
+        val stretches = listOf(stretch(null), stretch(INSTAGRAM_REELS))
+        assertWriteFails { store.add(stretches) }
         assertWriteFails { store.clear() }
-        // A made-up zero would look like the daily limit had not been reached.
-        assertWriteFails { store.usedMillis(INSTAGRAM, today) }
         flaky.broken = false
-        store.add(INSTAGRAM, noon, minute, london)
-        assertEquals(minute, store.usedMillis(INSTAGRAM, today))
+        store.add(stretches)
+        assertEquals(setOf(Use(today, INSTAGRAM, null, minute), Use(today, INSTAGRAM, INSTAGRAM_REELS, minute)), store.on(today))
     }
+
+    private fun row(millis: Long) = listOf(UsageRow(today, "instagram", "", millis))
 
     @Test fun `watching keeps the last value when a later read fails`() = runTest {
         var broken = false
         val changes = MutableStateFlow(minute)
         val flaky = object : FakeDao() {
-            override fun watch(day: Long, app: String): Flow<Long?> =
-                changes.map { if (broken) throw SQLException() else it }
+            override fun watch(first: Long, last: Long) = changes.map { if (broken) throw SQLException() else row(it) }
         }
         val seen = mutableListOf<Long>()
-        backgroundScope.launch { RoomUsageStore(flaky).used(INSTAGRAM, today).toList(seen) }
+        backgroundScope.launch { RoomUsageStore(flaky).use(today, today).collect { seen += it.single().millis } }
         runCurrent()
         broken = true
         changes.value = 2 * minute
@@ -160,8 +206,8 @@ class UsageStoreTest {
     @Test fun `watching tries again after a read fails`() = runTest {
         var tries = 0
         val flaky = object : FakeDao() {
-            override fun watch(day: Long, app: String): Flow<Long?> = flow { if (tries++ == 0) throw SQLException() else emit(minute) }
+            override fun watch(first: Long, last: Long) = flow { if (tries++ == 0) throw SQLException() else emit(row(minute)) }
         }
-        assertEquals(minute, RoomUsageStore(flaky).used(INSTAGRAM, today).first())
+        assertEquals(listOf(Use(today, INSTAGRAM, null, minute)), RoomUsageStore(flaky).use(today, today).first())
     }
 }
