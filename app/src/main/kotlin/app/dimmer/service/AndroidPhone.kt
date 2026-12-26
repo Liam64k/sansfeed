@@ -131,7 +131,12 @@ internal class AndroidPhone(
         launcher?.activityInfo?.packageName == packageName
     }
 
-    override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+    override fun capture(
+        window: AppWindow,
+        fresh: Boolean,
+        keepGoing: () -> Boolean,
+        onPart: (ScreenSnapshot) -> Unit,
+    ): ScreenSnapshot? {
         fun top(fresh: Boolean): UiNode? {
             if (fresh) forgetWhatWasRead()
             val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
@@ -140,6 +145,7 @@ internal class AndroidPhone(
         // Without a cheap way to forget, only when the reader finds that what is remembered can't be right.
         return reader.readWindow(
             fresh && canClearCache, ::top, window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
+            onPart,
         )
     }
 

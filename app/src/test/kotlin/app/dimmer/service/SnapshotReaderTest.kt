@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.ScreenSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,7 +27,7 @@ class SnapshotReaderTest {
     }
 
     private var now = 0L
-    private fun read(root: Node, reader: SnapshotReader = SnapshotReader({ now }), keepGoing: () -> Boolean = { true }) =
+    private fun read(root: UiNode, reader: SnapshotReader = SnapshotReader({ now }), keepGoing: () -> Boolean = { true }) =
         reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)
 
     private fun ScreenNode.count(): Int = 1 + children.sumOf { it.count() }
@@ -66,7 +67,7 @@ class SnapshotReaderTest {
     @Test fun `a missing element, a slow app and a cancelled read are incomplete`() {
         assertFalse(read(Node("root", listOf(null, Node("a")))).complete)
         assertFalse(read(Node("root", List(10) { Node() }), keepGoing = { false }).complete)
-        val slow = SnapshotReader({ now += 100; now })
+        val slow = SnapshotReader({ now += 1_000; now })
         assertFalse(read(Node("root", List(10) { Node() }), slow).complete)
     }
 
@@ -133,33 +134,30 @@ class SnapshotReaderTest {
                 }
             }
         }
-        fun read(fresh: Boolean, keepGoing: () -> Boolean = { true }) =
-            SnapshotReader({ now }).readWindow(fresh, ::top, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)!!
     }
 
-    @Test fun `a fresh read that runs out of time goes on from what it has just copied`() {
+    @Test fun `a slow page is read to its end, and its parts are handed over on the way`() {
+        val parts = mutableListOf<ScreenSnapshot>()
         val page = SlowPage()
-        val shot = page.read(fresh = true)
+        val shot = SnapshotReader({ now }).readWindow(true, page::top, INSTAGRAM, "1.0", SCREEN, onPart = { parts += it })!!
         assertTrue(shot.complete)
         assertEquals(51, shot.root.count())
-        assertEquals(listOf(true, false), page.asked)
+        assertEquals(listOf(true), page.asked)
+        assertEquals(listOf(41), parts.map { it.root.count() })
+        assertFalse("It may lack something", parts.single().complete)
     }
 
-    @Test fun `it goes on only once, and not after a read of the copy or when stopped`() {
-        val slow = SlowPage()
-        assertFalse(slow.read(fresh = false).complete)
-        assertEquals(listOf(false), slow.asked)
-        val stopped = SlowPage()
-        assertFalse(stopped.read(fresh = true, keepGoing = { false }).complete)
-        assertEquals(listOf(true), stopped.asked)
-        val asked = mutableListOf<Boolean>()
+    @Test fun `an app that hardly answers holds up the reader for 5 seconds at most, or until it is stopped`() {
         val endless = object : UiNode by Node("root") {
             override val childCount = 500
-            override fun child(index: Int): UiNode { now += 10; return Node() }
+            override fun child(index: Int): UiNode { now += 300; return Node() }
         }
-        val shot = SnapshotReader({ now }).readWindow(true, { asked += it; endless }, INSTAGRAM, "1.0", SCREEN)!!
-        assertFalse(shot.complete)
-        assertEquals(listOf(true, false), asked)
+        val start = now
+        assertFalse(read(endless).complete)
+        assertTrue("${now - start}", now - start in 5_000..5_300)
+        val again = now
+        assertFalse(read(endless, keepGoing = { now - again < 1_000 }).complete)
+        assertTrue(now - again <= 1_200)
     }
 
     @Test fun `a page with too many elements isn't read twice`() {

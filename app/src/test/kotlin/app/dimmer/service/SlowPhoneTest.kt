@@ -80,8 +80,8 @@ class SlowPhoneTest {
         for (time in listOf(1_000L, 3_600L, 10_000L)) check(size = 200, millisEach = 6, invisibleFor = time, within = 4_500)
     }
 
-    @Test fun `Back still leaves a section that was opened from a slow page, or from one that is never read completely`() {
-        for ((size, millisEach) in listOf(200 to 6L, 5_000 to 0L)) {
+    @Test fun `Back still leaves a section that was opened from a slow page`() {
+        for ((size, millisEach) in listOf(200 to 6L)) {
             val h = Harness(blocked(INSTAGRAM_REELS)).start()
             h.phone.page = SlowPage(size, millisEach)
             h.open(); h.pass(5_000)
@@ -114,7 +114,9 @@ class SlowPhoneTest {
             h.open(); h.pass(20_000)
             val reads = h.phone.reads.size
             h.pass(60_000)
-            assertEquals("$size elements", reads, h.phone.reads.size)
+            val more = h.phone.reads.size - reads
+            // What lies beyond the limit is unknown, so that page is looked at again now and then.
+            assertTrue("$size elements: $more", more <= if (size <= 600) 1 else 3)
         }
     }
 
@@ -131,6 +133,113 @@ class SlowPhoneTest {
             h.session.onContent(INSTAGRAM)
             val took = h.untilCovered(h.clock.elapsed(), events)
             assertTrue("after $time ms, events: $events: $took ms", took != null && took <= 500)
+        }
+    }
+
+    private fun Harness.show(page: SlowPage) = apply { phone.sections = listOf(REELS); phone.page = page; open() }
+
+    @Test fun `a slow section opened from another page is left or covered, also while it keeps changing`() {
+        for (events in listOf(false, true)) for (millisEach in listOf(3L, 6L, 12L)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(100, millisEach, hasSection = false)); h.pass(5_000)
+            h.phone.onBack = { h.phone.page = SlowPage(100, millisEach, hasSection = false) }
+            val page = SlowPage(200, millisEach)
+            h.phone.page = page
+            val from = h.clock.elapsed()
+            while (h.phone.backs == 0 && h.cover.areas.isEmpty() && h.clock.elapsed() < from + 20_000) {
+                if (events) page.changed()
+                h.session.onContent(INSTAGRAM); h.pass(50)
+            }
+            val took = h.clock.elapsed() - from
+            assertTrue("$millisEach ms each, events: $events: $took ms", took <= 200 * millisEach + 1_000)
+        }
+    }
+
+    @Test fun `what one read found counts once`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(50, 0, hasSection = false)); h.pass(3_000)
+        // The section is read early, the end of the page much later, and it changes in between.
+        h.phone.duringPart = { h.session.onContent(INSTAGRAM) }
+        h.phone.page = SlowPage(300, 5, sectionAt = 10)
+        h.session.onContent(INSTAGRAM)
+        val reads = h.phone.reads.size
+        while (h.phone.backs == 0) h.pass(10)
+        assertTrue("Back after ${h.phone.reads.size - reads} read", h.phone.reads.size - reads >= 2)
+    }
+
+    @Test fun `one slow but complete read doesn't end the fresh reads`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val page = SlowPage(100, 5, hasSection = false)
+        h.show(page); h.pass(3_000)
+        page.millisEach = 0
+        // Reels opens in the same window, and Android's copy goes on without it.
+        page.hasSection = true
+        h.session.onContent(INSTAGRAM); h.pass(6_000)
+        assertTrue("on a screen that is still", h.phone.backs > 0 || h.cover.areas.isNotEmpty())
+
+        val busy = Harness(blocked(INSTAGRAM_REELS)).start()
+        val video = SlowPage(100, 5, hasSection = false)
+        busy.show(video); busy.play(3_000)
+        video.millisEach = 0
+        video.hasSection = true
+        busy.play(6_000)
+        assertTrue("while changes go on", busy.phone.backs > 0 || busy.cover.areas.isNotEmpty())
+    }
+
+    @Test fun `window checks during a slow read don't undo its progress`() {
+        for (every in listOf(250L, 500L)) for (events in listOf(false, true)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val from = h.clock.elapsed()
+            h.show(SlowPage(400, 6, forgottenEvery = every))
+            while (h.cover.firstShownAt == null && h.clock.elapsed() < from + 20_000) {
+                if (events) h.session.onWindows(fresh = true)
+                h.pass(50)
+            }
+            val took = h.cover.firstShownAt?.minus(from)
+            assertTrue("every $every ms, events: $events: $took", took != null && took <= 3_000)
+        }
+    }
+
+    @Test fun `a page that can't be read to its end proves nothing, and is tried again without any event`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val page = SlowPage(200, 1, brokenFrom = 130)
+        h.show(page); h.pass(20_000)
+        page.brokenFrom = Int.MAX_VALUE
+        h.pass(31_000)
+        assertTrue(h.cover.areas.isNotEmpty())
+        assertEquals("The app opened here", 0, h.phone.backs)
+    }
+
+    @Test fun `a section beyond what can be read doesn't count as absent`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(5_000, 0, sectionAt = 4_000)); h.pass(5_000)
+        h.phone.page = SlowPage(50, 0)
+        h.session.onContent(INSTAGRAM); h.pass(2_000)
+        assertTrue(h.cover.areas.isNotEmpty())
+        assertEquals(0, h.phone.backs)
+    }
+
+    @Test fun `one missing window after a series of invisible ones doesn't end the checks`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(50, 0, visibleFrom = h.clock.elapsed() + 14_000)); h.pass(11_000)
+        h.phone.readable = false; h.pass(2_500)
+        h.phone.readable = true; h.pass(4_000)
+        assertTrue(h.cover.areas.isNotEmpty())
+    }
+
+    @Test fun `a slow page isn't kept busy by checking it`() {
+        for (events in listOf(false, true)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val page = SlowPage(400, 6)
+            h.show(page); h.pass(5_000)
+            val before = page.spent
+            val from = h.scheduler.currentTime
+            while (h.scheduler.currentTime < from + 60_000) {
+                if (events) h.session.onContent(INSTAGRAM)
+                h.pass(100)
+                assertTrue("covered, events: $events", h.cover.areas.isNotEmpty())
+            }
+            assertTrue("events: $events: ${page.spent - before} ms of reading in a minute", page.spent - before <= 10_000)
         }
     }
 }

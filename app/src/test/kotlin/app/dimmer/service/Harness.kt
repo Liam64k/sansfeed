@@ -108,6 +108,7 @@ internal class Harness(
         /** The reads that didn't use what Android remembers. */
         val freshReads = mutableListOf<Long>()
         var duringRead: () -> Unit = {}
+        var duringPart: () -> Unit = {}
         var onBack: () -> Unit = {}
         var onHome: () -> Unit = {}
         val backs get() = log.count { it == "back" }
@@ -116,6 +117,8 @@ internal class Harness(
         override fun usable() = usable
         override fun windows(look: Look): List<WindowFacts> {
             windowLooks++
+            // Windows and elements are remembered together, so asking for a fresh list forgets both.
+            if (look != Look.QUICK) page?.forget()
             val real = (if (look != Look.QUICK) windowsWhenFresh else null) ?: windows
             if (pause.showing == null) return real
             if (pause.leaving) return listOf(ownOverlay(focused = false)) + real
@@ -123,15 +126,22 @@ internal class Harness(
         }
         override fun call() = call
         override fun isHome(packageName: String) = packageName == LAUNCHER
-        override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+        override fun capture(
+            window: AppWindow,
+            fresh: Boolean,
+            keepGoing: () -> Boolean,
+            onPart: (ScreenSnapshot) -> Unit,
+        ): ScreenSnapshot? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
-            page?.let { page ->
-                val shot = SnapshotReader({ clock.elapsed() }).readWindow(
+            if (readable) page?.let { page ->
+                fun detect(shot: ScreenSnapshot?) {
+                    detected = if (shot != null && shot.root.children.any { it.viewId == "section" }) sections else emptyList()
+                }
+                return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
-                )
-                detected = if (shot != null && shot.root.children.any { it.viewId == "section" }) sections else emptyList()
-                return shot
+                    onPart = { detect(it); duringPart(); onPart(it) },
+                ).also(::detect)
             }
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
@@ -391,19 +401,28 @@ internal fun waiting(vararg sections: Section) = AppSettings(sections.associateW
 /** A page of an app that takes [millisEach] to answer for every element that Android has no copy of. */
 internal class SlowPage(
     private val size: Int,
-    private val millisEach: Long,
+    var millisEach: Long,
     private val visibleFrom: Long = 0L,
     private val sectionAt: Int = size - 1,
+    /** Whether the section is on the page now. Android's copy can still say otherwise. */
+    var hasSection: Boolean = true,
+    /** Elements from here on don't exist for now, although their parent counts them. */
+    var brokenFrom: Int = Int.MAX_VALUE,
+    /** Window checks forget Android's copy this often, also in the middle of a read. */
+    private val forgottenEvery: Long = Long.MAX_VALUE,
 ) {
     var spent = 0L
-    private val copied = mutableSetOf<Int>()
+    private val copied = mutableMapOf<Int, String>()
     private var rememberedVisible: Boolean? = null
+    private var forgottenAt = 0L
 
     fun top(fresh: Boolean, now: Long): UiNode {
-        if (fresh) { copied.clear(); rememberedVisible = null }
+        if (fresh) forget()
         val visible = rememberedVisible ?: (now >= visibleFrom).also { rememberedVisible = it }
         return Element("root", size, visible)
     }
+
+    fun forget() { copied.clear(); rememberedVisible = null }
 
     /** The app reports a change, after which Android asks for a few elements again. */
     fun changed() { copied -= setOf(1, 2, 3) }
@@ -417,9 +436,14 @@ internal class SlowPage(
         override val selected = false
         override val scrollable = false
         override val clickable = false
-        override fun child(index: Int): UiNode {
-            if (copied.add(index)) spent += millisEach
-            return Element(if (index == sectionAt) "section" else "item$index", 0)
+        override fun child(index: Int): UiNode? {
+            if (index >= brokenFrom) return null
+            if (spent - forgottenAt >= forgottenEvery) { forget(); forgottenAt = spent }
+            val name = copied.getOrPut(index) {
+                spent += millisEach
+                if (index == sectionAt && hasSection) "section" else "item$index"
+            }
+            return Element(name, 0)
         }
     }
 }

@@ -60,11 +60,11 @@ internal class AppSession(
         val change: Int,
         /** Android's copy wasn't used. */
         val fresh: Boolean,
+        /** The rest is still being read. */
+        val part: Boolean = false,
     ) {
+        /** It got to the end of the page. Only then does something missing prove that it isn't there. */
         val complete: Boolean get() = snapshot?.complete == true
-        val size: Int by lazy { snapshot?.root?.count() ?: 0 }
-
-        private fun ScreenNode.count(): Int = 1 + children.sumOf { it.count() }
     }
 
     private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromAnotherApp: Boolean) {
@@ -93,13 +93,19 @@ internal class AppSession(
 
         /** Screens read before this may still show what Back is leaving. */
         var settledAt = 0L
-        /** Until then Android's copy of the screen isn't trusted. */
-        var freshUntil = 0L
+        /** When a window, page or keyboard last opened or closed. */
+        var openedAt = 0L
         /** When the screen was last read without that copy. */
         var freshAt = 0L
+        /** How long that took. */
+        var freshTook = 0L
         var settledRead: Job? = null
-        /** Reading without the copy takes too long here. Doing it again would lose what has been collected so far. */
-        var slow = false
+        /** Since when the screen is being read. */
+        var readingSince = 0L
+        /** Reads in a row that got nothing from Android or didn't get to the end of the page. */
+        var partialReads = 0
+        /** Seen by the reader's thread: what it is reading is no longer in front. */
+        @Volatile var outdated = false
         /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
         var goingHomeUntil = 0L
         var pauseUp = false
@@ -201,6 +207,7 @@ internal class AppSession(
         visit?.let {
             moved(it)
             it.turn++
+            it.outdated = true
             it.pauseRefused = false
             it.read = null
             hideCover(it)
@@ -284,7 +291,7 @@ internal class AppSession(
         if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
             moved(visit)
             visit.read = null
-            visit.failedReads = 0
+            visit.outdated = true
             hideCover(visit)
         }
         if (visit.captured && (scene !is Scene.Here || scene.standing == Standing.UNDER_SYSTEM)) {
@@ -303,10 +310,9 @@ internal class AppSession(
 
     /** Something new is opening. Android can go on remembering it as it was halfway. */
     private fun readAfresh(visit: Visit) {
-        visit.freshUntil = clock.elapsed() + FRESH_AFTER_OPENING_MILLIS
-        // A page that was only read in part is read on instead.
-        if (visit.read?.complete != false) visit.slow = false
+        visit.openedAt = clock.elapsed()
         visit.failedReads = 0
+        visit.partialReads = 0
         requestRead(visit)
         visit.settledRead?.cancel()
         visit.settledRead = visit.scope.launch {
@@ -318,16 +324,16 @@ internal class AppSession(
     /**
      * Reads normally use the copy that Android keeps and updates with every change it reports. Now and then that copy
      * is wrong, so it isn't used when something has just opened, when nothing was reported since the last read (it
-     * could only give the same answer) and once every few seconds. A page that is slow to read is read afresh once,
-     * and then piece by piece with the help of the copy.
+     * could only give the same answer) and once every few seconds. The slower the page, the longer that is.
      */
     private fun mustBeFresh(visit: Visit): Boolean {
-        if (visit.slow) return false
         val now = clock.elapsed()
-        return now < maxOf(visit.settledAt + FRESH_AFTER_BACK_MILLIS, visit.freshUntil) ||
-            visit.read?.change == visit.change ||
-            now >= visit.freshAt + FRESH_EVERY_MILLIS
+        if (visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
+        if (now < visit.settledAt + FRESH_AFTER_BACK_MILLIS) return true
+        return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + FRESH_EVERY_MILLIS)
     }
+
+    private fun nextFreshAt(visit: Visit): Long = visit.freshAt + minOf(FRESH_REST * visit.freshTook, LONGEST_FRESH_REST_MILLIS)
 
     private fun updateListening() = listen(
         when {
@@ -421,13 +427,28 @@ internal class AppSession(
         val fresh = mustBeFresh(visit)
         if (fresh) visit.freshAt = startedAt
         visit.reading = true
+        visit.readingSince = startedAt
+        visit.outdated = false
+        fun read(shot: ScreenSnapshot, part: Boolean): Read {
+            val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
+            val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
+            return Read(snapshot, found, startedAt, change, fresh, part)
+        }
+        fun stillThat() = (visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)
         val read = try {
             withContext(readContext) {
-                phone.capture(here.window, fresh) { isActive }
-                    ?.let { shot ->
-                        val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
-                        Read(snapshot, graph.detector.detect(snapshot).filter { it.section.app == visit.app }, startedAt, change, fresh)
-                    }
+                phone.capture(
+                    here.window,
+                    fresh,
+                    keepGoing = { isActive && !visit.outdated },
+                    onPart = { shot ->
+                        val part = read(shot, part = true)
+                        // What it lacks may still come.
+                        if (part.detections.isNotEmpty()) visit.scope.launch {
+                            if (visit === this@AppSession.visit && visit.reading && stillThat()) accept(visit, part, here.window.id)
+                        }
+                    },
+                )?.let { read(it, part = false) }
             }
         } catch (e: CancellationException) {
             throw e
@@ -437,13 +458,13 @@ internal class AppSession(
         } finally {
             visit.reading = false
         }
-        if (clock.elapsed() - startedAt >= SLOW_READ_MILLIS) visit.slow = true
+        if (fresh) visit.freshTook = clock.elapsed() - startedAt
         look()
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
         // If the window moved or the phone was turned meanwhile, another read has already been asked for.
-        if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
+        if (stillThat()) {
             accept(visit, read ?: Read(null, emptyList(), startedAt, change, fresh), here.window.id)
         }
         if (again != null) requestRead(visit, again)
@@ -455,12 +476,8 @@ internal class AppSession(
         val seen = snapshot?.root?.visible == true
         if (!seen) {
             visit.failedReads++
-            // After a few tries, only when Android reports a change. An invisible window goes on being checked,
-            // because Android doesn't always report that it can be seen again.
-            if (snapshot != null || visit.failedReads <= AFTER_FAILED_READS_MILLIS.size) {
-                val wait = AFTER_FAILED_READS_MILLIS[minOf(visit.failedReads, AFTER_FAILED_READS_MILLIS.size) - 1]
-                requestRead(visit, clock.elapsed() + wait)
-            }
+            // Android doesn't always report that a window can be read again.
+            if (snapshot == null) readAgainLater(visit) else requestRead(visit, clock.elapsed() + UNSEEN_CHECK_MILLIS)
             // One failed read says nothing. After more, what was seen before is too old to act on.
             if (visit.failedReads == 1) return
             // It may really be invisible under our own pause.
@@ -471,20 +488,24 @@ internal class AppSession(
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
         visit.stillReads = if (same && seen && read.change == visit.change) visit.stillReads + 1 else 0
-        val unfinished = seen && isUnfinished(visit, read)
         when {
-            unfinished -> requestRead(visit)
-            // Once the changes stop, a fresh read makes sure.
-            seen && !read.fresh && !visit.slow -> requestRead(visit, read.startedAt + PAGE_SETTLES_MILLIS)
+            !seen || read.part -> Unit
+            !read.complete -> readAgainLater(visit)
+            else -> {
+                visit.partialReads = 0
+                // Once the changes stop, a fresh read makes sure.
+                if (!read.fresh) requestRead(visit, maxOf(read.startedAt + PAGE_SETTLES_MILLIS, nextFreshAt(visit)))
+            }
         }
-        visit.readBefore = visit.read
+        // The parts of one read say the same thing twice.
+        if (visit.read?.startedAt != read.startedAt) visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
             visit.sections.update(
-                Sighting(read.detections, read.startedAt, windowId, read.complete, isScreen = snapshot.windowClass != null),
+                Sighting(read.detections, read.startedAt, windowId, read.complete, snapshot.windowClass != null, clock.elapsed()),
             ) { section -> arrival(visit, section, read.startedAt) }
-            // A start screen with a logo isn't a place to go back to, and half a page may be the section itself.
-            if (!unfinished && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
+            // A start screen with a logo isn't a place to go back to.
+            if (read.complete && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read.startedAt) }
             }
@@ -496,11 +517,10 @@ internal class AppSession(
         apply(visit, justRead = true)
     }
 
-    /** It was cut short, and the next one will get further with what this one collected. */
-    private fun isUnfinished(visit: Visit, read: Read): Boolean {
-        if (read.complete || !visit.slow) return false
-        val before = visit.read ?: return true
-        return before.change != read.change || read.size > before.size
+    /** Even if Android reports nothing, but less and less often. */
+    private fun readAgainLater(visit: Visit) {
+        val wait = AFTER_PARTIAL_READS_MILLIS[minOf(visit.partialReads++, AFTER_PARTIAL_READS_MILLIS.size - 1)]
+        requestRead(visit, clock.elapsed() + wait)
     }
 
     private fun arrival(visit: Visit, section: Section, now: Long): Arrival {
@@ -720,8 +740,10 @@ internal class AppSession(
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
         val section = stay.detection.section
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
-        return if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
+        val ends = if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
         else maxOf(stay.regionAt, visit.stillUntil) + COVER_LASTS_MILLIS
+        // A slow app is still being asked whether the area is there.
+        return if (visit.reading) maxOf(ends, visit.readingSince + READ_LASTS_MILLIS) else ends
     }
 
     private fun setGrey(on: Boolean) {
@@ -911,9 +933,11 @@ internal class AppSession(
         const val READ_STEADY_EVERY_MILLIS = 400L
         const val STEADY_AFTER_READS = 10
         /** Only for trying again without a reported change. */
-        val AFTER_FAILED_READS_MILLIS = listOf(500L, 1_000L, 2_000L, 2_000L)
-        /** About as long as one read may take. */
-        const val SLOW_READ_MILLIS = 400L
+        val AFTER_PARTIAL_READS_MILLIS = listOf(500L, 1_000L, 2_000L, 5_000L, 10_000L, 30_000L)
+        /** For an invisible window, which is quick to find out. */
+        const val UNSEEN_CHECK_MILLIS = 1_000L
+        /** As long as a [SnapshotReader] may take. */
+        const val READ_LASTS_MILLIS = 5_000L
         val FIRST_READS_MILLIS = listOf(300L, 1_000L)
         const val CONFIRM_WITHIN_MILLIS = 1_500L
         const val UNCLEAR_LASTS_MILLIS = 2_000L
@@ -927,6 +951,9 @@ internal class AppSession(
         const val PAGE_SETTLES_MILLIS = 600L
         const val FRESH_AFTER_OPENING_MILLIS = 1_000L
         const val FRESH_EVERY_MILLIS = 5_000L
+        /** Reading afresh may take up about a tenth of the time. */
+        const val FRESH_REST = 10
+        const val LONGEST_FRESH_REST_MILLIS = 30_000L
         /** After this long on another screen, the app didn't open on the section. */
         const val SETTLED_IN_MILLIS = 1_500L
         const val REAL_SCREEN_NODES = 30

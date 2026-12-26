@@ -30,16 +30,16 @@ internal class SnapshotReader(
     private val now: () -> Long,
     private val maxNodes: Int = 600,
     private val maxLevels: Int = 60,
-    /** An app that is slow to answer must not hold up the next read. */
-    private val maxMillis: Long = 400,
+    /** An app that doesn't answer at all must not hold up the reader for good. */
+    private val maxMillis: Long = 5_000,
+    private val partEvery: Long = 400,
 ) {
     /**
      * Reads a window that is in front. If its top element says it is invisible, Android's remembered copy is out of
      * date, so it is asked once more. [top] gives that element, without using the copy when told so.
      * When it is still invisible the snapshot is incomplete, because nothing was learned.
      *
-     * Without the copy a big page can take longer than [maxMillis]. What was read by then is in the copy again, so a
-     * second try from there gets further.
+     * With a slow app this can take seconds. [onPart] gets what has been read so far now and then.
      */
     fun readWindow(
         fresh: Boolean,
@@ -49,15 +49,11 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
+        onPart: (ScreenSnapshot) -> Unit = {},
     ): ScreenSnapshot? {
-        fun readFrom(root: UiNode) = read(root, packageName, appVersion, window, windowClass, keepGoing)
-
-        val remembered = if (fresh) null else top(false) ?: return null
-        if (remembered?.visible == true) return readFrom(remembered)
-        val startedAt = now()
-        val shot = readFrom(top(true) ?: return null)
-        if (shot.complete || now() - startedAt < maxMillis || !keepGoing()) return shot
-        return top(false)?.let(::readFrom) ?: shot
+        val first = top(fresh) ?: return null
+        val root = if (fresh || first.visible) first else top(true) ?: return null
+        return read(root, packageName, appVersion, window, windowClass, keepGoing, onPart)
     }
 
     fun read(
@@ -67,12 +63,15 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
+        onPart: (ScreenSnapshot) -> Unit = {},
     ): ScreenSnapshot {
         val stopAt = now() + maxMillis
+        var nextPartAt = now() + partEvery
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)
         var complete = top.node.visible
+        fun snapshot(complete: Boolean) = ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass)
         var level = listOf(top)
         var depth = 1
         copying@ while (level.isNotEmpty()) {
@@ -89,6 +88,10 @@ internal class SnapshotReader(
                         complete = false
                         break@copying
                     }
+                    if (now() >= nextPartAt) {
+                        onPart(snapshot(complete = false))
+                        nextPartAt = now() + partEvery
+                    }
                     asked++
                     val child = parent.source.child(index)
                     if (child == null) {
@@ -103,7 +106,7 @@ internal class SnapshotReader(
             level = next
             depth++
         }
-        return ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass)
+        return snapshot(complete)
     }
 
     private class Copy(val source: UiNode) {
