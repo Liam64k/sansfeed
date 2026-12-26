@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">Dimmer checks which part of the apps you choose is on screen, so it can block, delay or grey it out. What it reads is not saved and never leaves your phone.</string>
+    <string name="accessibility_service_description">Dimmer checks which part of the apps you choose is on screen, so it can block it, grey it out or open another tab instead. Only the time in each part is saved, and nothing leaves your phone.</string>
 </resources>

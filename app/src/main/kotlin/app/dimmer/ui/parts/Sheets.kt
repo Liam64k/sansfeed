@@ -1,5 +1,6 @@
 package app.dimmer.ui.parts
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,21 +9,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.dimmer.ui.state.GreyStatus
+import app.dimmer.ui.state.Words
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
@@ -90,3 +100,81 @@ fun Ask(title: String, text: String, confirm: String, dismiss: String, onConfirm
         confirmButton = { TextButton(onConfirm) { Text(confirm, style = DimmerType.bodyMedium) } },
         dismissButton = { TextButton(onDismiss) { Text(dismiss, style = DimmerType.bodyMedium) } },
     )
+
+/** Pick any number. Each tap counts at once. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> PickSheet(
+    title: String,
+    choices: List<T>,
+    label: (T) -> String,
+    isOn: (T) -> Boolean,
+    onToggle: (T) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        containerColor = Dimmer.colors.raised,
+        contentColor = Dimmer.colors.text,
+        tonalElevation = 0.dp,
+    ) {
+        Text(
+            title,
+            style = DimmerType.bodyMedium,
+            modifier = Modifier.padding(horizontal = DimmerSize.margin).semantics { heading() },
+        )
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            choices.forEach { choice ->
+                val on = isOn(choice)
+                RowFrame(twoLines = false, modifier = Modifier.toggleable(on, role = Role.Checkbox) { onToggle(choice) }) {
+                    RowText(label(choice), null, null)
+                    Checkbox(checked = on, onCheckedChange = null)
+                }
+            }
+        }
+        FilledButton(
+            "Done",
+            { scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() } },
+            Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin, vertical = 16.dp),
+        )
+    }
+}
+
+/** A clock, or two number fields where a clock wouldn't fit. [minute] is of the day. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeDialog(title: String, minute: Int, clock24: Boolean, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    val time = rememberTimePickerState(minute / 60, minute % 60, clock24)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Dimmer.colors.raised,
+        tonalElevation = 0.dp,
+        title = { Text(title, style = DimmerType.bodyMedium, color = Dimmer.colors.text) },
+        text = {
+            Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                if (LocalConfiguration.current.screenHeightDp < 560) TimeInput(time) else TimePicker(time)
+            }
+        },
+        confirmButton = { TextButton({ onPick(time.hour * 60 + time.minute) }) { Text("OK", style = DimmerType.bodyMedium) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", style = DimmerType.bodyMedium) } },
+    )
+}
+
+/** Asks for what greyscale needs from Android's settings. */
+@Composable
+fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val off = status == GreyStatus.MODE_OFF
+    Ask(
+        title = if (off) "Turn on Dimmer's greyscale mode" else "Allow ${Words.greyscaleAccess()}",
+        text = (if (off) "Android's settings have it turned off." else "Android turns the screen grey with a mode.") +
+            " Your notifications still arrive as normal.",
+        confirm = "Open settings",
+        dismiss = "Not now",
+        onConfirm = { onDismiss(); onOpenSettings() },
+        onDismiss = onDismiss,
+    )
+}

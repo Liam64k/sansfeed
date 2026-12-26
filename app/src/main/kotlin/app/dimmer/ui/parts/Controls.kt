@@ -43,8 +43,6 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.dimmer.core.model.SectionMode
-import app.dimmer.ui.state.Words
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
@@ -57,30 +55,33 @@ private val Pill = RoundedCornerShape(percent = 50)
 private fun fade(target: Color): State<Color> =
     key(Dimmer.colors) { animateColorAsState(target, tween(MOTION), label = "colour") }
 
-/** Allow, Wait, Block. Nothing is filled in while [selected] is null. */
+/** A few choices beside each other, such as Allow and Block. Nothing is filled in while [selected] is null. */
 @Composable
-fun ModeSelector(
+fun <T : Any> Selector(
+    /** Read out with each choice. */
     name: String,
-    selected: SectionMode?,
-    onSelect: (SectionMode) -> Unit,
+    choices: List<T>,
+    label: (T) -> String,
+    selected: T?,
+    onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     /** Null shares the available width equally. */
     segmentWidth: Dp? = null,
     /** One choice per line, for when they don't fit beside each other. */
     vertical: Boolean = false,
 ) {
-    val choice: @Composable (SectionMode, Modifier) -> Unit = { mode, m ->
-        ModeChoice("$name, ${Words.mode(mode)}", Words.mode(mode), mode == selected, { onSelect(mode) }, vertical, m)
+    val choice: @Composable (T, Modifier) -> Unit = { it, m ->
+        Choice("$name, ${label(it)}", label(it), it == selected, { onSelect(it) }, vertical, m)
     }
     if (vertical) Column(modifier.selectableGroup()) {
-        SectionMode.entries.forEach { choice(it, Modifier.fillMaxWidth()) }
+        choices.forEach { choice(it, Modifier.fillMaxWidth()) }
     } else Row(modifier.selectableGroup()) {
-        SectionMode.entries.forEach { choice(it, if (segmentWidth != null) Modifier.width(segmentWidth) else Modifier.weight(1f)) }
+        choices.forEach { choice(it, if (segmentWidth != null) Modifier.width(segmentWidth) else Modifier.weight(1f)) }
     }
 }
 
 @Composable
-private fun ModeChoice(
+private fun Choice(
     spoken: String,
     label: String,
     on: Boolean,

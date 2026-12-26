@@ -56,6 +56,9 @@ internal data class AppRules(
             require(entry.rules.isNotEmpty()) { "${entry.section} has no rules" }
             require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
             entry.rules.forEach { it.validate() }
+            if (entry.rules.any { it.escape == Escape.TAP }) {
+                require(entry.section.kind == SectionKind.SUGGESTED) { "${entry.section} is not a suggested feed, so nothing is pressed to leave it" }
+            }
             if (entry.section.kind == SectionKind.BUTTON) {
                 require(entry.rules.all { it.escape == Escape.COVER }) { "${entry.section} is a button, so it can only be covered" }
             }

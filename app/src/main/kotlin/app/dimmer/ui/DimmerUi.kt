@@ -42,23 +42,33 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.screens.AccessScreen
+import app.dimmer.ui.screens.AdvancedScreen
 import app.dimmer.ui.screens.HomeScreen
 import app.dimmer.ui.screens.LicencesScreen
 import app.dimmer.ui.screens.LoadFailedScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
+import app.dimmer.ui.screens.ScheduleScreen
+import app.dimmer.ui.screens.SchedulesScreen
 import app.dimmer.ui.screens.SettingsScreen
+import app.dimmer.ui.screens.UsageScreen
 import app.dimmer.ui.screens.WelcomeScreen
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
+import app.dimmer.ui.state.ScheduleFacts
 import app.dimmer.ui.state.SettingsState
+import app.dimmer.ui.state.UsagePeriod
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
 import app.dimmer.ui.state.faceOf
+import app.dimmer.ui.state.groupsFor
 import app.dimmer.ui.state.homeState
+import app.dimmer.ui.state.newSchedule
 import app.dimmer.ui.state.pickLines
 import app.dimmer.ui.state.readLicences
+import app.dimmer.ui.state.scheduleLines
+import app.dimmer.ui.state.usageState
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
@@ -74,6 +84,11 @@ private object Route {
     const val ALL = "all"
     const val SETTINGS = "settings"
     const val LICENCES = "licences"
+    const val ADVANCED = "advanced"
+    const val SCHEDULES = "schedules"
+    const val SCHEDULE = "schedule/{id}"
+    const val USAGE = "usage"
+    fun schedule(id: Int) = "schedule/$id"
     const val APP = "app/{name}"
     fun app(app: SocialApp) = "app/${app.name}"
 }
@@ -150,7 +165,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                     messages.currentSnackbarData?.dismiss()
                     leave(done.page)
                 }
-                is Done.Removed -> leave(done.page)
+                is Done.Removed, is Done.ScheduleChanged -> leave(done.page)
                 is Done.DataRemoved -> {
                     messages.currentSnackbarData?.dismiss()
                     chosen = emptySet()
@@ -235,6 +250,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 onOpenAll = { nav.go(Route.ALL) },
                 onOpenApp = { nav.go(Route.app(it)) },
                 onAdd = { chosen = emptySet(); nav.go(Route.ADD) },
+                onAdvanced = { nav.go(Route.ADVANCED) },
                 onSettings = { nav.go(Route.SETTINGS) },
                 onTurnOnAccess = { nav.go(Route.ACCESS) },
                 onResume = { model.setPaused(false) },
@@ -267,10 +283,9 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         }
         composable(Route.APP) { entry ->
             val app = SocialApp.entries.find { it.name == entry.arguments?.getString("name") } ?: return@composable
-            val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle(null)
             // Kept while the page slides away after its app was removed.
-            var last by remember { mutableStateOf(appState(app, s, facts, support, used)) }
-            appState(app, s, facts, support, used)?.let { last = it }
+            var last by remember { mutableStateOf(appState(app, s, facts, support)) }
+            appState(app, s, facts, support)?.let { last = it }
             val state = last
             if (state == null) {
                 // Android brought back the page of an app that is gone. After damage Welcome may be on its way already.
@@ -301,6 +316,49 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 onTheme = model::setTheme,
                 onRemoveData = { model.removeData(entry.id) },
                 onLicences = { nav.go(Route.LICENCES) },
+                onBack = { leave(entry.id) },
+            )
+        }
+        composable(Route.ADVANCED) { entry ->
+            AdvancedScreen({ nav.go(Route.SCHEDULES) }, { nav.go(Route.USAGE) }, { leave(entry.id) })
+        }
+        composable(Route.SCHEDULES) { entry ->
+            SchedulesScreen(
+                schedules = scheduleLines(s, facts, support),
+                onOpen = { nav.go(Route.schedule(it)) },
+                onTurn = model::turnSchedule,
+                onAdd = { nav.go(Route.schedule(DimmerViewModel.NEW_SCHEDULE)) },
+                onBack = { leave(entry.id) },
+            )
+        }
+        composable(Route.SCHEDULE) { entry ->
+            val id = entry.arguments?.getString("id")?.toIntOrNull() ?: return@composable
+            // What it was when the page opened. Null when Android brought back the page of one that is gone.
+            val saved = remember {
+                if (id == DimmerViewModel.NEW_SCHEDULE) newSchedule(s, support) else s.schedules.find { it.id == id }
+            }
+            if (saved == null) {
+                LaunchedEffect(Unit) { leave(entry.id) }
+                return@composable
+            }
+            ScheduleScreen(
+                saved = saved,
+                isNew = id == DimmerViewModel.NEW_SCHEDULE,
+                facts = ScheduleFacts({ groupsFor(it, s, support) }, s.addedApps(), facts.clock24, facts.greyscale),
+                onSave = { model.saveSchedule(entry.id, it) },
+                onDelete = { model.removeSchedule(entry.id, id) },
+                onOpenGreyscaleAccess = phone::openGreyscaleAccess,
+                onBack = { leave(entry.id) },
+            )
+        }
+        composable(Route.USAGE) { entry ->
+            var period by rememberSaveable { mutableStateOf(UsagePeriod.TODAY) }
+            val used by model.usage.collectAsStateWithLifecycle(null)
+            UsageScreen(
+                period, { period = it },
+                state = used?.let { all ->
+                    usageState(all.uses.filter { period == UsagePeriod.WEEK || it.epochDay == all.today }, s, facts, support)
+                },
                 onBack = { leave(entry.id) },
             )
         }

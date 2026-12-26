@@ -10,13 +10,10 @@ import app.dimmer.greyscale.Greyscale
 interface SectionSupport {
     /** False hides the section's line. */
     fun supports(section: Section): Boolean
-    /** True once it was seen working in the real app. */
-    fun isProven(section: Section): Boolean
 }
 
 fun RuleSet.asSupport() = object : SectionSupport {
     override fun supports(section: Section) = this@asSupport.supports(section)
-    override fun isProven(section: Section) = this@asSupport.isProven(section)
 }
 
 /** Everything the interface needs from the rest of the app. */

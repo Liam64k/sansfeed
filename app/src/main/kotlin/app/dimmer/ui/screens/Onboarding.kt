@@ -159,13 +159,13 @@ fun AccessScreen(
     )
     Fact(
         "Why",
-        "To block, delay or grey out the parts you choose, and to keep daily limits. It uses Android's " +
-            "Accessibility permission for this.",
+        "To block or grey out the parts you choose, to open the Following tab for you, and to show how long you " +
+            "used each part. It uses Android's Accessibility permission for this.",
     )
     Fact(
         "Where it goes",
-        "Nowhere. Nothing leaves this phone, and Dimmer has no internet access. It never saves messages, names or " +
-            "anything you type.",
+        "Nowhere. Dimmer has no internet access. It saves your settings and the time in each part, and never " +
+            "messages, names or anything you type.",
     )
     if (state.step == AccessStep.ASK) Paragraph(
         if (state.accessOn) "Dimmer is already on in Android's Accessibility settings, so it starts working when you agree."

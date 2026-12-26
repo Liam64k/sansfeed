@@ -44,6 +44,9 @@ class SchedulesTest {
     private fun Schedule.runsAt(now: ZonedDateTime) = Schedules.isRunning(this, now)
     private fun next(now: ZonedDateTime, vararg schedules: Schedule) = Schedules.nextChange(schedules.toList(), now)
 
+    private val Effective.blockedUntil get() = blocked.mapValues { it.value.at }
+    private val Effective.greyUntil get() = grey?.at
+
     // Days and times
 
     @Test fun `weekdays match the calendar`() {
@@ -183,6 +186,24 @@ class SchedulesTest {
             assertEquals(setOf(INSTAGRAM_REELS, INSTAGRAM_EXPLORE), now.settings.sections.keys)
         }
         assertEquals(setOf(INSTAGRAM_REELS), effective(jan(4, 12), long, short, lateGrey).blockedUntil.keys)
+    }
+
+    @Test fun `it ends when the last of those that follow each other does`() {
+        val morning = reels(time(9), time(12), id = 1)
+        val noon = reels(time(12), time(14), id = 2, sections = setOf(INSTAGRAM_REELS, INSTAGRAM_EXPLORE))
+        val evening = reels(time(15), time(17), id = 3)
+        for (order in listOf(listOf(morning, noon, evening), listOf(evening, noon, morning))) {
+            val now = effective(jan(4, 10), *order.toTypedArray())
+            assertEquals("not the one after a break", mapOf(INSTAGRAM_REELS to jan(4, 14)), now.blockedUntil)
+        }
+    }
+
+    @Test fun `one that never stops has no end`() {
+        val always = reels(time(9), time(9), *Weekday.entries.toTypedArray(), greyscale = true)
+        val now = effective(jan(4, 10), always)
+        assertEquals(mapOf(INSTAGRAM_REELS to Ending(null)), now.blocked)
+        assertEquals(Ending(null), now.grey)
+        assertTrue(now.settings.blocks(INSTAGRAM_REELS))
     }
 
     @Test fun `one that began yesterday runs beside today's`() {
@@ -328,7 +349,7 @@ class SchedulesTest {
             val holds = next ?: now.plusHours(23)
             val seconds = java.time.Duration.between(now, holds).seconds
             val moments = List(4) { now.plusSeconds(random.nextLong(seconds + 1)) }.filter { it.isBefore(holds) } + holds.minusNanos(1)
-            for (moment in moments) assertEquals("$label at $moment", answer, Schedules.effective(schedules, app, settings, moment))
+            for (moment in moments) assertEquals("$label at $moment", answer.settings, Schedules.effective(schedules, app, settings, moment).settings)
 
             for (section in Section.entries) {
                 if (settings.blocks(section)) assertTrue(label, answer.settings.blocks(section))
@@ -336,8 +357,8 @@ class SchedulesTest {
                 assertEquals(label, added, section in answer.blockedUntil)
                 if (added) assertTrue(label, section.app == app && schedules.any { section in it.sections && it.covers(app) && it.runsAt(now) })
             }
-            assertEquals(label, if (answer.greyUntil != null) GreyscaleMode.WHOLE_APP else settings.greyscale, answer.settings.greyscale)
-            for (end in answer.blockedUntil.values + listOfNotNull(answer.greyUntil)) assertTrue(label, end.isAfter(now))
+            assertEquals(label, if (answer.grey != null) GreyscaleMode.WHOLE_APP else settings.greyscale, answer.settings.greyscale)
+            for (end in (answer.blocked.values + answer.grey).mapNotNull { it?.at }) assertTrue(label, end.isAfter(now))
         }
     }
 
