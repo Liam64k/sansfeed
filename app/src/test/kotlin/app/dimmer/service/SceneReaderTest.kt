@@ -29,6 +29,12 @@ class SceneReaderTest {
         assertEquals(Scene.Behind, read(ownOverlay(), unknown.copy(focused = false)))
     }
 
+    @Test fun `a window that is about to be named holds everything and keeps the pause`() {
+        val new = WindowFacts(5, WindowKind.APP, null, SCREEN, 3, focused = true, unnamed = true)
+        assertEquals(Scene.Unclear, read(new, app(INSTAGRAM, focused = false)))
+        assertEquals(Scene.Away(null), read(new, current = null))
+    }
+
     @Test fun `still listed under another app during a switch is behind, not in front`() {
         assertEquals(Scene.Behind, read(app(LAUNCHER, layer = 2), app(INSTAGRAM, focused = false)))
         assertEquals(Scene.Away(LAUNCHER), read(app(LAUNCHER, layer = 2), app(INSTAGRAM, focused = false), current = null))

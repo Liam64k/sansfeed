@@ -43,7 +43,8 @@ internal class SnapshotReader(
     ): ScreenSnapshot {
         val stopAt = now() + maxMillis
         var complete = true
-        var count = 1
+        /** Missing elements count as well, because asking for them takes as long. */
+        var asked = 1
         val top = Copy(root)
         var level = listOf(top)
         var depth = 1
@@ -57,17 +58,17 @@ internal class SnapshotReader(
                     continue
                 }
                 for (index in 0 until children) {
-                    if (count == maxNodes || now() >= stopAt || !keepGoing()) {
+                    if (asked == maxNodes || now() >= stopAt || !keepGoing()) {
                         complete = false
                         break@copying
                     }
+                    asked++
                     val child = parent.source.child(index)
                     if (child == null) {
                         complete = false
                         continue
                     }
                     val copy = Copy(child)
-                    count++
                     parent.children += copy
                     next += copy
                 }
