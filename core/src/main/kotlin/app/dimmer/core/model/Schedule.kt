@@ -47,7 +47,9 @@ data class Schedule(
         if (!enabled || Weekday.of(date.dayOfWeek) !in days) return null
         // The zone decides what a time that is skipped or comes twice on this date means.
         fun at(day: LocalDate, minute: Int) = day.atTime(LocalTime.of(minute / 60, minute % 60)).atZone(now.zone)
-        return Run(at(date, start), at(if (end > start) date else date.plusDays(1), end))
+        val run = Run(at(date, start), at(if (end > start) date else date.plusDays(1), end))
+        // A start in a skipped hour moves on, and can then come after the end.
+        return run.takeIf { it.from.isBefore(it.to) }
     }
 
     internal data class Run(val from: ZonedDateTime, val to: ZonedDateTime) {
