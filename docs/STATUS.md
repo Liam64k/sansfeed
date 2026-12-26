@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:29
+Updated: 26 December 2026, 00:38
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,15 +10,15 @@ Updated: 26 December 2026, 00:29
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | running | subagent | t4-service |
-| 5 Overlays | first version committed, phone checks running | subagent | t5-overlays |
+| 4 Watcher service | 11fd52e merged into t11-join, not tried on the phone yet | subagent | t4-service |
+| 5 Overlays | 4b721f6 merged into t11-join, 15 tests pass. Audio, calls, TalkBack and window leaks still to check on the phone | subagent | t5-overlays |
 | 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | committed with real storage and rules, screenshots to come | subagent | t8-interface |
+| 8 Interface | first version in t11-join, fixing the interface review, screenshots to come | subagent | t8-interface |
 | 9 Lab apps | build, merged into t11-join, not run yet. The debug app needs the package names from `lab/README.md` (task 4) | done | t11-join |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | all parts build together and tests pass, not run on the phone yet. Merge newer part commits into it | coordinator | t11-join |
-| 12 Adversarial review | rules, storage, privacy and battery reviewed, fixes with the part owners. Interface review running | Codex, then many reviewers | t12-ui-review |
+| 11 Join together | cf75111 has every part. 455 tests pass, debug, release and lab builds work. First phone run queued with `/d/AndroidDev/smoke.sh` | coordinator | t11-join |
+| 12 Adversarial review | rules, storage, privacy and battery, interface done by Codex. Still to do: several Claude reviewers on the finished app | coordinator | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
@@ -56,6 +56,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 
 ## Open decisions
 
+- Interface review by Codex: `D:/AndroidDev/research/interface-review.md`, rulings sent to task 8 and 5.
+- Grey stays on under the notification shade on purpose, so the screen does not flash.
 - Whole-app review by Codex: `D:/AndroidDev/research/whole-app-review.md`. Rejected: H3 (a visit is one app in front, so a new window keeps the countdown), M2 (debug only), L3 (rare).
 - Storage review by Codex (`D:/AndroidDev/research/storage-review.md`): one of seven findings fixed. The rest need a restart plus a clock change, a full disk, or going back to an older version of the app, and this app isn't meant to be cheat-proof. A restart can cost up to a minute of an unlock.
 
