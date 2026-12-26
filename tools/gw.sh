@@ -23,4 +23,8 @@ done
 echo $$ > "$lock/pid"
 trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
 
-cd "$root" && ./gradlew --console=plain "$@"
+# A frozen test would otherwise hold up every other agent.
+cd "$root" && timeout "${GW_TIMEOUT:-480}" ./gradlew --console=plain "$@"
+status=$?
+[ "$status" -eq 124 ] && echo "gw.sh: stopped after ${GW_TIMEOUT:-480} seconds" >&2
+exit "$status"
