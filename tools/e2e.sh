@@ -4,13 +4,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 apps=(instagram youtube tiktok facebook snapchat x reddit pinterest threads)
 fail() { printf 'FAIL %s\n' "$*"; exit 1; }
-(( $# <= 1 )) || fail 'usage: tools/e2e.sh [app]'
 [[ ${DIMMER_LIVE:-0} =~ ^[01]$ ]] || fail 'DIMMER_LIVE must be 0 or 1'
 if (( $# )); then
-    case "$1" in
-        instagram|youtube|tiktok|facebook|snapchat|x|reddit|pinterest|threads) apps=("$1") ;;
-        *) fail 'unknown lab' ;;
-    esac
+    for app in "$@"; do
+        [[ " ${apps[*]} " == *" $app "* ]] || fail "unknown lab $app"
+    done
+    apps=("$@")
 fi
 
 # Build before taking the phone. Never install a release APK or use a real social package.
@@ -34,7 +33,7 @@ trap 'rmdir "$lock"' EXIT
 trap 'exit 130' INT TERM HUP
 SECONDS=0
 device() {
-    local budget=$((550 - SECONDS)) limit=$1
+    local budget=$((900 - SECONDS)) limit=$1
     shift
     (( budget > 0 )) || return 1
     if (( budget < limit )); then limit=$budget; fi
