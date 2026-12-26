@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 01:24
+Updated: 26 December 2026, 01:47
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,15 +10,15 @@ Updated: 26 December 2026, 01:24
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to c2d16a0. Left: seven points from `research/final-regressions.md`, then timing on the phone | subagent | t4-service |
+| 4 Watcher service | merged up to 71f14fe, all accepted points of `research/final-regressions.md` fixed. Left: floating windows count as in front only above half, then timing on the phone | subagent | t4-service |
 | 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold and TalkBack pass. Left: leak test, refused windows, waiting cover, ringing call | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | review fixes merged at 9a9937b. Left: black screen after choosing Dark, then pictures of every screen | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Practice-app check: `bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`, running on 46ce050, no full pass yet. Then the same with `DIMMER_LIVE=1` | coordinator | main |
-| 12 Adversarial review | four final reviews done, most fixes merged. Codex checks those fixes for new bugs (`codex-out/final-e.md`, branch final-e). Failing tests on `final-a` to `final-d` must each be passing on main or rejected | part owners, Codex | |
+| 11 Join together | done. Practice-app check of all nine is running, then the live pass (`DIMMER_LIVE=1`, sets up Dimmer by itself): `bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]` | coordinator | main |
+| 12 Adversarial review | four final reviews and Codex's check of the fixes are done; accepted findings are merged. Left: go through the tests on `final-a` to `final-e`, each passing on main or rejected | coordinator | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
@@ -58,6 +58,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
 - A hardware keyboard or screen reader can still reach what is under a cover.
+- With another app's floating window over most of the controlled app, it counts as behind: nothing is blocked and no time is counted.
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
