@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 05:26
+Updated: 26 December 2026, 05:29
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Updated: 26 December 2026, 05:26
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | bbaca1e on t4-service, not merged; its agent reports 451 app tests passing. One element that Android withholds, or a page of over 600 elements, used to stop all blocking on that page (still so on `main`). Now pages may have 3,000 elements and gaps. Measured on the virtual phone in the launcher, Settings, YouTube, Chrome and Play Store: 14 to 92 elements, nothing withheld, but only small pages. Public dumps of Instagram and TikTok: at most 347 elements; dumps leave out withheld ones. Also fixed: ten of twelve findings of the last reading review. Left: Codex's check of this version, live runs, and why the first cover or pause is slow | subagent, Codex | t4-service |
+| 4 Watcher service | bbaca1e on t4-service, not merged; its agent reports 451 app tests passing. One element that Android withholds, or a page of over 600 elements, used to stop all blocking on that page (still so on `main`). Now pages may have 3,000 elements and gaps. Measured on the virtual phone in the launcher, Settings, YouTube, Chrome and Play Store: 14 to 92 elements, nothing withheld, but only small pages. Public dumps of Instagram and TikTok: at most 347 elements; dumps leave out withheld ones. Also fixed: ten of twelve findings of the last reading review. Codex checked this version and found four problems that block the merge (Back can still close an app that opens straight on a section; a withheld tab makes the next one look like the first; a cover can stay too long in two ways) and four smaller ones; seven are being fixed. Left: those, live runs, and why the first cover or pause is slow | subagent, Codex | t4-service |
 | 5 Overlays | done, merged up to fd6d822. Real app end to end on 8821c4a, debug build, virtual phone, with a practice app: one pause when opening on Shorts, two when opening on Home first; whole-app greyscale on and off again; "Pause everything" stops both and they come back; the daily limit pause came about 20.6 s after the page was drawn with 20 s left, and still worked after Dimmer was killed on the way. Release build, five cold starts: 0.6 to 1.1 s. Left: 5-minute Shorts unlock and "Only in short videos" (both wait for the reading fixes) | waiting | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
@@ -57,6 +57,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
+- On a page that never stops changing, with an app so slow that a full read takes over 2 s, and only if Android hands out an outdated copy, a newly opened section can stay open for about 20 s. Found by reading the code, never seen.
 - Speed on the busy virtual phone, debug build: a pause showed 0.9 to 5.9 s after the app came to the front, and the app can be used until then. When a limit ran out during use, the pause took 1.5 s to be drawn. After leaving an app the screen took 6 to 13 s to lose its grey. Real phones not measured.
 - Used time is saved once a minute. If Android kills Dimmer, up to a minute of use plus the restart isn't counted (about 15 s in the test).
 - Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
