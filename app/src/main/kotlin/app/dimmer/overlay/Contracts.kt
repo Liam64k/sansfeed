@@ -6,7 +6,7 @@ import app.dimmer.core.screen.Bounds
 
 /** Hides areas of another app, such as a video feed, and leaves the rest usable. All calls happen on the main thread. */
 interface CoverOverlay {
-    /** Replaces what is covered now. Regions are screen pixels. */
+    /** Replaces what is covered now. Regions are screen pixels. One section may have several areas. */
     fun show(areas: List<CoverArea>, over: CoveredApp)
     fun hide()
 }
