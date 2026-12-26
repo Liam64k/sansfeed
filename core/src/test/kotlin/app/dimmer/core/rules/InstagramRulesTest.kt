@@ -1,0 +1,159 @@
+package app.dimmer.core.rules
+
+import app.dimmer.core.model.Section
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.ScreenSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class InstagramRulesTest {
+    private val tabs = listOf("feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab")
+
+    /** Instagram marks either the tab itself or only its icon as selected. */
+    private fun tabBar(selected: String?, onIcon: Boolean = true) = node(
+        "tab_bar", row(2211, 2337),
+        *tabs.mapIndexed { i, tab ->
+            val on = tab == selected
+            val area = Bounds(i * 216, 2211, i * 216 + 216, 2337)
+            node(tab, area, node("tab_icon", Bounds(area.left + 76, 2242, area.left + 139, 2305), selected = on), selected = on && !onIcon)
+        }.toTypedArray(),
+    )
+
+    private fun app(vararg children: ScreenNode) = screen(INSTAGRAM, *children)
+
+    private fun feed(vararg extra: ScreenNode, scrolled: Boolean = false, onIcon: Boolean = true, selected: String = "feed_tab"): ScreenSnapshot {
+        val tray = node("reels_tray_container", row(279, 624))
+        val header = node("main_feed_action_bar", row(132, 279), node("notification", Bounds(953, 132, 1080, 279)))
+        val post = node("row_feed_profile_header", row(700, 830))
+        val list = node("list", row(132, 2211), *(if (scrolled) listOf(post) else listOf(tray, post)).toTypedArray(), type = RECYCLER, scrollable = true)
+        return app(
+            node("sticky_header_list", row(132, 2211), *listOfNotNull(list, header.takeUnless { scrolled }).toTypedArray()),
+            tabBar(selected, onIcon), *extra,
+        )
+    }
+
+    private val pager = node("clips_viewer_view_pager", row(132, 2179), node("clips_video_container", row(132, 2179)), scrollable = true)
+    private val reelHeader = node("clips_viewer_action_bar", row(132, 279))
+    private fun reelsTab(vararg extra: ScreenNode) = app(node("root_clips_layout", row(132, 2211), pager, reelHeader), tabBar("clips_tab"), *extra)
+    private fun viewer(vararg extra: ScreenNode) = app(node("root_clips_layout", row(132, 2337), pager, reelHeader, *extra))
+    private val addComment = node("comment_composer_text_view", Bounds(42, 2200, 1038, 2326), type = BUTTON)
+    private val sheet = node("bottom_sheet_container", row(794, 2337), node("sticky_header_list", row(934, 2104), scrollable = true))
+
+    private fun story(vararg extra: ScreenNode) = app(
+        node(
+            "reel_viewer_root", row(132, 2337),
+            node("reel_viewer_media_container", row(200, 2100)),
+            node("reel_viewer_header_container", row(200, 380)),
+            node("message_composer_container", Bounds(20, 2130, 820, 2260), type = BUTTON),
+            *extra,
+        ),
+    )
+
+    private fun explore(vararg extra: ScreenNode) = app(
+        node("recycler_view", row(132, 2211), node("grid_card_layout_container", Bounds(0, 280, 356, 636)), type = RECYCLER, scrollable = true),
+        node("explore_action_bar", row(132, 279), node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = BUTTON)),
+        tabBar("search_tab"), *extra,
+    )
+
+    @Test fun `home feed keeps stories, messages and tabs usable`() {
+        val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "reels_tray_container", "tab_bar")
+        assertEquals(Escape.COVER, found.escape)
+    }
+
+    @Test fun `scrolled feed is found without its header`() {
+        assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar")
+    }
+
+    @Test fun `a tab counts as selected on itself or on its icon`() {
+        assertFinds(Section.INSTAGRAM_FEED, feed(onIcon = false))
+        assertNothing("another tab is selected", feed(selected = "profile_tab"))
+    }
+
+    @Test fun `reels tab`() {
+        val found = assertFinds(Section.INSTAGRAM_REELS, reelsTab(), "tab_bar", "clips_viewer_action_bar")
+        assertEquals(Escape.GO_BACK, found.escape)
+    }
+
+    @Test fun `reels opened from the feed or a profile`() {
+        assertFinds(Section.INSTAGRAM_REELS, viewer(addComment), "comment_composer_text_view", "clips_viewer_action_bar")
+    }
+
+    @Test fun `a reel opened from a message is left alone`() {
+        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
+        val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
+        assertNothing("sender and reply bar", viewer(sender, reply))
+        assertNothing("even with a comment box", viewer(sender, addComment))
+        assertNothing("only the reply bar", viewer(reply, addComment))
+        assertNothing("the keyboard hides both for a moment", viewer())
+    }
+
+    @Test fun `swiping on from a message's reel counts as reels`() {
+        assertFinds(Section.INSTAGRAM_REELS, viewer(node("suggested_title", Bounds(200, 150, 600, 210))))
+    }
+
+    @Test fun `stories keep the reply field usable`() {
+        val found = assertFinds(Section.INSTAGRAM_STORIES, story(), "message_composer_container", "reel_viewer_header_container")
+        assertEquals(Escape.GO_BACK, found.escape)
+    }
+
+    @Test fun `explore keeps search usable`() {
+        val found = assertFinds(Section.INSTAGRAM_EXPLORE, explore(), "explore_action_bar", "tab_bar")
+        assertEquals(Escape.COVER, found.escape)
+    }
+
+    @Test fun `search is left alone`() {
+        val results = node("recycler_view", row(231, 2300), node("row_search_user_container", row(319, 517)), type = RECYCLER, scrollable = true)
+        val typing = node("action_bar_container", row(77, 231), node("action_bar_search_edit_text", Bounds(154, 107, 1025, 204), type = EDIT_TEXT))
+        assertNothing("typing", app(results, typing))
+        val grid = node("recycler_view", row(395, 2211), node("grid_card_layout_container", Bounds(0, 821, 537, 1539)), scrollable = true)
+        assertNothing("results with a grid of videos", app(grid, typing, tabBar("search_tab")))
+    }
+
+    @Test fun `messages are left alone`() {
+        assertNothing("inbox", app(node("list", row(279, 2211), scrollable = true), tabBar("direct_tab")))
+        val thread = arrayOf(
+            node("direct_thread_header", row(132, 279)),
+            node("message_list", row(279, 2200), scrollable = true),
+            node("row_thread_composer_edittext", row(2200, 2337), type = EDIT_TEXT),
+        )
+        assertNothing("conversation", app(*thread))
+        assertNothing("conversation above a feed that is still there", feed(*thread))
+        assertNothing("conversation above Reels", reelsTab(*thread))
+        assertNothing("conversation above a story", story(*thread))
+    }
+
+    @Test fun `profiles are left alone`() {
+        val profile = node("profile_header_container", row(279, 900))
+        assertNothing("own", app(profile, node("list", row(279, 2211), scrollable = true), tabBar("profile_tab")))
+        assertNothing("opened from the feed", feed(profile))
+        assertNothing("a post opened from a grid", feed(node("action_bar_button_back", Bounds(0, 132, 147, 279))))
+    }
+
+    @Test fun `posting is left alone`() {
+        assertNothing("camera", app(node("cam_dest_story", row(2100, 2300)), node("camera_preview", row(0, 2000))))
+        assertNothing("caption", app(node("caption_input_text_view", row(300, 700), type = EDIT_TEXT), node("action_bar_button_back", Bounds(0, 132, 147, 279))))
+    }
+
+    @Test fun `comments and sheets are left alone`() {
+        for ((name, screen) in listOf("feed" to feed(sheet), "reels tab" to reelsTab(sheet), "viewer" to viewer(addComment, sheet), "explore" to explore(sheet), "story" to story(sheet)))
+            assertNothing(name, screen)
+    }
+
+    @Test fun `typing a reply or comment is left alone`() {
+        val typing = node(null, row(1200, 1330), type = EDIT_TEXT)
+        assertNothing("story", story(typing))
+        assertNothing("reels tab", reelsTab(typing))
+        assertNothing("viewer", viewer(node("suggested_title", Bounds(200, 150, 600, 210)), typing))
+        val resting = node(null, row(2130, 2260), type = EDIT_TEXT)
+        assertFinds(Section.INSTAGRAM_STORIES, story(resting))
+    }
+
+    @Test fun `neighbouring pages kept off screen don't count`() {
+        val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
+        assertEquals(listOf(Section.INSTAGRAM_FEED), feed(offScreenReels).sections())
+        assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("clips_tab")))
+        assertNothing("small preview", app(pager.copy(bounds = Bounds(0, 600, 540, 1500)), addComment, tabBar("feed_tab")))
+    }
+}
