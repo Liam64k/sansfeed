@@ -21,6 +21,11 @@ class RuleSetTest {
             app.sections.forEach { assertTrue(it.name, bundled.supports(it)) }
     }
 
+    @Test fun `sections without a safe marker have no rule, so the app can leave them out`() = assertEquals(
+        setOf(Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_HOME),
+        Section.entries.filterNot { bundled.supports(it) }.toSet(),
+    )
+
     @Test fun `nothing is called proven yet`() =
         Section.entries.forEach { assertFalse(it.name, bundled.isProven(it)) }
 
@@ -43,6 +48,10 @@ class RuleSetTest {
         rejects(file("""{"escape":"GO_BACK","all":[{"ids":[""]}]}"""))
         rejects(file("""{"escape":"GO_BACK","all":[{"id":"misspelt key"}]}"""))
         rejects(file("""{"escape":"GO_BACK","all":[{"ids":["a"],"minHeight":70}]}"""))
+        rejects(file("""{"escape":"GO_BACK","all":[{"ids":["a"],"index":-1}]}"""))
+        rejects(file("""{"escape":"GO_BACK","all":[{"ids":["a"],"minChildren":0}]}"""))
+        for (vague in listOf(""""minHeight":0.1""", """"maxWidth":1.0""", """"index":0""", """"minChildren":1""", """"selected":false""", """"scrollable":false""", """"any":[{"selected":true}]"""))
+            rejects(file("""{"escape":"GO_BACK","all":[{$vague}]}"""))
         rejects(file("""{"escape":"COVER","all":[{"ids":["a"]}]}"""))
         rejects(file("""{"escape":"GO_BACK","all":[{"ids":["a"]}]}""", section = "youtube_shorts"))
         rejects(file("""{"escape":"GO_BACK","all":[{"ids":["a"]}]}""", section = "made_up"))

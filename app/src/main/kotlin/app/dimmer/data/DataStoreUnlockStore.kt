@@ -61,7 +61,8 @@ class DataStoreUnlockStore internal constructor(
             val moment = now()
             val live = saved.savedAt(moment).byTarget
             val longer = targets.filter { new.remainingAt(moment) > (live[it]?.remaining ?: 0) }
-            SavedUnlocks(live + longer.associateWith { new })
+            // Returning the same data skips the write, which could fail.
+            if (longer.isEmpty()) saved else SavedUnlocks(live + longer.associateWith { new })
         }
     }
 

@@ -81,6 +81,8 @@ class FacebookRulesTest {
     @Test fun `an out-of-date stories class doesn't turn the feed into stories`() {
         val loading = node(null, row(1200, 1300), type = "android.widget.ProgressBar")
         assertEquals(listOf(Section.FACEBOOK_FEED), home(0, 201, loading).copy(windowClass = storyViewer).sections())
+        val comment = node(null, row(2200, 2337), type = EDIT_TEXT)
+        assertNothing("comments still loading", screen(FACEBOOK, loading, comment, windowClass = storyViewer))
         assertNothing("another tab", screen(FACEBOOK, loading, header, *tabs(2, 201), windowClass = storyViewer))
         assertNothing("feed scrolled past its tabs", screen(FACEBOOK, list(), loading, windowClass = storyViewer))
     }
