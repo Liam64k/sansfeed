@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:17
+Updated: 26 December 2026, 00:31
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -11,14 +11,14 @@ Updated: 26 December 2026, 00:17
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | running | subagent | t4-service |
-| 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
-| 6 Greyscale | running | subagent | t6-greyscale |
-| 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
-| 8 Interface | running | subagent | t8-interface |
-| 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
+| 5 Overlays | 4b721f6 merged into t11-join, 15 tests pass. Audio, calls, TalkBack and window leaks still to check on the phone | subagent | t5-overlays |
+| 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
+| 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
+| 8 Interface | committed with real storage and rules, screenshots to come | subagent | t8-interface |
+| 9 Lab apps | build, merged into t11-join, not run yet. The debug app needs the package names from `lab/README.md` (task 4) | done | t11-join |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
-| 12 Adversarial review | waits for 11 | many reviewers | |
+| 11 Join together | all parts build together and tests pass, not run on the phone yet. Merge newer part commits into it | coordinator | t11-join |
+| 12 Adversarial review | rules, storage, privacy and battery reviewed, fixes with the part owners. Interface review running | Codex, then many reviewers | t12-ui-review |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
@@ -29,6 +29,10 @@ Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidD
 3. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`. It writes code only. The coordinator builds and commits. Reports land in `D:/AndroidDev/codex-out/`.
 4. Build only with `tools/gw.sh`. The virtual phone is `dimmer36`, with its files in `D:/AndroidDev/avd`.
 5. Merge order: 1, 7, 2, 6, 5, 4, 8, 10, 9. Read each diff and run the tests before merging. Push `main` after each merge.
+
+## Virtual phone
+
+It crashed at 00:24 after a graphics error. `/d/AndroidDev/phone.sh` runs it and restarts it after a crash, up to five times. Runs are listed in `D:/AndroidDev/phone-runs.log`. Crash reports are kept in `D:/AndroidDev/crashes` and never sent.
 
 ## Who does what between parts
 
@@ -51,6 +55,9 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
 ## Open decisions
+
+- Whole-app review by Codex: `D:/AndroidDev/research/whole-app-review.md`. Rejected: H3 (a visit is one app in front, so a new window keeps the countdown), M2 (debug only), L3 (rare).
+- Storage review by Codex (`D:/AndroidDev/research/storage-review.md`): one of seven findings fixed. The rest need a restart plus a clock change, a full disk, or going back to an older version of the app, and this app isn't meant to be cheat-proof. A restart can cost up to a minute of an unlock.
 
 - Finishing the opening wait seconds before the daily limit gives a second pause soon after. Consider counting the opening pause as the limit pause when under a minute is left.
 
