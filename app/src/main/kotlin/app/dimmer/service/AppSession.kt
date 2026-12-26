@@ -17,7 +17,6 @@ import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.within
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
