@@ -215,7 +215,10 @@ class RealPagesTest {
         addPage("composer above keyboard", app(pager, bar, comment.copy(bounds = row(1300, 1450))))
         addPage("reply bar", app(pager, bar, node("reply_bar_container", row(2179, 2337)), comment))
         addPage("keyboard transition", app(pager, bar))
-        addPage("hidden pager", app(pager.copy(visible = false), comment, tabs("clips_tab")))
+        addPage("hidden pager", app(pager.copy(visible = false), comment, tabs("clips_tab")), INSTAGRAM_REELS)
+        addPage("reels tab still loading", app(tabs("clips_tab")), INSTAGRAM_REELS)
+        addPage("profile opened from reels", app(tabs("clips_tab"), node("profile_header_container", header)))
+        addPage("camera opened from reels", app(tabs("clips_tab"), node("cam_dest_story", header)))
         addPage("small preview", app(pager.copy(bounds = Bounds(0, 600, 540, 1500)), comment, home))
         addPage("story", app(story), INSTAGRAM_STORIES)
         addPage("resting reply", app(story, node(null, row(2130, 2260), type = EDIT_TEXT)), INSTAGRAM_STORIES)
@@ -270,6 +273,11 @@ class RealPagesTest {
         addPage("channel", screen(YOUTUBE, results, pivot(0), node("toolbar_container", row(0, 232))))
         addPage("shorts with tabs", screen(YOUTUBE, reel, node("toolbar_container", row(0, 232)), pivot(1)), YOUTUBE_SHORTS)
         addPage("shorts", screen(YOUTUBE, reel), YOUTUBE_SHORTS)
+        val named = pivot(1).edit { if (it.className == BUTTON && it.selected) it.copy(label = "Shorts") else it }
+        val bar = node("toolbar_container", row(0, 232))
+        addPage("shorts tab still loading", screen(YOUTUBE, bar, named), YOUTUBE_SHORTS)
+        addPage("channel opened from shorts", screen(YOUTUBE, bar, named, results))
+        addPage("search opened from shorts", screen(YOUTUBE, bar, named, node("search_query", row(97, 232))))
         for (id in listOf("watch_player", "shorts_engagement_panel_top_bar", "search_query"))
             addPage("$id over shorts", screen(YOUTUBE, reel, node(id, row(900, 1050))))
     }
@@ -337,6 +345,7 @@ class RealPagesTest {
         for (top in listOf(201, 2216)) {
             addPage("588 home $top", screen(FACEBOOK, list, header, *named(0, top, *names)), FACEBOOK_FEED)
             addPage("588 reels $top", screen(FACEBOOK, reels, seek, header, *named(1, top, *names)), FACEBOOK_REELS)
+            addPage("588 reels loading $top", screen(FACEBOOK, header, *named(1, top, *names)), FACEBOOK_REELS)
             addPage("588 marketplace $top", screen(FACEBOOK, node(null, row(201, 2200), type = RECYCLER, scrollable = true), header, *named(3, top, *names)), FACEBOOK_MARKETPLACE)
             addPage("588 notifications $top", screen(FACEBOOK, list, header, *named(4, top, *names)))
         }

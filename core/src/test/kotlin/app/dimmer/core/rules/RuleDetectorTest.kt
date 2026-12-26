@@ -40,6 +40,7 @@ class RuleDetectorTest {
             """{"ids":["first"],"parent":{"ids":["main_list"]}}""", """{"ids":["first"],"inside":{"className":"$FRAME","minHeight":1.0}}""",
             """{"ids":["main_list"],"has":[{"selected":true},{"ids":["first"]}]}""", """{"ids":["second"],"any":[{"index":5},{"selected":true}]}""",
             """{"ids":["first"],"over":{"ids":["main_list"]}}""", """{"ids":["bar"],"over":{"ids":["main_list"]}}""",
+            """{"ids":["bar"],"outside":{"ids":["main_list"]}}""",
         )
         val no = listOf(
             """{"ids":["main"]}""", """{"idContains":"nope"}""", """{"className":"RecyclerView"}""", """{"labelPrefixes":["tab"]}""",
@@ -50,6 +51,7 @@ class RuleDetectorTest {
             """{"ids":["main_list"],"inside":{"ids":["main_list"]}}""", """{"ids":["first"],"has":[{"selected":true}]}""", """{"ids":["main_list"],"has":[{"selected":true},{"ids":["bar"]}]}""",
             """{"ids":["main_list"],"over":{"ids":["first"]}}""", """{"ids":["bar"],"over":{"ids":["bar"]}}""",
             """{"ids":["second"],"any":[{"index":5},{"scrollable":true}]}""",
+            """{"ids":["first"],"outside":{"ids":["main_list"]}}""",
         )
         yes.forEach { assertTrue(it, matches(it, sample)) }
         no.forEach { assertTrue(it, !matches(it, sample)) }

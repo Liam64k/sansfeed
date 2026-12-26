@@ -47,10 +47,14 @@ internal data class AppRules(
     val app: SocialApp,
     /** Added to the "unless" part of every rule for this app. */
     val unless: List<NodeMatch> = emptyList(),
+    /** The app's own Home button, which is pressed to leave a page with [Escape.GO_BACK]. */
+    val home: NodeMatch? = null,
     val sections: List<SectionRules>,
 ) {
     fun validate() {
         unless.forEach { it.validate() }
+        home?.validate()
+        require(home == null || sections.any { entry -> entry.rules.any { it.escape == Escape.GO_BACK } }) { "$app has a Home button but no page to leave with it" }
         require(sections.map { it.section }.let { it.size == it.toSet().size }) { "$app lists a section twice" }
         sections.forEach { entry ->
             require(entry.section.app == app) { "${entry.section} doesn't belong to $app" }
@@ -154,6 +158,8 @@ internal data class NodeMatch(
     val parent: NodeMatch? = null,
     /** Some element around it matches. */
     val inside: NodeMatch? = null,
+    /** No element around it matches. */
+    val outside: NodeMatch? = null,
     /** For each of these, some element within it matches. */
     val has: List<NodeMatch> = emptyList(),
     /** It is drawn within the area of an element that matches, which doesn't have to be around it in the tree. */
@@ -170,7 +176,7 @@ internal data class NodeMatch(
         require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }
-        (has + listOfNotNull(parent, inside, over)).forEach { it.validate() }
+        (has + listOfNotNull(parent, inside, outside, over)).forEach { it.validate() }
     }
 
     private val saysWhatItIs: Boolean

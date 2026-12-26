@@ -57,13 +57,15 @@ class InstagramRulesTest {
         tabBar("search_tab"), *extra,
     )
 
-    @Test fun `home feed keeps stories, messages and tabs usable`() {
-        val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "reels_tray_container", "tab_bar")
+    @Test fun `home feed is empty between the top bar and the tabs`() {
+        val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "tab_bar")
         assertEquals(Escape.COVER, found.escape)
+        assertEquals("the stories row is part of the feed", row(279, 2211), found.region)
+        assertEquals(found.region, assertFinds(Section.INSTAGRAM_SUGGESTED, feed(), "main_feed_action_bar", "tab_bar").region)
     }
 
     @Test fun `scrolled feed is found without its header`() {
-        assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar")
+        assertEquals(row(132, 2211), assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar").region)
     }
 
     @Test fun `a tab counts as selected on itself or on its icon`() {
@@ -74,6 +76,17 @@ class InstagramRulesTest {
     @Test fun `reels tab`() {
         val found = assertFinds(Section.INSTAGRAM_REELS, reelsTab(), "tab_bar", "clips_viewer_action_bar")
         assertEquals(Escape.GO_BACK, found.escape)
+    }
+
+    @Test fun `the reels tab counts before its videos are there`() {
+        for (onIcon in listOf(true, false)) {
+            val found = assertFinds(Section.INSTAGRAM_REELS, app(tabBar("clips_tab", onIcon)), "tab_bar")
+            assertEquals(Escape.GO_BACK, found.escape)
+        }
+        assertNothing("another tab", app(tabBar("direct_tab")))
+        for (id in listOf("profile_header_container", "profile_header_metrics_full_width", "action_bar_button_back", "reel_viewer_root", "new_post_title",
+            "cam_dest_story", "sender_username_or_fullname", "reply_bar_container", "message_list", "bottom_sheet_container"))
+            assertNothing("$id opened from Reels", app(tabBar("clips_tab"), node(id, row(132, 279))))
     }
 
     @Test fun `reels opened from the feed or a profile`() {
@@ -153,7 +166,7 @@ class InstagramRulesTest {
     @Test fun `neighbouring pages kept off screen don't count`() {
         val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
         assertEquals(listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED), feed(offScreenReels).sections())
-        assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("clips_tab")))
+        assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("feed_tab")))
         assertNothing("small preview", app(pager.copy(bounds = Bounds(0, 600, 540, 1500)), addComment, tabBar("feed_tab")))
     }
 }

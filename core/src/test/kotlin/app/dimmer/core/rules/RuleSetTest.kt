@@ -57,6 +57,14 @@ class RuleSetTest {
             rejects(file("{\"escape\":\"TAP\",$all,$region,\"tap\":$vague}", section = "instagram_suggested"))
     }
 
+    @Test fun `the Home button is checked like any other matcher and needs a page to leave`() {
+        fun app(home: String, rule: String = "{\"escape\":\"GO_BACK\",\"all\":[{\"ids\":[\"a\"]}]}") =
+            file(rule).replace("\"sections\"", "\"home\":$home,\"sections\"")
+        assertTrue(RuleSet.parse(app("{\"ids\":[\"b\"]}")).supports(Section.INSTAGRAM_REELS))
+        for (vague in listOf("{}", "{\"ids\":[\"\"]}", "{\"index\":0}", "{\"ids\":[\"b\"],\"minTop\":70}")) rejects(app(vague))
+        rejects(app("{\"ids\":[\"b\"]}", "{\"escape\":\"COVER\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]}}}"))
+    }
+
     @Test fun `a button can only be covered`() {
         fun rule(escape: String, more: String) = "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}]$more}"
         val cover = rule("COVER", ",\"region\":{\"of\":{\"ids\":[\"a\"]}}")
