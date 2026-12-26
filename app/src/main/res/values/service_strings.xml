@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="accessibility_service_description">Dimmer sees which part of the apps you choose is on screen, so it can block it, grey it out or open another tab instead. To match an app\'s background, it takes a picture of the screen and at once reduces it to one colour. The picture is never kept. Only your settings and the time in each part are saved, and nothing leaves your phone.</string>
+    <string name="accessibility_service_description">Dimmer sees which part of the apps you choose is on screen, so it can block it, leave it, grey it out or open another tab. If you agree, it takes a picture of the screen to match an app\'s background, and reduces it to one colour at once. The picture is never kept. Only your settings and the time in each part are saved, and nothing leaves your phone.</string>
 </resources>

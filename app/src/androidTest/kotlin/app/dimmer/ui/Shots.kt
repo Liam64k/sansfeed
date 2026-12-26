@@ -176,7 +176,7 @@ private fun Rules(s: Samples, app: SocialApp, greyscale: GreyStatus = GreyStatus
 
 @Composable
 private fun Settings(greyscale: GreyStatus = GreyStatus.NEEDS_ACCESS) = SettingsScreen(
-    SettingsState(false, true, greyscale, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {}, {},
+    SettingsState(false, true, greyscale, ThemeMode.SYSTEM, "0.3.0"), {}, {}, {}, {}, {}, {}, {},
 )
 
 private fun scheduleFacts(s: Samples, clock24: Boolean, greyscale: GreyStatus) =

@@ -20,6 +20,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -220,13 +221,24 @@ class ScreensTest {
         showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_SETUP)
         pick("Greyscale", "Whole app")
         rule.onNodeWithText("Use a computer instead").performScrollTo().performClick()
-        copyCommand()
+        seeCommand("Back")
+        rule.onNodeWithText("Set up greyscale").assertExists()
+    }
+
+    @Test fun greyscaleSetupCanBeOpenedAgain() {
+        showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_SETUP)
+        repeat(2) {
+            pick("Greyscale", "Whole app")
+            rule.onNodeWithText("Set up greyscale").assertExists()
+            rule.onNodeWithText("Not now").performClick()
+            rule.onNodeWithText("Set up greyscale").assertDoesNotExist()
+        }
     }
 
     @Test fun greyscaleShowsTheCommandForAComputer() {
         showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_COMPUTER)
         pick("Greyscale", "Whole app")
-        copyCommand()
+        seeCommand()
         assertEquals(listOf<Any?>(Edit.Greyscale(GreyscaleMode.WHOLE_APP)), calls)
     }
 
@@ -238,15 +250,16 @@ class ScreensTest {
             )
         }
         rule.onNodeWithText("Needs a computer once").performScrollTo().performClick()
-        copyCommand()
+        seeCommand()
         assertTrue(calls.isEmpty())
     }
 
-    /** Copying closes it. What was copied can't be read back on every version of Android. */
-    private fun copyCommand() {
+    /** Share opens Android's own sheet, so it is only looked at. */
+    private fun seeCommand(leave: String = "Close") {
         val command = rule.onNodeWithText(Words.greyscaleCommand(rule.activity.packageName))
         command.assertExists()
-        rule.onNodeWithText("Copy command").performClick()
+        rule.onNodeWithText("Share").assertHasClickAction()
+        rule.onNodeWithText(leave).performClick()
         command.assertDoesNotExist()
     }
 
@@ -502,8 +515,10 @@ class ScreensTest {
     @Test fun greyscaleInAScheduleShowsTheCommandForAComputer() {
         showSchedule(grey = GreyStatus.NEEDS_COMPUTER)
         rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
-        copyCommand()
-        rule.onNodeWithText("Needs a computer once").assertExists()
+        seeCommand()
+        // And again, without turning it off first.
+        tap("Needs a computer once")
+        seeCommand()
     }
 
     @Test fun aScheduleOpensWithItsTextAndTurnsWithItsSwitch() {

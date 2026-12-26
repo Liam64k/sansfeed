@@ -51,7 +51,7 @@ fun HomeScreen(
             "Access is off", "Nothing is blocked until you turn it on.", "Turn on", onAccess,
         )
         HomeNotice.PAUSED -> Notice("Dimmer is paused", "Every app works as normal.", "Resume", onResume)
-        HomeNotice.ASK_PICTURES -> Notice("Match each app's background", "This needs your agreement.", "Review", onAccess)
+        HomeNotice.ASK_PICTURES -> Notice("Match each app's background", "Dimmer needs your agreement to take pictures of the screen.", "Review", onAccess)
         null -> {}
     }
     if (state.apps.isEmpty()) {

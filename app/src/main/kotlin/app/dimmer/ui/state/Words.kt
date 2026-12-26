@@ -56,6 +56,9 @@ object Words {
 
     fun greyBySchedule(ending: Ending, clock24: Boolean): String = "On by schedule" + until(ending, clock24)
 
+    /** For all apps, when a schedule changes only some of them. */
+    fun bySchedule(kind: SectionKind): String = (if (kind == SectionKind.PAGE) "Blocked" else "On") + " by schedule in some apps"
+
     private fun until(ending: Ending, clock24: Boolean): String =
         ending.at?.let { " until ${unbroken(time(it.hour * 60 + it.minute, clock24))}" }.orEmpty()
 
@@ -129,6 +132,15 @@ object Words {
 
     const val NEEDS_SETUP = "Needs a one-time setup"
     const val NEEDS_COMPUTER = "Needs a computer once"
+
+    /** For the shortcut that Dimmer presses. The names are those in Android's settings, which Samsung changed. */
+    fun greyscaleSteps(manufacturer: String = Build.MANUFACTURER): List<String> = listOf(
+        "Turn on Color correction, choose Grayscale, then turn it off again.",
+        if (manufacturer.equals("samsung", ignoreCase = true))
+            "In Accessibility > Accessibility shortcuts > Volume up and down buttons, choose only Color correction."
+        else "Tap Color correction shortcut and choose the volume keys. Nothing else may use them.",
+        "Come back. Dimmer then presses the shortcut for you.",
+    )
 
     /** What allows greyscale from a computer. [packageName] differs in debug builds. */
     fun greyscaleCommand(packageName: String): String =

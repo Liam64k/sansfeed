@@ -177,8 +177,9 @@ fun AccessScreen(
     )
     Fact(
         "Why",
-        "To block or grey out the parts you choose, to press Home or Following in an app for you, and to show your " +
-            "time in each part. It uses Android's Accessibility permission for this.",
+        "To block or grey out the parts you choose, leave blocked pages with Home or Back, open Following for you " +
+            "and show your time in each part. For greyscale, Dimmer can press Android's accessibility shortcut. " +
+            "This uses Android's Accessibility permission.",
     )
     Fact(
         "Where it goes",
@@ -194,8 +195,8 @@ fun AccessScreen(
 @Composable
 private fun PicturesFact() = Fact(
     "Pictures",
-    "To match an app's background, Dimmer takes a picture of ${Words.pictured()} and at once reduces it to one " +
-        "colour in memory. The picture is never kept, saved or sent. Android calls this taking screenshots.",
+    "To match an app's background, Dimmer can take a picture of ${Words.pictured()}. It is reduced to one colour in " +
+        "memory at once, and never kept, saved or sent. Android calls this taking screenshots.",
 )
 
 @Composable
