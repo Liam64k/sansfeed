@@ -70,6 +70,7 @@ dimmer=app.dimmer.debug
 service=$dimmer/app.dimmer.service.DimmerAccessibilityService
 settings_file=files/datastore/settings.json
 saved=
+night=
 # A process killed while Android is still starting it isn't started again for the service, so it gets time to settle.
 restart_dimmer() {
     sleep 4
@@ -98,6 +99,7 @@ restore() {
         fi || printf 'FAIL settings were not put back\n'
         rm -f "$saved"
     fi
+    [[ -n $night ]] && device 10 shell cmd uimode night "$night" >/dev/null
     release
 }
 block() { # pages or extras, then the apps
@@ -106,6 +108,9 @@ block() { # pages or extras, then the apps
     if [[ -z $saved ]]; then
         saved=$(mktemp)
         trap restore EXIT
+        # The live pass switches between light and dark.
+        night=$(device 10 shell cmd uimode night) || night=
+        night=${night##*: }
         device 10 shell "run-as $dimmer cat $settings_file 2>/dev/null || true" > "$saved"
     fi
     write_settings <<< "$blocked" || fail 'writing live settings'
@@ -126,7 +131,8 @@ block() { # pages or extras, then the apps
 
 run_checks() {
     local app=$1 output status=0
-    output=$(device 240 shell am instrument -w -r -e live "$pass" -e slow "${DIMMER_SLOW:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
+    # A check that waits in vain takes 8 seconds or more, and the ones after it still have to run.
+    output=$(device 480 shell am instrument -w -r -e live "$pass" -e slow "${DIMMER_SLOW:-0}" ${DIMMER_ONLY:+-e only "$DIMMER_ONLY"} \
         "app.dimmer.lab.$app/app.dimmer.lab.LabChecks") || status=$?
     # Never print unrelated instrumentation or device output. A crash or timeout
     # can leave partial results, so require the explicit final success record.
@@ -166,6 +172,10 @@ passes=(0)
 if [[ ${DIMMER_LIVE:-0} == 1 ]]; then passes=(1); [[ -n ${DIMMER_ONLY:-} ]] || passes+=(extras); fi
 for pass in "${passes[@]}"; do
     case $pass in 1) block pages "${apps[@]}" ;; extras) block extras "${apps[@]}" ;; esac
-    for app in "${apps[@]}"; do run_checks "$app" || failed=1; done
+    for app in "${apps[@]}"; do
+        began=$SECONDS
+        run_checks "$app" || failed=1
+        printf 'TIME %s pass %s: %s s\n' "$app" "$pass" "$((SECONDS - began))"
+    done
 done
 exit "$failed"
