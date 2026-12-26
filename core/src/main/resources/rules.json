@@ -645,7 +645,6 @@
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
               "windowClasses": ["com.ss.android.ugc.aweme.live.LivePlayActivity"],
               "all": [],
               "unless": [{"className": "android.widget.TabHost"}]
@@ -884,7 +883,6 @@
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
               "windowClasses": ["com.facebook.stories.viewer.activity.StoryViewerActivity"],
               "all": [{"className": "android.widget.ProgressBar", "maxBottom": 0.25}, {"className": "android.widget.EditText", "minTop": 0.75}],
               "unless": [
@@ -1002,13 +1000,12 @@
             "spotlight_container and ngs_spotlight_icon_container: slowth capture of 14.37.0.56, absent from Camera, Chat, Stories and Map in its notes; spotlight_container also in reel-counter, distraction_blocker and SimonSmartAssistant",
             "screens left out (chat, search, sending a Snap): Puma, 14.33.1.0",
             "ngs_chat_icon_container as the way out: terminal-launcher captures of 14.31.0.56; Custos, Kairo and SocialBreak press it, without a published check. No button is ever marked as selected",
-            "the bar stays in the tree under other pages, so Spotlight may as well. A chat over it is then only known by its own elements"
+            "the bar stays in the tree under other pages, so Spotlight may as well. A chat over it is then only known by its own elements. That one is there and lasting gaps hide all of those is less likely than gaps in a video page, so this matches with gaps"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
-              "all": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["ngs_spotlight_icon_container"]}],
+              "all": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75}],
               "unless": [{"className": "android.widget.EditText", "maxBottom": 0.75}],
               "region": {
                 "of": { "ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -1073,7 +1070,6 @@
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
               "all": [
                 { "ids": ["opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["context_chrome_header/chrome_subscribe_button"], "maxBottom": 0.35 }
@@ -1091,6 +1087,17 @@
           "proven": false,
           "evidence": ["map_screen_features, map_layer_selector and map_search_bar: autoSChat captures from July 2024, nothing newer"],
           "rules": [
+            {
+              "escape": "GO_BACK",
+              "all": [{ "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 }, {"ids": ["ngs_map_icon_container"], "minTop": 0.75}],
+              "unless": [
+                { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "region": {
+                "of": { "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 },
+                "aboveIfShown": [{"ids": ["ngs_map_icon_container"]}]
+              }
+            },
             {
               "escape": "GO_BACK",
               "needsWhole": true,
@@ -1323,7 +1330,6 @@
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
               "all": [
                 {
                   "ids": ["fbp_vertical_pager"],

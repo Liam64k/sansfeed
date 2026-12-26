@@ -47,16 +47,32 @@ class GapsRulesTest {
         assertNeedsWhole(Section.YOUTUBE_SHORTS, screen(YOUTUBE, short))
     }
 
-    @Test fun `Snapchat's pages can lie under a chat`() {
+    /** They may lie under an open chat, but gaps that keep hiding every mark of that chat are less likely than gaps in a video page. */
+    @Test fun `Snapchat's pages are found with gaps by what only they have`() {
         val bar = node(null, row(2211, 2337), *tabs("ngs_map_icon_container", "ngs_chat_icon_container", "ngs_spotlight_icon_container"))
-        assertNeedsWhole(Section.SNAPCHAT_SPOTLIGHT, screen(snapchat, node("spotlight_container", PHONE), bar))
-        assertNeedsWhole(Section.SNAPCHAT_MAP, screen(snapchat, node("mapview", row(0, 2211)), bar))
-        assertNeedsWhole(Section.SNAPCHAT_DISCOVER, screen(snapchat, node("opera_viewer", PHONE), node("context_chrome_header/chrome_subscribe_button", Bounds(800, 100, 1000, 200))))
+        assertFoundWithGaps(Section.SNAPCHAT_SPOTLIGHT, screen(snapchat, node("spotlight_container", PHONE), bar))
+        assertFoundWithGaps(Section.SNAPCHAT_MAP, screen(snapchat, node("mapview", row(0, 2211)), bar))
+        assertNeedsWhole(Section.SNAPCHAT_MAP, screen(snapchat, node("mapview", row(0, 2211))))
+        val chat = node("chat_message_list", row(200, 2200))
+        assertNothing("a chat over it", screen(snapchat, node("spotlight_container", PHONE), bar, chat).copy(hasGaps = true))
+        // A friend's story doesn't have this button.
+        assertFoundWithGaps(Section.SNAPCHAT_DISCOVER, screen(snapchat, node("opera_viewer", PHONE), node("context_chrome_header/chrome_subscribe_button", Bounds(800, 100, 1000, 200))))
     }
 
-    @Test fun `an old window class says nothing when the page itself is missing`() {
-        assertNeedsWhole(Section.TIKTOK_LIVE, screen(TIKTOK, node(null, PHONE), windowClass = "com.ss.android.ugc.aweme.live.LivePlayActivity"))
-        assertNeedsWhole(Section.FACEBOOK_STORIES, screen(FACEBOOK, node(null, row(80, 100), type = "android.widget.ProgressBar"),
+    /** One opened video of a post was seen with fbp_horizontal_pager instead. */
+    @Test fun `Reddit's video feed has a pager of its own`() {
+        fun video(pager: String) = screen("com.reddit.frontpage", node(pager, PHONE, node("fbp_video", PHONE)))
+        assertFoundWithGaps(Section.REDDIT_VIDEOS, video("fbp_vertical_pager"))
+        assertNothing("a post's video", video("fbp_horizontal_pager").copy(hasGaps = true))
+    }
+
+    /**
+     * No page to leave alone is known inside these two windows. The exclusions are for a window name that is out of date, and
+     * the next window corrects that. A gap would have to last as well, and hide TikTok's whole page or Facebook's list and all its tabs.
+     */
+    @Test fun `pages known by their window are found with gaps`() {
+        assertFoundWithGaps(Section.TIKTOK_LIVE, screen(TIKTOK, node(null, PHONE), windowClass = "com.ss.android.ugc.aweme.live.LivePlayActivity"))
+        assertFoundWithGaps(Section.FACEBOOK_STORIES, screen(FACEBOOK, node(null, row(80, 100), type = "android.widget.ProgressBar"),
             node(null, row(2200, 2337), type = EDIT_TEXT), windowClass = "com.facebook.stories.viewer.activity.StoryViewerActivity"))
     }
 
@@ -71,6 +87,10 @@ class GapsRulesTest {
     @Test fun `the rules that leave a page with gaps are the ones chosen here`() {
         val withGaps = bundled.apps.values.flatMap { it.sections }
             .associate { entry -> entry.section to entry.rules.count { it.escape == Escape.GO_BACK && !it.needsWhole } }.filterValues { it > 0 }
-        assertEquals(mapOf(Section.INSTAGRAM_REELS to 2, Section.YOUTUBE_SHORTS to 1, Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1), withGaps)
+        assertEquals(mapOf(
+            Section.INSTAGRAM_REELS to 2, Section.YOUTUBE_SHORTS to 1, Section.TIKTOK_LIVE to 1,
+            Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1, Section.FACEBOOK_STORIES to 1,
+            Section.SNAPCHAT_SPOTLIGHT to 1, Section.SNAPCHAT_DISCOVER to 1, Section.SNAPCHAT_MAP to 1, Section.REDDIT_VIDEOS to 1,
+        ), withGaps)
     }
 }
