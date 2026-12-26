@@ -24,7 +24,7 @@ import java.time.ZonedDateTime
 data class PhoneFacts(
     val icons: Map<SocialApp, ImageBitmap> = emptyMap(),
     val installed: Set<SocialApp> = emptySet(),
-    val accessOn: Boolean = false,
+    val access: Access = Access.OFF,
     val greyscale: GreyStatus = GreyStatus.READY,
     /** To the minute. */
     val now: ZonedDateTime = ZonedDateTime.now(),
@@ -69,7 +69,8 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
     notice = when {
         // Nothing to turn on for yet.
         s.apps.isEmpty() -> null
-        !phone.accessOn || !s.accessibilityConsent -> HomeNotice.ACCESS_OFF
+        phone.access == Access.OFF || !s.accessibilityConsent -> HomeNotice.ACCESS_OFF
+        phone.access == Access.STUCK -> HomeNotice.ACCESS_STUCK
         !s.enabled -> HomeNotice.PAUSED
         phone.takesPictures && s.pictureConsent == null -> HomeNotice.ASK_PICTURES
         else -> null

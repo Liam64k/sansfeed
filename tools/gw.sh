@@ -9,8 +9,21 @@ export ANDROID_HOME="${LOCALAPPDATA//\\//}/Android/Sdk"
 export ANDROID_AVD_HOME="D:/AndroidDev/avd"
 lock="/d/AndroidDev/gradle.lock"
 
+# First come, first served: the oldest ticket whose owner still runs goes next.
+queue="$lock.queue"; mkdir -p "$queue"
+ticket="$(date +%s%N)-$$"; : > "$queue/$ticket"
+trap 'rm -f "$queue/$ticket"' EXIT
+my_turn() {
+  local first
+  for first in $(ls "$queue"); do
+    [ "$first" = "$ticket" ] && return 0
+    kill -0 "${first##*-}" 2>/dev/null && return 1
+    rm -f "$queue/$first"
+  done
+}
+
 waited=0
-until mkdir "$lock" 2>/dev/null; do
+until my_turn && mkdir "$lock" 2>/dev/null; do
   owner="$(cat "$lock/pid" 2>/dev/null || true)"
   # A lock whose owner is gone was left by a stopped build.
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
@@ -25,9 +38,10 @@ until mkdir "$lock" 2>/dev/null; do
     continue
   fi
   [ "$waited" -eq 0 ] && echo "waiting for another build to finish" >&2
-  waited=$((waited + 2)); sleep 2
+  waited=1; sleep 0.5
 done
 echo $$ > "$lock/pid"
+rm -f "$queue/$ticket"
 trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
 
 # A frozen test would otherwise hold up every other agent.

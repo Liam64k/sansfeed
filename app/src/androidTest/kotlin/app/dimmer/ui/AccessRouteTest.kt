@@ -91,6 +91,22 @@ class AccessRouteTest {
         see(TURN_ON)
     }
 
+    @Test fun aServiceThatDoesNotRunIsTurnedOffAndOnAgain() {
+        fakes.switchedOn = true
+        saved.value = DimmerSettings(
+            apps = mapOf(SocialApp.INSTAGRAM to AppSettings()),
+            onboardingDone = true, accessibilityConsent = true, pictureConsent = true,
+        )
+        start()
+        rule.waitUntil(20_000) { rule.onAllNodesWithText("Dimmer isn't running").fetchSemanticsNodes().isNotEmpty() }
+        tap("Show how")
+        see("Turn Dimmer off and on again")
+        tap("Open settings")
+        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, opened.single().action)
+        comeBack(accessOn = true)
+        see("Access is on")
+    }
+
     @Test fun agreeingLaterShowsTheStepsToo() {
         saved.value = DimmerSettings(apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true)
         start()

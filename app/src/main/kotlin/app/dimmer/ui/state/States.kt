@@ -43,8 +43,19 @@ enum class GreyStatus {
     UNSUPPORTED,
 }
 
+/** Android's switch for Dimmer, and whether the service behind it runs. */
+enum class Access {
+    OFF,
+    /** Switched on, and it may still come up by itself, as after an update. */
+    STARTING,
+    /** Switched on, but it doesn't run. Only turning the switch off and on again helps. */
+    STUCK,
+    ON,
+}
+
 enum class HomeNotice {
     ACCESS_OFF,
+    ACCESS_STUCK,
     PAUSED,
     /** Agreed to access before Dimmer took pictures. */
     ASK_PICTURES,
@@ -117,6 +128,8 @@ enum class AccessStep {
     ASK,
     /** Agreed, but Android's switch is still off. */
     TURN_ON,
+    /** Agreed, and the switch is on, but Dimmer isn't running. */
+    RESTART,
     /** On, but not asked yet about pictures. */
     PICTURES,
     ON,
@@ -133,8 +146,10 @@ data class AccessState(
 
 data class SettingsState(
     val paused: Boolean,
-    val accessOn: Boolean,
+    val access: Access,
     val greyscaleStatus: GreyStatus,
     val theme: ThemeMode,
     val version: String,
+    /** Samsung puts apps to sleep that haven't been opened for a while. */
+    val sleepsApps: Boolean = false,
 )

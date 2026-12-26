@@ -42,6 +42,7 @@ import app.dimmer.ui.screens.SchedulesScreen
 import app.dimmer.ui.screens.SettingsScreen
 import app.dimmer.ui.screens.UsageScreen
 import app.dimmer.ui.screens.WelcomeScreen
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.AppFace
@@ -102,10 +103,12 @@ fun shots(s: Samples): List<Shot> {
         Shot("access-ask") { AccessScreen(AccessState(AccessStep.ASK, true), {}, {}, {}, {}, {}, {}) },
         Shot("access-ask-already-on", bottom) { AccessScreen(AccessState(AccessStep.ASK, true, accessOn = true), {}, {}, {}, {}, {}, {}) },
         Shot("access-turn-on") { AccessScreen(AccessState(AccessStep.TURN_ON, true), {}, {}, {}, {}, {}, {}) },
+        Shot("access-restart") { AccessScreen(AccessState(AccessStep.RESTART, true), {}, {}, {}, {}, {}, {}) },
         Shot("access-pictures") { AccessScreen(AccessState(AccessStep.PICTURES, true), {}, {}, {}, {}, {}, {}) },
         Shot("access-on") { AccessScreen(AccessState(AccessStep.ON, true), {}, {}, {}, {}, {}, {}) },
         Shot("home") { HomeScreen(s.home(), {}, {}, {}, {}, {}, {}, {}) },
-        Shot("home-access-off") { HomeScreen(s.home(facts = s.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, {}, {}) },
+        Shot("home-access-off") { HomeScreen(s.home(facts = s.phone.copy(access = Access.OFF)), {}, {}, {}, {}, {}, {}, {}) },
+        Shot("home-not-running") { HomeScreen(s.home(facts = s.phone.copy(access = Access.STUCK)), {}, {}, {}, {}, {}, {}, {}) },
         Shot("home-paused") { HomeScreen(s.home(s.settings.copy(enabled = false)), {}, {}, {}, {}, {}, {}, {}) },
         Shot("home-ask-pictures") { HomeScreen(s.home(s.settings.copy(pictureConsent = null)), {}, {}, {}, {}, {}, {}, {}) },
         Shot("home-none-installed") { HomeScreen(s.home(s.settings.copy(apps = emptyMap()), s.phone.copy(installed = emptySet())), {}, {}, {}, {}, {}, {}, {}) },
@@ -159,6 +162,7 @@ fun shots(s: Samples): List<Shot> {
         Shot("home-no-icons") { HomeScreen(homeState(everyApp, Samples().phone, s.laterSupport), {}, {}, {}, {}, {}, {}, {}) },
         Shot("icons") { Icons() },
         Shot("settings") { Settings() },
+        Shot("settings-samsung") { Settings(GreyStatus.READY, Access.STUCK, sleepsApps = true) },
         Shot("settings-needs-computer") { Settings(GreyStatus.NEEDS_COMPUTER) },
         Shot("settings-bottom", bottom) { Settings() },
         Shot("licences") {
@@ -175,8 +179,10 @@ private fun Rules(s: Samples, app: SocialApp, greyscale: GreyStatus = GreyStatus
     RulesScreen(s.app(app, greyscale), emptyList(), {}, {}, {}, {})
 
 @Composable
-private fun Settings(greyscale: GreyStatus = GreyStatus.NEEDS_ACCESS) = SettingsScreen(
-    SettingsState(false, true, greyscale, ThemeMode.SYSTEM, "0.3.0"), {}, {}, {}, {}, {}, {}, {},
+private fun Settings(
+    greyscale: GreyStatus = GreyStatus.NEEDS_ACCESS, access: Access = Access.ON, sleepsApps: Boolean = false,
+) = SettingsScreen(
+    SettingsState(false, access, greyscale, ThemeMode.SYSTEM, "0.3.0", sleepsApps), {}, {}, {}, {}, {}, {}, {}, {},
 )
 
 private fun scheduleFacts(s: Samples, clock24: Boolean, greyscale: GreyStatus) =

@@ -12,6 +12,7 @@ import app.dimmer.data.Use
 import app.dimmer.data.UsageStore
 import app.dimmer.data.removeAllData
 import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PhoneFacts
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -169,21 +171,55 @@ class DimmerViewModel(
 
     /** Called each time the user comes back, because all of this can change in Android's own settings. */
     fun refresh() {
-        asked.value = asked.value?.copy(accessOn = ask(false) { accessOn() })
+        asked.value = asked.value?.copy(access = access())
         viewModelScope.launch {
             asked.value = withContext(background) {
                 greyscaleAllowed.value = ask(false) { greyscaleAllowed() }
                 PhoneFacts(
                     icons = ask(emptyMap()) { installedIcons() },
                     installed = ask(emptySet()) { installed() },
-                    accessOn = ask(false) { accessOn() },
+                    access = access(),
                     clock24 = ask(false) { clock24() },
                     takesPictures = picturesPossible(),
                 )
             }
+            waitForAccess()
             // A failure here shows up as settings that can't be loaded.
             servicesOrNull()?.greyscale?.refresh()
         }
+    }
+
+    /** Whether the time for the service to come up by itself is over. */
+    private var gaveUp = false
+    private var waiting: Job? = null
+
+    private fun access(): Access = when {
+        ask(false) { accessOn() } -> Access.ON
+        !ask(false) { accessSwitchedOn() } -> Access.OFF
+        gaveUp -> Access.STUCK
+        else -> Access.STARTING
+    }
+
+    /** Android needs a moment to start the service, such as after an update. Main thread only. */
+    private fun waitForAccess() {
+        waiting?.cancel()
+        waiting = viewModelScope.launch {
+            repeat(STARTING_SECONDS) {
+                if (showAccess()) return@launch
+                delay(1_000)
+            }
+            gaveUp = true
+            showAccess()
+        }
+    }
+
+    /** True when there is nothing to wait for. */
+    private fun showAccess(): Boolean {
+        val access = access()
+        val settled = access == Access.ON || access == Access.OFF
+        if (settled) gaveUp = false
+        asked.value = asked.value?.copy(access = access)
+        return settled
     }
 
     /** Android can refuse a question, such as right after access was taken away. That must not end the app. */
@@ -325,6 +361,7 @@ class DimmerViewModel(
 
         private const val LOADING_MILLIS = 3_000L
         private const val LONGEST_RETRY_MILLIS = 60_000L
+        private const val STARTING_SECONDS = 10
         private const val UNDO_MILLIS = 10_000L
 
         private fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
