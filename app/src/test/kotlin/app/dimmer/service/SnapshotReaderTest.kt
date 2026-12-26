@@ -86,6 +86,44 @@ class SnapshotReaderTest {
         assertEquals(80, shot.root.find("post")!!.label!!.length)
     }
 
+    @Test fun `an invisible top element proves nothing`() {
+        val shot = read(Node("root", listOf(Node("clips_tab")), visible = false))
+        assertFalse(shot.complete)
+        assertFalse(shot.root.visible)
+    }
+
+    /** What a window's top element is when remembered and when asked afresh, and which of them were asked for. */
+    private fun readWindow(remembered: Node?, afresh: Node?, fresh: Boolean = false, asked: MutableList<Boolean> = mutableListOf()) =
+        SnapshotReader({ now }).readWindow(
+            fresh, { asked += it; if (it) afresh else remembered }, INSTAGRAM, "1.0", SCREEN,
+        )
+
+    @Test fun `a window in front that is remembered as invisible is read afresh`() {
+        val page = Node("root", listOf(Node("clips_tab")))
+        val old = Node("root", listOf(Node("clips_tab")), visible = false)
+        val asked = mutableListOf<Boolean>()
+        val shot = readWindow(old, page, asked = asked)!!
+        assertTrue(shot.complete)
+        assertTrue(shot.root.find("clips_tab") != null)
+        assertEquals(listOf(false, true), asked)
+    }
+
+    @Test fun `if it is still invisible, or gone, nothing is claimed about it`() {
+        val hidden = Node("root", visible = false)
+        assertFalse(readWindow(hidden, hidden)!!.complete)
+        assertNull(readWindow(hidden, null))
+        assertNull(readWindow(null, Node("root")))
+        val asked = mutableListOf<Boolean>()
+        assertFalse(readWindow(hidden, hidden, fresh = true, asked = asked)!!.complete)
+        assertEquals("Asking again right away tells nothing new", listOf(true), asked)
+    }
+
+    @Test fun `a visible window is asked for once`() {
+        val asked = mutableListOf<Boolean>()
+        assertTrue(readWindow(Node("root"), null, asked = asked)!!.complete)
+        assertEquals(listOf(false), asked)
+    }
+
     @Test fun `hidden parts are kept but not opened`() {
         val shot = read(Node("root", listOf(Node("hidden", listOf(Node("inside")), visible = false))))
         assertTrue(shot.complete)

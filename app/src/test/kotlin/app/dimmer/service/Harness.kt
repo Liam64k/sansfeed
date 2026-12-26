@@ -97,6 +97,8 @@ internal class Harness(
         var level = Listening.NOTHING
         var windowLooks = 0
         val reads = mutableListOf<Long>()
+        /** The reads that didn't use what Android remembers. */
+        val freshReads = mutableListOf<Long>()
         var duringRead: () -> Unit = {}
         var onBack: () -> Unit = {}
         var onHome: () -> Unit = {}
@@ -115,7 +117,9 @@ internal class Harness(
         override fun isHome(packageName: String) = packageName == LAUNCHER
         override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
             reads += scheduler.currentTime
-            val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete, screen, windowClass)
+            if (fresh) freshReads += scheduler.currentTime
+            // Like SnapshotReader: an invisible top element proves nothing.
+            val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sections
             duringRead()
             return snapshot.takeIf { readable }
