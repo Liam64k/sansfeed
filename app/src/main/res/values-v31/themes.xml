@@ -2,5 +2,7 @@
 <resources>
     <style name="Theme.Dimmer" parent="Theme.Dimmer.Base">
         <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <!-- Without its black disc, the white part of the icon would vanish on a white page. -->
+        <item name="android:windowSplashScreenIconBackgroundColor">#FF000000</item>
     </style>
 </resources>

@@ -35,8 +35,10 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Dimmer">
+        <!-- Handles a change of theme itself. Being rebuilt for it would show an empty page for a moment. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
