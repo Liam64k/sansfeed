@@ -4,7 +4,7 @@
       "app": "instagram",
       "unless": [
         { "ids": ["bottom_sheet_container"] },
-        { "ids": ["direct_thread_header", "row_thread_composer_edittext", "message_list"] }
+        { "ids": ["direct_thread_header", "row_thread_composer_edittext", "message_list", "direct_inbox_action_bar"] }
       ],
       "home": { "ids": ["feed_tab"], "minTop": 0.75 },
       "sections": [
@@ -17,7 +17,7 @@
             "sender_username_or_fullname, sender_timestamp, reply_bar_container, reply_bar_edittext, reel_viewer_message_composer on a Reel opened from a message, suggested_title after swiping on from it: odisej captures of 453.0.0.57.79",
             "clips_viewer_view_pager inside swipeable_tab_view_pager on the Reels tab and from Home and Explore, never from a message: captures of 453, 455, 456.1 and 459.1 and Hush. From a profile it is outside, so the older rules stay",
             "the tab's selected flag can be missing, and stays on a profile opened from Reels, so it is not enough: LightLock 457, OffTrack 458",
-            "direct_inbox_action_bar can still be visible under a full player: Hush capture",
+            "no capture shows direct_inbox_action_bar on screen with a player. In the Hush one its parent is hidden and has no width, so it is skipped",
             "feed_tab as the way out, pressed from the Reels tab on a phone: whitelister 457, LightLock 457. A Reel opened from a message has no tab_bar"
           ],
           "rules": [
@@ -52,7 +52,6 @@
                 { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
               "unless": [
-                { "ids": ["direct_inbox_action_bar"] },
                 {
                   "ids": [
                     "sender_username_or_fullname",
@@ -80,7 +79,6 @@
                 { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
               ],
               "unless": [
-                { "ids": ["direct_inbox_action_bar"] },
                 {
                   "ids": [
                     "sender_username_or_fullname",
@@ -137,7 +135,7 @@
                 "below": [{"ids": ["reel_viewer_header_container"]}],
                 "aboveIfShown": [{"ids": ["message_composer_container"]}]
               },
-              "unless": [{ "ids": ["direct_inbox_action_bar"] }, {"ids": ["sender_username_or_fullname", "sender_timestamp"]}, {"className": "android.widget.EditText", "maxBottom": 0.75}]
+              "unless": [{"ids": ["sender_username_or_fullname", "sender_timestamp"]}, {"className": "android.widget.EditText", "maxBottom": 0.75}]
             }
           ]
         },
@@ -146,13 +144,14 @@
           "proven": false,
           "evidence": [
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
+            "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
           ],
           "rules": [
             {
               "escape": "COVER",
               "all": [
-                { "ids": ["search_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                { "ids": ["search_tab"], "minTop": 0.75 },
                 { "ids": ["explore_action_bar"] },
                 { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
               ],
@@ -161,7 +160,10 @@
                 "below": [{"ids": ["explore_action_bar"]}],
                 "above": [{"ids": ["tab_bar", "feed_tab"]}]
               },
-              "unless": [{"ids": ["direct_inbox_action_bar", "profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"]}]
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
+              ]
             }
           ]
         },
@@ -188,7 +190,6 @@
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 {
                   "ids": [
-                    "direct_inbox_action_bar",
                     "profile_header_container",
                     "profile_header_metrics_full_width",
                     "new_post_title",
@@ -228,7 +229,6 @@
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 {
                   "ids": [
-                    "direct_inbox_action_bar",
                     "profile_header_container",
                     "profile_header_metrics_full_width",
                     "new_post_title",
@@ -319,6 +319,7 @@
           "proven": false,
           "evidence": [
             "tabs_bar_text_tab_view, Subs as the second tab inside Home: Scroll-Sloth capture of 21.44. That it is marked as selected: one project, no capture",
+            "on some accounts a button with a picture comes first in that row, and Home second: screenlimit capture. A first tab scrolled out of sight leaves the second one at the edge",
             "mysubs_filter_bar on Subscriptions: Unscroll capture from October 2026",
             "pivot_bar, youtube_logo, toolbar_container, results: seen on 19.17.42, where Home showed an update notice and no videos; Scroll-Sloth capture of 21.41.525",
             "first item of pivot_bar selected on Home: seen on 19.17.42; Unscroll capture from October 2026",
@@ -342,7 +343,12 @@
                   "minHeight": 0.5
                 },
                 { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
-                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [{"minIndex": 1}, {"labels": ["Subs", "Subscriptions"]}] }
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"minIndex": 2},
+                  {"index": 1, "maxLeft": 0.05},
+                  {"index": 1, "parent": {"has": [{"ids": ["tabs_bar_text_tab_view"], "index": 0}]}},
+                  {"labels": ["Subs", "Subscriptions"]}
+                ] }
               ],
               "region": {
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -377,7 +383,12 @@
                   "minHeight": 0.5
                 },
                 { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] },
-                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [{"minIndex": 1}, {"labels": ["Subs", "Subscriptions"]}] }
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"minIndex": 2},
+                  {"index": 1, "maxLeft": 0.05},
+                  {"index": 1, "parent": {"has": [{"ids": ["tabs_bar_text_tab_view"], "index": 0}]}},
+                  {"labels": ["Subs", "Subscriptions"]}
+                ] }
               ],
               "region": {
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -577,7 +588,8 @@
           "evidence": [
             "a full-width list holding one full-size page button, with a seek bar drawn over its bottom edge but placed outside it in the tree: five Scroll-Sloth captures of 583.0.0.39.55",
             "selected tab whose label starts with Reels: SingleD on 587, mobile-manager on 588 in French; TimeHUD blocks it on a phone with 587. Translated in some languages",
-            "first tab as the way out: Home in the captures of 587, but the order differs for each account. A first tab named Reels is not pressed"
+            "first tab as the way out: Home in the captures of 587, but the order differs for each account. A first tab named Reels is not pressed",
+            "just after a swipe there is no seek bar, so only the tab's name tells it: SingleD capture of 587. In a language with another name it is missed then"
           ],
           "rules": [
             {

@@ -47,6 +47,24 @@ class ButtonAndTapRulesTest {
         assertEquals("a shelf in the feed", null, screen(FACEBOOK, post).regionOf(Section.FACEBOOK_REELS_BUTTON))
     }
 
+    @Test fun `a button is hidden whole when only its name or icon is recognised`() {
+        val name = Bounds(270, 2290, 378, 2320)
+        fun youtube(tabTakesPress: Boolean, barTakesPress: Boolean = false) = screen(YOUTUBE, node("pivot_bar", row(2211, 2337),
+            node(null, row(2211, 2337), node(null, tab, node(null, name, label = "Shorts"), type = BUTTON, clickable = tabTakesPress), type = LINEAR),
+            clickable = barTakesPress)).regionOf(Section.YOUTUBE_SHORTS_BUTTON)
+        assertEquals(tab, youtube(tabTakesPress = true))
+        assertEquals("the nearest one", tab, youtube(tabTakesPress = true, barTakesPress = true))
+        assertEquals("never the whole bar", name, youtube(tabTakesPress = false, barTakesPress = true))
+        assertEquals("nothing takes the press", name, youtube(tabTakesPress = false))
+
+        val icon = Bounds(292, 2242, 355, 2305)
+        val instagram = node(null, tab, node("clips_tab", icon), clickable = true)
+        assertEquals(tab, screen(INSTAGRAM, instagram).regionOf(Section.INSTAGRAM_REELS_BUTTON))
+        val named = node(null, Bounds(240, 2230, 400, 2320), type = VIEW, label = "Reels, tab 2 of 6")
+        assertEquals(tab, screen(FACEBOOK, node(null, tab, named, clickable = true)).regionOf(Section.FACEBOOK_REELS_BUTTON))
+        assertEquals("a page around it", named.bounds, screen(FACEBOOK, node(null, PHONE, named, clickable = true)).regionOf(Section.FACEBOOK_REELS_BUTTON))
+    }
+
     // Instagram: a menu, and Following in it.
 
     private fun home(vararg title: ScreenNode) = screen(
