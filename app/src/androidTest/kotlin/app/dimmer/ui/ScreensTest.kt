@@ -19,12 +19,20 @@ import androidx.compose.ui.test.DarkMode
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -38,26 +46,40 @@ import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
-import app.dimmer.core.rules.RuleSet
+import app.dimmer.core.model.Weekday
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
 import app.dimmer.ui.screens.LicencesScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
+import app.dimmer.ui.screens.ScheduleScreen
+import app.dimmer.ui.screens.SchedulesScreen
 import app.dimmer.ui.screens.SettingsScreen
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.Edit
-import app.dimmer.ui.state.PartKey
 import app.dimmer.ui.state.GreyStatus
+import app.dimmer.ui.state.PartKey
+import app.dimmer.ui.state.ScheduleFacts
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.Words
+import app.dimmer.ui.state.addedApps
+import app.dimmer.ui.state.allAppsState
+import app.dimmer.ui.state.appState
 import app.dimmer.ui.state.applyEdit
+import app.dimmer.ui.state.groupsFor
+import app.dimmer.ui.state.homeState
+import app.dimmer.ui.state.newSchedule
 import app.dimmer.ui.state.readLicences
+import app.dimmer.ui.state.scheduleLines
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerTheme
 import app.dimmer.ui.theme.DimmerType
@@ -91,13 +113,19 @@ class ScreensTest {
             ) { shot?.let { key(it.name) { DimmerTheme { it.content() } } } }
         }
         val problems = mutableListOf<String>()
-        for (d in listOf(false, true)) for (f in listOf(1f, 2f)) shots(samples).filter { "sheet" !in it.name }.forEach { s ->
+        for (d in listOf(false, true)) for (f in listOf(1f, 2f)) shots(samples).filter { "dialog" !in it.name }.forEach { s ->
             shot = null
             dark = d
             scale = f
             rule.waitForIdle()
             shot = s
             rule.waitForIdle()
+            // A sheet is only there after a tap. Its own window has the phone's text size.
+            if ("sheet" in s.name) {
+                if (f != 1f) return@forEach
+                s.before(rule)
+                rule.waitForIdle()
+            }
             val density = rule.density.density
             rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().forEach { node ->
                 val name = node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() } +
@@ -106,6 +134,8 @@ class ScreensTest {
                 if (name.isEmpty()) problems += "no name: $where"
                 val w = node.size.width / density
                 val h = node.size.height / density
+                // What Material adds to every sheet for screen readers.
+                if (SHEET_PARTS.any { it in name }) return@forEach
                 if (w < 47.9f || h < 47.9f) problems += "too small, $w x $h: $where"
             }
         }
@@ -114,7 +144,7 @@ class ScreensTest {
 
     @Test fun appPageShowsEverySectionAndSavesEachTap() {
         showApp(SocialApp.INSTAGRAM)
-        SocialApp.INSTAGRAM.sections.forEach { section ->
+        SocialApp.INSTAGRAM.sections.filter { it.kind == SectionKind.PAGE && samples.support.supports(it) }.forEach { section ->
             SectionMode.entries.forEach { mode ->
                 val label = mode.name.lowercase().replaceFirstChar { it.uppercase() }
                 rule.onNodeWithContentDescription("${section.displayName}, $label").performScrollTo().performClick()
@@ -125,21 +155,36 @@ class ScreensTest {
         rule.onNodeWithContentDescription("Reels, Allow").assertIsNotSelected()
     }
 
-    @Test fun appPageOffersEveryOtherSetting() {
+    @Test fun suggestedFeedsAndButtonsAreSwitches() {
+        var state by mutableStateOf(samples.settings)
+        show {
+            RulesScreen(
+                appState(SocialApp.INSTAGRAM, state, samples.phone, samples.laterSupport)!!, emptyList(),
+                { calls += it; state = applyEdit(state, SocialApp.INSTAGRAM, it) { true } }, {}, {}, {},
+            )
+        }
+        listOf("Following only" to Section.INSTAGRAM_SUGGESTED, "Hide Reels button" to Section.INSTAGRAM_REELS_BUTTON).forEach { (name, section) ->
+            val line = rule.onNode(hasText(name) and isToggleable()).performScrollTo().assertIsOff()
+            line.performClick().assertIsOn()
+            assertEquals(Edit.Mode(PartKey.One(section), SectionMode.BLOCK), calls.last())
+            line.performClick().assertIsOff()
+            assertEquals(Edit.Mode(PartKey.One(section), SectionMode.ALLOW), calls.last())
+        }
+    }
+
+    @Test fun aScheduleNoteLeavesTheOwnChoiceVisible() {
+        val s = samples.settings.copy(apps = mapOf(SocialApp.INSTAGRAM to AppSettings()))
+        show { RulesScreen(appState(SocialApp.INSTAGRAM, s, samples.phone, samples.laterSupport)!!, emptyList(), {}, {}, {}, {}) }
+        // Reels, Stories and nothing else.
+        assertEquals(2, rule.onAllNodesWithText("Blocked by schedule until", substring = true).fetchSemanticsNodes().size)
+        rule.onNodeWithContentDescription("Reels, Allow").assertIsSelected()
+    }
+
+    @Test fun appPageOffersGreyscaleAndRemoving() {
         showApp(SocialApp.INSTAGRAM)
-        rule.onNodeWithText("Wait before opening").performScrollTo().performClick()
-        pick("Wait length", "45 sec")
-        pick("Open for", "5 min")
         pick("Greyscale", "Only in short videos")
-        pick("Daily limit", "1 hour 30 min")
         rule.onNodeWithText("Remove Instagram").performScrollTo().performClick()
-        assertEquals(
-            listOf(
-                Edit.WaitBeforeOpening(true), Edit.WaitSeconds(45), Edit.UnlockMinutes(5),
-                Edit.Greyscale(GreyscaleMode.SHORT_VIDEOS), Edit.DailyLimit(90), "remove",
-            ),
-            calls,
-        )
+        assertEquals(listOf(Edit.Greyscale(GreyscaleMode.SHORT_VIDEOS), "remove"), calls)
     }
 
     @Test fun greyscaleExplainsTheAccessItNeeds() {
@@ -165,34 +210,35 @@ class ScreensTest {
     }
 
     @Test fun anAppWithoutSectionsShowsOnlyItsOtherSettings() {
-        val rules = RuleSet.bundled().asSupport()
-        show { RulesScreen(samples.app(SocialApp.THREADS, rules = rules), emptyList(), { calls += it }, {}, {}, {}) }
-        assertTrue(rule.onAllNodesWithText("Wait shows", substring = true).fetchSemanticsNodes().isEmpty())
-        assertTrue(rule.onAllNodesWithText("tested", substring = true).fetchSemanticsNodes().isEmpty())
-        listOf("Wait before opening", "Daily limit").forEach { rule.onNodeWithText(it).assertExists() }
-        // Nothing here pauses, so how long a pause lasts isn't asked.
-        listOf("Wait length", "Open for").forEach { rule.onNodeWithText(it).assertDoesNotExist() }
+        val nothing = object : SectionSupport {
+            override fun supports(section: Section) = false
+        }
+        show { RulesScreen(samples.app(SocialApp.THREADS, rules = nothing), emptyList(), { calls += it }, {}, {}, {}) }
+        listOf("Allow", "Block").forEach { rule.onAllNodesWithContentDescription(it, substring = true).assertCountEquals(0) }
         rule.onNodeWithText("Greyscale").performScrollTo().performClick()
         rule.onNodeWithText("Whole app").assertExists()
         assertTrue(rule.onAllNodesWithText("Only in short videos").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun mixedTurnsOnWithTheFirstTap() {
-        show { RulesScreen(samples.all(), emptyList(), { calls += it }, {}, {}, {}) }
+        val s = samples.settings
+        show { RulesScreen(allAppsState(s, samples.phone, samples.laterSupport), emptyList(), { calls += it }, {}, {}, {}) }
         SectionMode.entries.forEach {
             val label = it.name.lowercase().replaceFirstChar { c -> c.uppercase() }
             rule.onNodeWithContentDescription("Short videos, $label").assertIsNotSelected()
         }
         assertTrue(rule.onAllNodesWithText("Mixed").fetchSemanticsNodes().isNotEmpty())
+        // Following only is on in TikTok and off in Instagram.
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Indeterminate))
             .performScrollTo().performClick()
-        assertEquals(listOf<Any?>(Edit.WaitBeforeOpening(true)), calls)
+        val edit = calls.single() as Edit.Mode
+        assertEquals(SectionKind.SUGGESTED to SectionMode.BLOCK, (edit.key as PartKey.Group).group.kind to edit.mode)
     }
 
     @Test fun accessAsksForAgreementAndCanBeDeclined() {
         show { AccessScreen(AccessState(AccessStep.ASK, false), { calls += "agree" }, { calls += "not now" }, {}, {}, {}) }
         listOf("What it reads", "Why", "Where it goes").forEach { rule.onNodeWithText(it).assertExists() }
-        rule.onNodeWithText("Nothing leaves this phone", substring = true).assertExists()
+        rule.onNodeWithText("Dimmer has no internet access", substring = true).assertExists()
         rule.onNodeWithText("Agree").performClick()
         rule.onNodeWithText("Not now").performClick()
         assertEquals(listOf<Any?>("agree", "not now"), calls)
@@ -200,7 +246,7 @@ class ScreensTest {
 
     @Test fun homeLeadsBackToAccess() {
         show {
-            HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, { calls += "access" }, {})
+            HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, { calls += "access" }, {})
         }
         rule.onNodeWithText("Access is off").assertExists()
         rule.onNodeWithText("Turn on").performClick()
@@ -211,14 +257,12 @@ class ScreensTest {
     @Test fun theAllAppsLineFitsTwoLinesOnTheNarrowestPhone() {
         val both = DimmerSettings(apps = listOf(SocialApp.INSTAGRAM, SocialApp.FACEBOOK).associateWith { AppSettings() })
         fun <T> List<DimmerSettings>.each(values: List<T>, edit: (T) -> Edit) =
-            flatMap { s -> values.map { applyEdit(s, null, edit(it), samples.support::supports) } }
-        val groups = samples.all(both).parts.filter { it.inEveryApp }.map { it.key }
-        assertEquals(3, groups.size)
+            flatMap { s -> values.map { applyEdit(s, null, edit(it), samples.laterSupport::supports) } }
+        val groups = allAppsState(both, samples.phone, samples.laterSupport).parts.filter { it.inEveryApp }.map { it.key }
+        assertEquals(4, groups.size)
         val lines = groups.fold(listOf(both)) { all, key -> all.each(SectionMode.entries) { Edit.Mode(key, it) } }
-            .each(listOf(false, true)) { Edit.WaitBeforeOpening(it) }
             .each(GreyscaleMode.entries) { Edit.Greyscale(it) }
-            .each(AppSettings.DAILY_LIMIT_CHOICES) { Edit.DailyLimit(it) }
-            .flatMap { s -> GreyStatus.entries.map { samples.home(s, samples.phone.copy(greyscale = it)).allApps!! } }
+            .flatMap { s -> GreyStatus.entries.map { homeState(s, samples.phone.copy(greyscale = it), samples.laterSupport).allApps!! } }
             .distinct()
         val tooLong = mutableListOf<String>()
         rule.setContent {
@@ -234,14 +278,14 @@ class ScreensTest {
     }
 
     @Test fun emptyHomeInvitesAdding() {
-        show { HomeScreen(samples.home(samples.settings.copy(apps = emptyMap())), {}, {}, { calls += "add" }, {}, {}, {}) }
+        show { HomeScreen(samples.home(samples.settings.copy(apps = emptyMap())), {}, {}, { calls += "add" }, {}, {}, {}, {}) }
         rule.onNodeWithText("Add apps").performClick()
         assertEquals(listOf<Any?>("add"), calls)
     }
 
     @Test fun nothingToAddMeansNoButton() {
         val none = samples.phone.copy(installed = emptySet())
-        show { HomeScreen(samples.home(facts = none), {}, {}, {}, {}, {}, {}) }
+        show { HomeScreen(samples.home(facts = none), {}, {}, {}, {}, {}, {}, {}) }
         assertTrue(rule.onAllNodesWithText("Add app").fetchSemanticsNodes().isEmpty())
     }
 
@@ -251,11 +295,11 @@ class ScreensTest {
                 DimmerTheme { Box(Modifier.width(220.dp)) { RulesScreen(samples.app(SocialApp.TIKTOK), emptyList(), { calls += it }, {}, {}, {}) } }
             }
         }
-        val (allow, wait) = listOf("Allow", "Wait").map {
+        val (allow, block) = listOf("Allow", "Block").map {
             rule.onNodeWithContentDescription("Video feed, $it").performScrollTo().fetchSemanticsNode().boundsInRoot
         }
-        assertEquals(allow.left, wait.left)
-        assertTrue(wait.top >= allow.bottom)
+        assertEquals(allow.left, block.left)
+        assertTrue(block.top >= allow.bottom)
         rule.onNodeWithContentDescription("Video feed, Block").performScrollTo().performClick()
         assertEquals(SectionMode.BLOCK, (calls.single() as Edit.Mode).mode)
     }
@@ -295,6 +339,131 @@ class ScreensTest {
         rule.onNodeWithText("Version").assertExists()
     }
 
+    // Schedules
+
+    private fun showSchedule(saved: Schedule = newSchedule(samples.settings, samples.laterSupport), isNew: Boolean = true, grey: GreyStatus = GreyStatus.READY) = show {
+        ScheduleScreen(
+            saved, isNew,
+            ScheduleFacts({ groupsFor(it, samples.settings, samples.laterSupport) }, samples.settings.addedApps(), false, grey),
+            { calls += it }, { calls += "delete" }, { calls += "open access" }, { calls += "back" },
+        )
+    }
+
+    @Test fun aNewScheduleCanBeSavedAsItIs() {
+        showSchedule()
+        rule.onNodeWithText("Delete schedule").assertDoesNotExist()
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf<Any?>(newSchedule(samples.settings, samples.laterSupport)), calls)
+    }
+
+    @Test fun everyPartOfAScheduleCanBeChanged() {
+        val saved = samples.settings.schedules.first()
+        showSchedule(saved, isNew = false)
+        rule.onNodeWithContentDescription("Monday").assertIsOn().performClick().assertIsOff()
+        rule.onNodeWithContentDescription("Sunday").assertIsOff().performClick().assertIsOn()
+
+        tap("Apps")
+        inSheet("All apps").assertIsOn()
+        inSheet("Instagram").assertIsOff().performClick().assertIsOn()
+        inSheet("All apps").assertIsOff()
+        // Without any app left it is for all of them again.
+        inSheet("Instagram").performClick()
+        inSheet("All apps").assertIsOn()
+        inSheet("Instagram").performClick()
+        tap("Done")
+
+        tap("Block")
+        inSheet("Short videos").assertIsOn().performClick()
+        inSheet("Suggested feeds").assertIsOff().performClick()
+        tap("Done")
+        rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
+        tap("Save")
+        val new = calls.single() as Schedule
+        assertEquals(saved.days - Weekday.MONDAY + Weekday.SUNDAY, new.days)
+        assertEquals(setOf(SocialApp.INSTAGRAM), new.apps)
+        assertEquals(true, new.greyscale)
+        val groups = SectionGroup.all.filter { group -> group.sections.any { it in new.sections } }.map { it.displayName }
+        assertEquals(listOf("Stories", "Suggested feeds"), groups)
+        assertEquals(saved.id to saved.start, new.id to new.start)
+
+        tap("Delete schedule")
+        assertEquals("delete", calls.last())
+    }
+
+    @Test fun aScheduleThatWouldDoNothingCannotBeSaved() {
+        showSchedule(Schedule(1, setOf(Weekday.MONDAY), sections = setOf(Section.INSTAGRAM_STORIES)), isNew = false)
+        val save = rule.onNodeWithText("Save").assertIsEnabled()
+        rule.onNodeWithContentDescription("Monday").performClick()
+        save.assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Tuesday").performClick()
+        save.assertIsEnabled()
+        // Only Reddit, which has no Stories.
+        tap("Apps")
+        inSheet("Reddit").performClick()
+        tap("Done")
+        save.assertIsNotEnabled()
+        rule.onNodeWithText("Nothing").assertExists()
+        rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
+        save.assertIsEnabled()
+    }
+
+    @Test fun leavingAChangedScheduleAsksFirst() {
+        showSchedule()
+        rule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf<Any?>("back"), calls)
+        rule.onNodeWithContentDescription("Sunday").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        tap("Keep editing")
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("Discard changes?").assertExists()
+        assertEquals(1, calls.size)
+        tap("Discard")
+        assertEquals(listOf<Any?>("back", "back"), calls)
+    }
+
+    @Test fun aTimeIsPickedWithOk() {
+        showSchedule()
+        tap("From")
+        tap("OK")
+        rule.onNodeWithText("9:00 AM").assertExists()
+        rule.onNodeWithText("5:00 PM").assertExists()
+        tap("To")
+        rule.onNodeWithText("AM").performClick()
+        tap("OK")
+        rule.onNodeWithText("5:00 AM, the next day").assertExists()
+        tap("To")
+        rule.onNodeWithText("PM").performClick()
+        tap("Cancel")
+        rule.onNodeWithText("5:00 AM, the next day").assertExists()
+    }
+
+    @Test fun greyscaleInAScheduleAsksForAccess() {
+        showSchedule(grey = GreyStatus.NEEDS_ACCESS)
+        rule.onNode(hasText("Greyscale") and isToggleable()).performScrollTo().performClick()
+        rule.onNodeWithText("Allow ${Words.greyscaleAccess()}").assertExists()
+        tap("Open settings")
+        assertEquals(listOf<Any?>("open access"), calls)
+        rule.onNodeWithText("Needs ${Words.greyscaleAccess()}").assertExists()
+    }
+
+    @Test fun aScheduleOpensWithItsTextAndTurnsWithItsSwitch() {
+        show { SchedulesScreen(scheduleLines(samples.settings, samples.phone, samples.laterSupport), { calls += it }, { id, on -> calls += id to on }, { calls += "add" }, {}) }
+        rule.onNode(hasText("Short videos and Stories blocked", substring = true)).performClick()
+        rule.onAllNodes(isToggleable()).assertCountEquals(3)
+        // The earliest comes first: that of the weekend, which is off.
+        rule.onAllNodes(isToggleable())[0].assertIsOff().performClick()
+        rule.onAllNodes(isToggleable())[1].assertIsOn().performClick()
+        rule.onNodeWithText("Add schedule").performScrollTo().performClick()
+        assertEquals(listOf<Any?>(1, 3 to true, 1 to false, "add"), calls)
+    }
+
+    private fun inSheet(choice: String) = rule.onNode(hasText(choice) and isToggleable()).performScrollTo()
+
+    private fun tap(text: String) {
+        rule.onNode(hasText(text) and hasClickAction()).run { runCatching { performScrollTo() }; performClick() }
+        rule.waitForIdle()
+    }
+
     private fun pick(row: String, choice: String) {
         rule.onNodeWithText(row).performScrollTo().performClick()
         rule.waitForIdle()
@@ -305,5 +474,9 @@ class ScreensTest {
             },
         ).performScrollTo().performClick()
         rule.waitForIdle()
+    }
+
+    private companion object {
+        val SHEET_PARTS = setOf("Drag handle", "Close sheet")
     }
 }

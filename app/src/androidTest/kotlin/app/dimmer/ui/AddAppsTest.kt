@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.theme.DimmerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,8 +33,8 @@ class AddAppsTest {
     private val saved = MutableStateFlow(
         DimmerSettings(
             apps = mapOf(
-                SocialApp.INSTAGRAM to AppSettings(dailyLimitMinutes = 15),
-                SocialApp.YOUTUBE to AppSettings(dailyLimitMinutes = 60),
+                SocialApp.INSTAGRAM to AppSettings(greyscale = GreyscaleMode.WHOLE_APP),
+                SocialApp.YOUTUBE to AppSettings(),
             ),
             onboardingDone = true,
             accessibilityConsent = true,
@@ -62,18 +63,18 @@ class AddAppsTest {
 
     @Test fun undoChangesWhatTheOtherAppsStartWith() {
         removeYouTubeAndOpenAddApps()
-        assertTrue(rowSays("Snapchat", "15 min a day"))
+        assertTrue(rowSays("Snapchat", "greyscale"))
 
         rule.onNodeWithText("Undo").performClick()
         rule.waitUntil(5_000) { SocialApp.YOUTUBE in saved.value.apps }
         rule.waitForIdle()
-        // The two limits differ, so a new app gets none. The page has to say the same.
-        val promisesLimit = rowSays("Snapchat", "a day")
+        // The two differ, so a new app stays in colour. The page has to say the same.
+        val promisesGrey = rowSays("Snapchat", "greyscale")
         rule.onNode(line("Snapchat")).performClick()
         rule.onNodeWithText("Add").performClick()
         rule.waitUntil(5_000) { SocialApp.SNAPCHAT in saved.value.apps }
-        assertEquals(null, saved.value.apps.getValue(SocialApp.SNAPCHAT).dailyLimitMinutes)
-        assertEquals("the page promised a limit", false, promisesLimit)
+        assertEquals(GreyscaleMode.OFF, saved.value.apps.getValue(SocialApp.SNAPCHAT).greyscale)
+        assertEquals("the page promised greyscale", false, promisesGrey)
     }
 
     @Test fun anAppThatIsBackCanNoLongerBeAdded() {
@@ -96,7 +97,7 @@ class AddAppsTest {
             val wasSaved = SocialApp.SNAPCHAT in saved.value.apps
             if (rule.onAllNodesWithText(EXPLANATION).fetchSemanticsNodes().isEmpty()) break
             assertEquals("frame $framesAfterSaving", 1, rule.onAllNodes(line("Snapchat")).fetchSemanticsNodes().size)
-            assertTrue("frame $framesAfterSaving", rowSays("Snapchat", "15 min a day"))
+            assertTrue("frame $framesAfterSaving", rowSays("Snapchat", "greyscale"))
             if (wasSaved) framesAfterSaving++
         }
         rule.mainClock.autoAdvance = true
@@ -106,9 +107,8 @@ class AddAppsTest {
 
     private fun line(app: String) = hasText(app) and isToggleable()
 
-    /** Numbers are held to their unit with non-breaking spaces. */
     private fun rowSays(app: String, words: String): Boolean = rule.onNode(line(app)).fetchSemanticsNode()
-        .config[SemanticsProperties.Text].any { words in it.text.replace('\u00A0', ' ') }
+        .config[SemanticsProperties.Text].any { it.text.contains(words, ignoreCase = true) }
 
     private fun waitFor(what: SemanticsMatcher) =
         rule.waitUntil(10_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }

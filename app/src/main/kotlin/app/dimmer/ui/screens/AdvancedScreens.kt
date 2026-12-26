@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -127,7 +128,7 @@ fun ScheduleScreen(
     onOpenGreyscaleAccess: () -> Unit,
     onBack: () -> Unit,
 ) {
-    var draft by rememberSaveable(stateSaver = ScheduleSaver) { mutableStateOf(saved) }
+    var draft by rememberSaveable(saved.id, stateSaver = ScheduleSaver) { mutableStateOf(saved) }
     var open by rememberSaveable { mutableStateOf<Part?>(null) }
     val groups = facts.groups(draft)
     val close = { open = null }
@@ -154,7 +155,7 @@ fun ScheduleScreen(
             { open = Part.TO },
         )
         ValueRow("Apps", draft.apps?.let(Words::apps) ?: "All apps", { open = Part.APPS })
-        ValueRow("Block", Words.blocks(draft, groups), { open = Part.BLOCK })
+        ValueRow("Block", Words.blocks(draft, groups), if (groups.isEmpty()) null else ({ open = Part.BLOCK }))
         if (facts.greyscaleStatus != GreyStatus.UNSUPPORTED) SwitchRow(
             label = "Greyscale",
             value = when (facts.greyscaleStatus) {
@@ -176,8 +177,8 @@ fun ScheduleScreen(
         Part.TO -> TimeDialog("To", draft.end, facts.clock24, { draft = draft.copy(end = it); close() }, close)
         Part.APPS -> PickSheet(
             title = "Apps",
-            // First every app, also one that is added later.
-            choices = listOf<SocialApp?>(null) + facts.apps,
+            // First every app, also one that is added later. One that was removed stays, or it could never be unchosen.
+            choices = listOf<SocialApp?>(null) + SocialApp.entries.filter { it in facts.apps || it in saved.apps.orEmpty() },
             label = { it?.displayName ?: "All apps" },
             isOn = { if (it == null) draft.apps == null else draft.apps.orEmpty().contains(it) },
             onToggle = { app ->
@@ -206,20 +207,23 @@ fun ScheduleScreen(
 private fun blocks(schedule: Schedule, group: SectionGroup) = group.sections.any { it in schedule.sections }
 
 @Composable
-private fun Days(chosen: Set<Weekday>, onToggle: (Weekday) -> Unit) = FlowRow(
-    // The circles start at the margin. All seven just fit a phone 360 dp wide.
-    Modifier.fillMaxWidth().padding(start = DimmerSize.margin - 4.dp, end = 4.dp),
+private fun Days(chosen: Set<Weekday>, onToggle: (Weekday) -> Unit) = Row(
+    // The outer circles touch the margins. On a narrow phone all of them are a little smaller.
+    Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin - 4.dp),
+    horizontalArrangement = Arrangement.SpaceBetween,
 ) {
     Weekday.entries.forEach { day ->
         val on = day in chosen
         val c = Dimmer.colors
         Box(
             Modifier
+                .weight(1f, fill = false)
                 .size(DimmerSize.touch)
                 .clip(CircleShape)
                 .toggleable(on, role = Role.Checkbox) { onToggle(day) }
                 .semantics { contentDescription = Words.day(day) }
                 .padding(4.dp)
+                .aspectRatio(1f)
                 .then(if (on) Modifier.background(c.text, CircleShape) else Modifier.border(1.dp, c.outline, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {
@@ -238,8 +242,8 @@ private fun Days(chosen: Set<Weekday>, onToggle: (Weekday) -> Unit) = FlowRow(
 fun UsageScreen(period: UsagePeriod, onPeriod: (UsagePeriod) -> Unit, state: UsageState?, onBack: () -> Unit) =
     Page(title = "Usage", onBack = onBack) {
         Selector(
-            "Show", UsagePeriod.entries, { if (it == UsagePeriod.TODAY) "Today" else "Last 7 days" }, period, onPeriod,
-            Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin - 8.dp),
+            "Show", UsagePeriod.entries, { if (it == UsagePeriod.TODAY) "Today" else "7 days" }, period, onPeriod,
+            Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin),
         )
         if (state == null) return@Page
         if (state.apps.isEmpty()) {
@@ -268,13 +272,14 @@ private fun AppUsage(line: UsageLine) = Row(
 }
 
 @Composable
-private fun UsageRow(name: String, time: String, main: Boolean, modifier: Modifier) = Row(
+private fun UsageRow(name: String, time: String, main: Boolean, modifier: Modifier) = FlowRow(
+    // With large text the time goes under the name.
     modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalArrangement = Arrangement.Center,
 ) {
     val style = if (main) DimmerType.body else DimmerType.secondary
     val color = if (main) Dimmer.colors.text else Dimmer.colors.secondaryText
-    Text(name, style = style, color = color, modifier = Modifier.weight(1f))
+    Text(name, style = style, color = color, modifier = Modifier.padding(end = 16.dp))
     Text(time, style = style, color = color)
 }

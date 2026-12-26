@@ -37,7 +37,8 @@ class ThemeChangeTest {
                 assertSame("the page was rebuilt", before, activity())
                 assertTrue(scenario.state == Lifecycle.State.RESUMED)
             } finally {
-                manager.setApplicationNightMode(if (wasDark) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO)
+                // Or later tests would no longer follow the phone. The app sets its own again when it starts.
+                manager.setApplicationNightMode(UiModeManager.MODE_NIGHT_AUTO)
             }
         }
     }

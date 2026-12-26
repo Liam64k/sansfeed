@@ -16,7 +16,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.model.Weekday
 import app.dimmer.ui.theme.DimmerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -30,10 +35,10 @@ class AppPageTest {
     @get:Rule(order = 0) val timeout: Timeout = Timeout.seconds(60)
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val limited = AppSettings(waitSeconds = 45, dailyLimitMinutes = 60)
+    private val chosen = AppSettings(mapOf(Section.INSTAGRAM_STORIES to SectionMode.BLOCK), GreyscaleMode.WHOLE_APP)
     private val saved = MutableStateFlow(
         DimmerSettings(
-            apps = mapOf(SocialApp.INSTAGRAM to limited, SocialApp.YOUTUBE to AppSettings()),
+            apps = mapOf(SocialApp.INSTAGRAM to chosen, SocialApp.YOUTUBE to AppSettings()),
             onboardingDone = true,
             accessibilityConsent = true,
         ),
@@ -64,23 +69,24 @@ class AppPageTest {
         turn()
         waitFor(hasText("Instagram removed"))
         tap("Undo")
-        rule.waitUntil(5_000) { saved.value.apps[SocialApp.INSTAGRAM] == limited }
+        rule.waitUntil(5_000) { saved.value.apps[SocialApp.INSTAGRAM] == chosen }
         // Used once, it is gone for good.
         turn()
         assertTrue(rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty())
     }
 
-    @Test fun usedTodayWaitsForTheRealNumber() {
-        fakes.usedMillis.value = null
+    @Test fun aScheduleThatBeginsShowsAtOnce() {
+        saved.value = saved.value.copy(
+            schedules = listOf(Schedule(1, Weekday.entries.toSet(), 12 * 60, 13 * 60, sections = setOf(Section.INSTAGRAM_REELS))),
+        )
         start()
         tap("Instagram")
-        waitFor(hasText("Daily limit"))
-        assertEquals(0, count("used"))
-        assertEquals(1, count("a day"))
-        fakes.usedMillis.value = 0
-        waitFor(hasText("used 0\u00A0min today", substring = true))
-        fakes.usedMillis.value = 24 * 60_000L
-        waitFor(hasText("used 24\u00A0min today", substring = true))
+        waitFor(hasText("Reels"))
+        assertEquals(0, count("by schedule"))
+        fakes.time.value = fakes.time.value.withHour(12).withMinute(0)
+        waitFor(hasText("Blocked by schedule until 1:00\u00A0PM"))
+        fakes.time.value = fakes.time.value.withHour(13)
+        rule.waitUntil(5_000) { count("by schedule") == 0 }
     }
 
     /** At this density an icon has no size, so none can be drawn. */

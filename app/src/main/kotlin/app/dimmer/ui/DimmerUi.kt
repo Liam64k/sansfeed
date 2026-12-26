@@ -61,7 +61,6 @@ import app.dimmer.ui.state.UsagePeriod
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
-import app.dimmer.ui.state.faceOf
 import app.dimmer.ui.state.groupsFor
 import app.dimmer.ui.state.homeState
 import app.dimmer.ui.state.newSchedule
@@ -274,7 +273,8 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         composable(Route.ALL) { entry ->
             RulesScreen(
                 state = allAppsState(s, facts, support),
-                allFaces = s.addedApps().map { faceOf(it, s.apps[it], facts, support) },
+                // As they were on Home.
+                allFaces = homeState(s, facts, support).apps.map { it.face },
                 onEdit = { model.edit(null, it) },
                 onOpenGreyscaleAccess = phone::openGreyscaleAccess,
                 onRemove = {},
@@ -334,7 +334,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         composable(Route.SCHEDULE) { entry ->
             val id = entry.arguments?.getString("id")?.toIntOrNull() ?: return@composable
             // What it was when the page opened. Null when Android brought back the page of one that is gone.
-            val saved = remember {
+            val saved = remember(id) {
                 if (id == DimmerViewModel.NEW_SCHEDULE) newSchedule(s, support) else s.schedules.find { it.id == id }
             }
             if (saved == null) {

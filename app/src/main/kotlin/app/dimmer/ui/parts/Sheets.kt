@@ -19,7 +19,9 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimeInputDefaults
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -27,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -144,7 +147,7 @@ fun <T> PickSheet(
     }
 }
 
-/** A clock, or two number fields where a clock wouldn't fit. [minute] is of the day. */
+/** A clock, or two number fields where a clock or its numbers wouldn't fit. [minute] is of the day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeDialog(title: String, minute: Int, clock24: Boolean, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
@@ -156,7 +159,23 @@ fun TimeDialog(title: String, minute: Int, clock24: Boolean, onPick: (Int) -> Un
         title = { Text(title, style = DimmerType.bodyMedium, color = Dimmer.colors.text) },
         text = {
             Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                if (LocalConfiguration.current.screenHeightDp < 560) TimeInput(time) else TimePicker(time)
+                val c = Dimmer.colors
+                // Dark sheets have the colour of surfaces.
+                val well = if (c.raised == c.surface) c.background else c.surface
+                if (LocalConfiguration.current.screenHeightDp < 560 || LocalDensity.current.fontScale > 1.3f) TimeInput(
+                    time,
+                    colors = TimeInputDefaults.colors(
+                        periodSelectorSelectedContainerColor = c.text, periodSelectorSelectedContentColor = c.background,
+                    ),
+                ) else TimePicker(
+                    time,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = well,
+                        timeSelectorSelectedContainerColor = c.text, timeSelectorSelectedContentColor = c.background,
+                        timeSelectorContainerColor = well, timeSelectorContentColor = c.text,
+                        periodSelectorSelectedContainerColor = c.text, periodSelectorSelectedContentColor = c.background,
+                    ),
+                )
             }
         },
         confirmButton = { TextButton({ onPick(time.hour * 60 + time.minute) }) { Text("OK", style = DimmerType.bodyMedium) } },

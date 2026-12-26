@@ -21,9 +21,10 @@ import org.junit.rules.Timeout
 import java.io.File
 
 /**
- * Saves a picture of every screen and state, in whatever theme and text size the phone is set to now.
- * They land in the app's external files folder. `standInIcons` borrows the icons of other apps on the phone
- * for social apps that aren't installed, to judge colour. Those pictures never show the real icon of an app.
+ * Saves a picture of every screen and state, in whatever theme, text size and density the phone is set to now.
+ * `only` limits it to some, by name. They land in the app's external files folder. `standInIcons` borrows the icons
+ * of other apps on the phone for social apps that aren't installed, to judge colour. Those pictures never show the
+ * real icon of an app.
  */
 class GalleryTest {
     /** Long, because one test here goes through every screen. */
@@ -35,11 +36,13 @@ class GalleryTest {
         val context = instrumentation.targetContext
         val borrow = InstrumentationRegistry.getArguments().getString("standInIcons") == "true"
         val config = context.resources.configuration
-        val prefix = (if (config.isNightModeActive) "dark" else "light") + (if (config.fontScale > 1.5f) "-large" else "")
+        val width = config.smallestScreenWidthDp.takeIf { it < 400 }?.let { "-$it" }.orEmpty()
+        val prefix = (if (config.isNightModeActive) "dark" else "light") + (if (config.fontScale > 1.5f) "-large" else "") + width
         val folder = File(context.getExternalFilesDir(null), if (borrow) "borrowed" else "gallery").apply { mkdirs() }
         val icons = Phone(context).installedIcons().filterKeys { it.reallyInstalled() } + if (borrow) borrowedIcons() else emptyMap()
         val s = Samples(icons)
-        val shots = shots(s)
+        val only = InstrumentationRegistry.getArguments().getString("only")?.split(",")
+        val shots = shots(s).filter { only == null || it.name in only }
 
         var shot by mutableStateOf<Shot?>(null)
         rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
