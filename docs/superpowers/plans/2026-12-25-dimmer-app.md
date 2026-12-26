@@ -93,7 +93,7 @@ Android 15+: own an `AutomaticZenRule` with `INTERRUPTION_FILTER_ALL` and `ZenDe
 ### Task 7: Storage and setting edits
 **Files:** `app/.../data/*` except `Contracts.kt`, `core/.../model/SettingsEdits.kt`, tests.
 **Produces:** `DataStoreSettingsStore`, `RoomUsageStore`, `DataStoreUnlockStore`, and in core `object SettingsEdits` with `addApps(s, apps)`, `removeApp(s, app)`, `editApp(s, app, transform)`, `setSection(s, section, mode)`, `setShortVideosEverywhere(s, mode)`, `editAll(s, transform)`, `commonShortVideoMode(s): SectionMode?`, `common(s, selector): T?` where null means the apps differ, and `defaultsFor(app)`.
-Defaults: short videos BLOCK, all else ALLOW. TikTok: feed ALLOW, wait before opening on. A new app copies the values all current apps share.
+Defaults: short videos BLOCK, all else ALLOW. TikTok: feed ALLOW, wait before opening on. A new app copies the values all current apps share. What TikTok blocks and how it opens is neither copied to it nor from it.
 
 ### Task 8: Interface
 **Files:** `app/.../ui/*`, `MainActivity.kt`, `res/values*/themes.xml`, launcher icon.
