@@ -33,7 +33,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
     /** Windows that had to be asked, once, for the name of their app. */
     private val asked = mutableSetOf<Int>()
 
-    override fun usable(): Boolean = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
+    override fun usable(): Boolean = attempt("Looking at the lock screen", otherwise = false) {
+        power?.isInteractive != false && keyguard?.isKeyguardLocked != true
+    }
 
     private val screen = ScreenName(::isActivity)
 
@@ -59,7 +61,10 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         windowOwners[windowId] = packageName
     }
 
-    override fun windows(look: Look): List<WindowFacts> {
+    override fun windows(look: Look): List<WindowFacts> =
+        attempt("Listing windows", otherwise = emptyList()) { listWindows(look) }
+
+    private fun listWindows(look: Look): List<WindowFacts> {
         when {
             look == Look.QUICK -> Unit
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> forgetWhatWasRead()
@@ -113,17 +118,20 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.setCacheEnabled(false)
     }
 
-    override fun call(): CallState = when (audio?.mode) {
-        AudioManager.MODE_RINGTONE -> CallState.RINGING
-        AudioManager.MODE_IN_COMMUNICATION -> CallState.INTERNET_CALL
-        else -> CallState.NONE
+    override fun call(): CallState = attempt("Checking for a call", otherwise = CallState.NONE) {
+        when (audio?.mode) {
+            AudioManager.MODE_RINGTONE -> CallState.RINGING
+            AudioManager.MODE_IN_COMMUNICATION -> CallState.INTERNET_CALL
+            else -> CallState.NONE
+        }
     }
 
-    override fun isHome(packageName: String): Boolean {
+    /** When unsure it is, because then Back isn't pressed. */
+    override fun isHome(packageName: String): Boolean = attempt("Finding the home screen", otherwise = true) {
         if (packageName == service.packageName || packageName == SYSTEM_UI) return true
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val launcher = service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-        return launcher?.activityInfo?.packageName == packageName
+        launcher?.activityInfo?.packageName == packageName
     }
 
     override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
@@ -154,8 +162,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
      * Without a list of packages, because Android then stops reporting windows opening and closing. Changes inside
      * apps are only asked for while a controlled app is in front.
      */
-    override fun listen(level: Listening) {
-        val info: AccessibilityServiceInfo = service.serviceInfo ?: return
+    override fun listen(level: Listening): Boolean = attempt("Choosing events", otherwise = false) {
+        val info: AccessibilityServiceInfo = service.serviceInfo ?: return false
         info.eventTypes = when (level) {
             Listening.NOTHING -> 0
             Listening.WINDOWS -> WINDOW_EVENTS
@@ -168,6 +176,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             service.setCacheEnabled(true)
         }
+        true
     }
 
     companion object {

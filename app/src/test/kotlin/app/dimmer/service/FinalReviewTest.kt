@@ -1,0 +1,347 @@
+package app.dimmer.service
+
+import app.dimmer.core.engine.PauseReason
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.Section.INSTAGRAM_REELS
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
+import app.dimmer.data.UsageStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/** Findings of the last review rounds. Each test states what should happen. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class FinalReviewTest {
+    private val opening = AppSettings(waitBeforeOpening = true)
+
+    private fun beforeReels() = Harness(blocked(INSTAGRAM_REELS)).start().apply {
+        open()
+        pass(2000)
+        assertTrue(phone.reads.isNotEmpty())
+    }
+
+    @Test fun storageCompletionChecksTheForegroundBeforeOpeningAPause() {
+        with(Harness(opening).start()) {
+            usage.slow = 800
+            open()
+            pass(400) // After the settled look, before either usage query returns.
+            phone.windows = listOf(app(DIALER))
+            pass(500)
+            assertEquals(0, pause.shown)
+        }
+    }
+
+    @Test fun missedExitDoesNotLeaveAPauseAcrossOtherApps() {
+        with(Harness(opening).start()) {
+            open()
+            pass(2000)
+            assertNotNull(pause.showing)
+            phone.windows = listOf(app(LAUNCHER))
+            pass(5000)
+            assertNull(pause.showing)
+        }
+    }
+
+    @Test fun persistentEmptyWindowListCannotKeepAFullScreenPause() {
+        with(Harness(opening).start()) {
+            open()
+            assertNotNull(pause.showing)
+            windows()
+            pass(10000)
+            assertNull(pause.showing)
+        }
+    }
+
+    @Test fun homeIsCancelledIfAnotherAppWinsFocusDuringNotNow() {
+        with(Harness(opening).start()) {
+            open()
+            pause.startNotNow()
+            phone.windowsWhenFresh = listOf(app(DIALER, layer = 2), app(INSTAGRAM, focused = false))
+            pause.finishNotNow()
+            assertEquals(0, phone.homes)
+        }
+    }
+
+    @Test fun ambiguousFocusCannotAuthorizeGlobalBack() {
+        with(beforeReels()) {
+            windows(app(INSTAGRAM), app(DIALER, layer = 2))
+            show(REELS)
+            pass(500)
+            assertEquals(0, phone.backs)
+        }
+    }
+
+    @Test fun lateWindowNotificationCannotRestartListeningAfterStop() {
+        with(Harness(opening).start()) {
+            open()
+            session.stop()
+            session.onWindows(fresh = true)
+            pass(0)
+            assertEquals(Listening.NOTHING, phone.level)
+        }
+    }
+
+    /** Nobody touches the phone while waiting, so a phone set to 30 seconds switches its screen off. */
+    @Test fun `a 60 second wait can be finished on a phone whose screen goes off after 30 seconds`() {
+        val h = Harness(AppSettings(waitBeforeOpening = true, waitSeconds = 60)).start()
+        h.open()
+        var longest = 0L
+        repeat(10) {
+            assertNotNull(h.pause.showing)
+            h.pass(30_000)
+            longest = maxOf(longest, h.now() - h.pause.countdownStart)
+            h.phone.usable = false; h.session.onWindows(fresh = true); h.pass(2_000)
+            h.phone.usable = true; h.session.onWindows(fresh = true); h.pass(300)
+        }
+        assertTrue("Watched the pause for 5 minutes, the countdown never got past ${longest / 1000} s", longest >= 60_000)
+    }
+
+    /** The viewer closes by itself when the last story ends, if it keeps running under the pause. */
+    @Test fun `a story shorter than the wait can still be opened`() {
+        val story = Detection(Section.INSTAGRAM_STORIES, Escape.GO_BACK, VIDEO)
+        val h = Harness(waiting(Section.INSTAGRAM_STORIES).copy(waitSeconds = 10)).start()
+        h.open(); h.pass(5_000)
+        var longest = 0L
+        repeat(5) {
+            h.show(story); h.play(5_000)
+            assertNotNull(h.pause.showing)
+            longest = maxOf(longest, h.now() - h.pause.countdownStart)
+            h.show(); h.play(3_000)
+            if (h.pause.showing != null) longest = maxOf(longest, h.now() - h.pause.countdownStart)
+        }
+        assertTrue("Five tries, the countdown never got past ${longest / 1000} s", longest >= 10_000)
+    }
+
+    /** Android 13 and later ask about notifications the first time most apps open, which is under the opening pause. */
+    @Test fun `answering a permission question doesn't restart the wait`() {
+        val h = Harness(AppSettings(waitBeforeOpening = true, waitSeconds = 60)).start()
+        h.open(); h.pass(50_000)
+        h.windows(app("com.google.android.permissioncontroller", layer = 2), app(INSTAGRAM, focused = false)); h.pass(3_000)
+        h.open()
+        assertEquals("One countdown", 1, h.pause.shown)
+    }
+
+    @Test fun `after Open no opening pause returns before the promised time`() = repeat(60) { seed ->
+        val random = Random(seed)
+        val h = Harness(AppSettings(waitBeforeOpening = true, unlockMinutes = 5)).start()
+        h.unlocks.slow = listOf(0L, 700, 20_000).random(random)
+        h.open(); h.pass(10_000); h.pause.tapOpen()
+        val end = h.now() + 5 * MINUTE
+        while (h.now() < end - 3_000) {
+            when (random.nextInt(8)) {
+                0, 1 -> h.open()
+                2 -> h.windows(app(LAUNCHER))
+                3 -> h.windows(shade(), app(INSTAGRAM, focused = false))
+                4 -> h.windows()
+                5 -> { h.phone.usable = random.nextBoolean(); h.session.onWindows() }
+                6 -> { h.clock.wallOffset += random.nextLong(-90 * MINUTE, 90 * MINUTE); h.session.onClockOrCallChanged() }
+                7 -> h.windows(app(INSTAGRAM, TOP_HALF, focused = random.nextBoolean()), keyboard())
+            }
+            h.pass(random.nextLong(1, 2_500))
+            assertNull("Seed $seed, ${end - h.now()} ms early", h.pause.showing)
+        }
+        h.phone.usable = true
+        // The fake store counts the length from after its delay. The real one counts from the call.
+        h.open(); h.pass(5_000 + h.unlocks.slow)
+        assertEquals("Seed $seed", PauseReason.OPENING, h.pause.showing?.reason)
+    }
+
+    @Test fun `time used is exactly the time in front, across midnight and quick switching`() = repeat(60) { seed ->
+        val random = Random(seed)
+        val h = Harness(startAt = "2026-03-10T23:55").start()
+        h.usage.slow = listOf(0L, 40, 3_000).random(random)
+        var expected = 0L
+        repeat(200) {
+            val here = random.nextBoolean()
+            if (here) h.open() else h.open(LAUNCHER)
+            val time = listOf(5L, 200, 900, 4_000, 70_000).random(random)
+            h.pass(time)
+            if (here) expected += time
+        }
+        h.open(LAUNCHER); h.pass(3_000_000)
+        val counted = h.usage.saved.value.filterKeys { it.first == SocialApp.INSTAGRAM }.values.sum()
+        assertEquals("Seed $seed", expected, counted)
+    }
+
+    @Test fun `when Android can't say what is in front for long, everything goes, and comes back with the app`() {
+        with(Harness(opening.copy(greyscale = GreyscaleMode.WHOLE_APP)).start()) {
+            open(); pass(3_000)
+            windows(); pass(1_900)
+            assertNotNull(pause.showing)
+            pass(200)
+            assertNull(pause.showing)
+            assertFalse(grey.on)
+            open()
+            assertNotNull(pause.showing)
+            assertTrue(grey.on)
+            assertEquals("The wait carries on", 1, pause.shown)
+        }
+    }
+
+    @Test fun `Home waits for Android to report the focus`() {
+        with(Harness(opening).start()) {
+            open()
+            phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false))
+            pause.tapNotNow(); pass(300)
+            assertEquals(0, phone.homes)
+            assertNull(pause.showing)
+            phone.windowsWhenFresh = null
+            pass(200)
+            assertEquals(1, phone.homes)
+        }
+    }
+
+    @Test fun `without the focus Home isn't pressed and the pause returns`() {
+        with(Harness(opening).start()) {
+            open()
+            phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false), app(CHROME, TOP_HALF, layer = 2, focused = false))
+            pause.tapNotNow(); pass(1_500)
+            assertEquals(0, phone.homes)
+            phone.windowsWhenFresh = null
+            open(); pass(500)
+            assertNotNull(pause.showing)
+        }
+    }
+
+    @Test fun newerContentInvalidatesBackEvenWithTheSameWindowId() {
+        with(beforeReels()) {
+            phone.duringRead = {
+                phone.duringRead = {}
+                show() // The reader already copied Reels. The same activity now shows messages.
+            }
+            show(REELS)
+            pass(500)
+            assertEquals(0, phone.backs)
+        }
+    }
+
+    @Test fun configurationChangeInvalidatesAnInFlightReadEvenAtTheSameSize() {
+        with(beforeReels()) {
+            phone.duringRead = {
+                phone.duringRead = {}
+                phone.sections = emptyList()
+                session.onScreenChanged()
+            }
+            show(REELS)
+            pass(500)
+            assertEquals(0, phone.backs)
+        }
+    }
+
+    @Test fun nullPackageExitFromShortVideoDoesNotStrandGreyscale() {
+        with(Harness(AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)).start()) {
+            phone.sections = listOf(REELS)
+            open()
+            pass(2000)
+            assertTrue(grey.on)
+            phone.sections = emptyList()
+            session.onContent(null)
+            pass(5000)
+            assertFalse(grey.on)
+        }
+    }
+
+    @Test fun `a video that changes all the time is still left`() {
+        with(beforeReels()) {
+            phone.duringRead = { session.onContent(INSTAGRAM) }
+            phone.onBack = { phone.sections = emptyList() }
+            show(REELS); play(1_000)
+            assertEquals(1, phone.backs)
+        }
+    }
+
+    @Test fun rejectedGlobalActionDoesNotEscapeTheMainCoroutine() {
+        with(beforeReels()) {
+            phone.onBack = { throw SecurityException("access withdrawn") }
+            show(REELS)
+            pass(0) // Harness reports uncaught exceptions here.
+            assertEquals(1, phone.backs)
+        }
+    }
+
+    @Test fun oldQueuedUnlockCannotSurviveRemovalAndUndo() {
+        with(Harness(opening).start()) {
+            open()
+            pass(11000)
+            usage.slow = 2000
+            usage.saved.value = mapOf((SocialApp.INSTAGRAM to clock.epochDay()) to 1L)
+            pass(0) // Hold the queue in a usage query ahead of the grant.
+            pause.tapOpen()
+            pass(0)
+            val before = settings.value
+            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
+            settings.value = before.copy(apps = emptyMap())
+            pass(0)
+            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
+            settings.value = before
+            pass(3000)
+            assertTrue(unlocks.unlocks.value.isEmpty())
+        }
+    }
+
+    @Test fun stoppedServiceDoesNotDrainObsoleteVisitQueriesAheadOfWrites() {
+        val h = Harness()
+        val dispatcher = StandardTestDispatcher(h.scheduler)
+        val lasting = CoroutineScope(dispatcher)
+        val session = CoroutineScope(dispatcher)
+        val queue = SaveQueue(lasting)
+        var queries = 0
+        val store = object : UsageStore by h.usage {
+            override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long {
+                queries++
+                return h.usage.usedMillis(app, epochDay)
+            }
+        }
+        val meter = UsageMeter(store, queue, session, h.clock, { true }, {})
+        try {
+            h.usage.slow = 1000
+            repeat(20) {
+                meter.open(SocialApp.INSTAGRAM)
+                h.pass(0)
+                meter.close()
+            }
+            assertEquals(1, queries)
+            session.cancel()
+            queue.close()
+            h.pass(5000)
+            assertEquals("Only the already running query should finish", 1, queries)
+        } finally {
+            lasting.cancel()
+            session.cancel()
+            h.pass(0)
+        }
+    }
+
+    @Test fun `every clean-up step runs even if one fails`() {
+        val h = Harness(opening.copy(greyscale = GreyscaleMode.WHOLE_APP)).start()
+        h.open(); h.pass(3_000)
+        assertTrue(h.grey.on)
+        h.pause.failsToHide = true
+        h.session.stop(); h.pass(0)
+        assertFalse(h.grey.on)
+        assertEquals(Listening.NOTHING, h.phone.level)
+        assertEquals("close", h.captures.log.last())
+    }
+
+    @Test fun `if Android refuses the choice of events it is asked again`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.phone.refusesToListen = true
+        h.open(); h.pass(1_000)
+        h.phone.refusesToListen = false
+        h.session.onWindows(); h.pass(0)
+        assertEquals(Listening.SCREEN, h.phone.level)
+    }
+}

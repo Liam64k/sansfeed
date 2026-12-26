@@ -28,6 +28,8 @@ internal class UsageMeter(
         var saved: Long? = null
         /** Whether [saved] has been checked, or tried in vain, since the app was opened. */
         var checked = false
+        /** A read is waiting in the queue. It will see everything that was saved before it. */
+        var loadQueued = false
         var unsaved = 0L
         var discarded = false
         var watching: Job? = null
@@ -116,7 +118,16 @@ internal class UsageMeter(
         }
     }
 
-    private fun load(day: Day): Unit = saves.add {
+    private fun load(day: Day) {
+        if (day.loadQueued) return
+        day.loadQueued = true
+        saves.add { loadNow(day) }
+    }
+
+    private suspend fun loadNow(day: Day) {
+        day.loadQueued = false
+        // They have left. Opening the app again reads it again.
+        if (this.day !== day) return
         try {
             day.saved = store.usedMillis(day.app, day.epochDay)
         } catch (e: IOException) {
