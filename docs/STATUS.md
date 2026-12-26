@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 01:59
+Updated: 26 December 2026, 02:15
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -11,13 +11,13 @@ Updated: 26 December 2026, 01:59
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | merged up to 110ed36, every accepted review finding fixed. Left: how fast Reels is left, measured on the phone | subagent | t4-service |
-| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold and TalkBack pass. Left: leak test, refused windows, waiting cover, ringing call | subagent | t5-overlays |
+| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, TalkBack and ringing calls (pause gone in 0.8 and 0.5 s, countdown carries on after) pass. Left: waiting cover with Open, leak test, TalkBack on covers, refused windows | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | merged up to 3bce597: no more empty page after choosing Dark or at the start. Left: a recording of that on the phone, then pictures of every screen | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): covers work on Instagram and YouTube. Its Back steps failed because the check moved on too fast from a nearly empty menu, where Dimmer covers on purpose. Check corrected, Back is still to be proven by the next run. The practice keyboard doesn't open in Conversation, cause unknown | coordinator | main |
+| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): on Instagram, YouTube and TikTok every section is covered or left with Back, and other pages stay open. The other six are running. The check can't read Conversation while the keyboard is open, cause unknown | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -57,6 +57,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
+- Ringing calls were tested with a made-up caller on the virtual phone. Answering one, a full-screen call and a real phone were not.
 - A hardware keyboard or screen reader can still reach what is under a cover.
 - While another app's small floating window is in use over the controlled app, nothing is pressed and no pause appears, and a cover that would lie over it is left out. Under a window over more than half of it, the app counts as behind.
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
