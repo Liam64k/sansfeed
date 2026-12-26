@@ -1,0 +1,23 @@
+<resources>
+    <string name="lab_name">Lab · Reddit</string>
+    <string name="feed_name">Home feed</string>
+    <string name="video_name">Videos</string>
+    <string name="explore_name">Popular</string>
+
+    <!-- Provisional fixture IDs. Keep both lists in LabActivity.Screen order. -->
+    <array name="tabs">
+        <item>@+id/home_tab</item>
+        <item>@+id/video_tab</item>
+        <item>@+id/stories_tab</item>
+        <item>@+id/popular_tab</item>
+        <item>@+id/chat_tab</item>
+    </array>
+    <array name="panels">
+        <item>@+id/home_feed</item>
+        <item>@+id/video_feed</item>
+        <item>@+id/story_viewer</item>
+        <item>@+id/popular_feed</item>
+        <item>@+id/chat_inbox</item>
+        <item>@+id/chat_video</item>
+    </array>
+</resources>

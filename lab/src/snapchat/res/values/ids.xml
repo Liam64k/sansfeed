@@ -1,0 +1,23 @@
+<resources>
+    <string name="lab_name">Lab · Snapchat</string>
+    <string name="feed_name">Home feed</string>
+    <string name="video_name">Spotlight</string>
+    <string name="explore_name">Explore</string>
+
+    <!-- Provisional fixture IDs. Keep both lists in LabActivity.Screen order. -->
+    <array name="tabs">
+        <item>@+id/home_tab</item>
+        <item>@+id/spotlight_tab</item>
+        <item>@+id/stories_tab</item>
+        <item>@+id/discover_tab</item>
+        <item>@+id/chat_tab</item>
+    </array>
+    <array name="panels">
+        <item>@+id/home_feed</item>
+        <item>@+id/spotlight_pager</item>
+        <item>@+id/stories_viewer</item>
+        <item>@+id/discover_grid</item>
+        <item>@+id/chat_list</item>
+        <item>@+id/chat_spotlight</item>
+    </array>
+</resources>

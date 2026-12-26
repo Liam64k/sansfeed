@@ -1,0 +1,23 @@
+<resources>
+    <string name="lab_name">Lab · Facebook</string>
+    <string name="feed_name">Home feed</string>
+    <string name="video_name">Reels</string>
+    <string name="explore_name">Explore</string>
+
+    <!-- Provisional fixture IDs. Keep both lists in LabActivity.Screen order. -->
+    <array name="tabs">
+        <item>@+id/home_tab</item>
+        <item>@+id/reels_tab</item>
+        <item>@+id/stories_tab</item>
+        <item>@+id/explore_tab</item>
+        <item>@+id/messenger_tab</item>
+    </array>
+    <array name="panels">
+        <item>@+id/news_feed</item>
+        <item>@+id/reels_viewer</item>
+        <item>@+id/story_viewer</item>
+        <item>@+id/explore_grid</item>
+        <item>@+id/messenger_inbox</item>
+        <item>@+id/messenger_reel</item>
+    </array>
+</resources>
