@@ -10,8 +10,8 @@ Updated: 26 December 2026, 01:24
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | review fixes merged up to 6bfe481. Left: grey through an incomplete read, reopening a pause from a cover, one greyscale retry, then timing on the phone | subagent | t4-service |
-| 5 Overlays | review fixes merged up to 493f6d2. Left: phone checks (60 s wait with a 30 s screen timeout, sound behind a cover, TalkBack) | subagent | t5-overlays |
+| 4 Watcher service | merged up to c2d16a0. Left: seven points from `research/final-regressions.md`, then timing on the phone | subagent | t4-service |
+| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold and TalkBack pass. Left: leak test, refused windows, waiting cover, ringing call | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | review fixes merged at 9a9937b. Left: black screen after choosing Dark, then pictures of every screen | subagent | t8-interface |
@@ -58,6 +58,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
 - A hardware keyboard or screen reader can still reach what is under a cover.
+- Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
+- If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
