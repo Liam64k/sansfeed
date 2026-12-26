@@ -73,6 +73,8 @@ internal data class SectionRules(
 @Serializable
 internal data class Rule(
     val escape: Escape,
+    /** The last opened screen is one of these. It can be out of date, so [all] still has to match what is shown now. */
+    val windowClasses: List<String> = emptyList(),
     val all: List<NodeMatch>,
     val unless: List<NodeMatch> = emptyList(),
     val region: RegionRule? = null,
@@ -80,6 +82,7 @@ internal data class Rule(
     fun validate() {
         require(all.isNotEmpty()) { "a rule must name something that has to be on screen" }
         require(escape != Escape.COVER || region != null) { "a rule that covers needs a region" }
+        require(windowClasses.none { it.isBlank() }) { "blank window class" }
         (all + unless).forEach { it.validate() }
         region?.validate()
     }

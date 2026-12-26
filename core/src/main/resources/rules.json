@@ -303,6 +303,34 @@
           ]
         },
         {
+          "section": "facebook_stories",
+          "proven": false,
+          "evidence": [
+            "window class StoryViewerActivity: Unscroll capture from October 2026; sitr test data recorded on 588",
+            "ProgressBar in the viewer: the same Unscroll capture, one story only",
+            "list and the row of tabs, which show that the feed is back: see facebook_feed"
+          ],
+          "rules": [
+            {
+              "escape": "GO_BACK",
+              "windowClasses": ["com.facebook.stories.viewer.activity.StoryViewerActivity"],
+              "all": [{"className": "android.widget.ProgressBar"}],
+              "unless": [
+                { "ids": ["list"], "className": "androidx.recyclerview.widget.RecyclerView" },
+                {
+                  "className": "android.view.View",
+                  "maxLeft": 0.02,
+                  "minWidth": 0.1,
+                  "maxWidth": 0.3,
+                  "minHeight": 0.03,
+                  "maxHeight": 0.15,
+                  "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]
+                }
+              ]
+            }
+          ]
+        },
+        {
           "section": "facebook_feed",
           "proven": false,
           "evidence": [

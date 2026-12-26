@@ -45,6 +45,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     }
 
     fun matches(rule: Rule, unlessForApp: List<NodeMatch>): Boolean {
+        if (rule.windowClasses.isNotEmpty() && snapshot.windowClass !in rule.windowClasses) return false
         val unless = unlessForApp + rule.unless
         // In a cut-off tree a missing element proves nothing.
         if (unless.isNotEmpty() && !snapshot.complete) return false
