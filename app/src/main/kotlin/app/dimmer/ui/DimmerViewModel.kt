@@ -132,16 +132,23 @@ class DimmerViewModel(
 
     /** Called each time the user comes back, because all of this can change in Android's own settings. */
     fun refresh() {
-        asked.value = asked.value?.copy(accessOn = phone.accessOn())
+        asked.value = asked.value?.copy(accessOn = ask(false) { accessOn() })
         viewModelScope.launch {
             asked.value = withContext(background) {
-                greyscaleAllowed.value = phone.greyscaleAllowed()
-                val icons = phone.installedIcons()
-                PhoneFacts(icons = icons, installed = icons.keys, accessOn = phone.accessOn())
+                greyscaleAllowed.value = ask(false) { greyscaleAllowed() }
+                val icons = ask(emptyMap()) { installedIcons() }
+                PhoneFacts(icons = icons, installed = icons.keys, accessOn = ask(false) { accessOn() })
             }
             // A failure here shows up as settings that can't be loaded.
             servicesOrNull()?.greyscale?.refresh()
         }
+    }
+
+    /** Android can refuse a question, such as right after access was taken away. That must not end the app. */
+    private fun <T> ask(otherwise: T, question: PhoneInfo.() -> T): T = try {
+        phone.question()
+    } catch (_: RuntimeException) {
+        otherwise
     }
 
     private suspend fun servicesOrNull(): UiServices? = try {

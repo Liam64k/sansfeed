@@ -91,10 +91,12 @@ class DimmerViewModelTest {
         override fun isProven(section: Section) = true
     }
     private var allowed = false
+    private var refusing = false
+    private fun <T> answer(value: T): T = if (refusing) throw SecurityException("service unavailable") else value
     private val phone = object : PhoneInfo {
-        override fun installedIcons(): Map<SocialApp, ImageBitmap> = emptyMap()
-        override fun accessOn() = true
-        override fun greyscaleAllowed() = allowed
+        override fun installedIcons(): Map<SocialApp, ImageBitmap> = answer(emptyMap())
+        override fun accessOn() = answer(true)
+        override fun greyscaleAllowed() = answer(allowed)
         override val today = MutableStateFlow(100L)
     }
 
@@ -233,6 +235,18 @@ class DimmerViewModelTest {
         assertEquals(GreyStatus.MODE_OFF, model.snapshot.value!!.phone.greyscale)
         greyscale.availability.value = GreyscaleAvailability.READY
         assertEquals(GreyStatus.READY, model.snapshot.value!!.phone.greyscale)
+    }
+
+    @Test fun `a phone that refuses to answer doesn't crash the app`() = test {
+        val model = model()
+        assertTrue(model.snapshot.value!!.phone.accessOn)
+        refusing = true
+        model.refresh()
+        val facts = model.snapshot.value!!.phone
+        assertEquals(false to emptySet<SocialApp>(), facts.accessOn to facts.installed)
+        refusing = false
+        model.refresh()
+        assertTrue(model.snapshot.value!!.phone.accessOn)
     }
 
     @Test fun `used today follows the calendar day`() = test {

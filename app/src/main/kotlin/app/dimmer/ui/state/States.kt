@@ -56,6 +56,8 @@ data class RulesState(
     val parts: List<PartLine>,
     /** Said once under the parts, instead of on every line. */
     val noneProven: Boolean,
+    /** Something to know about these parts. */
+    val partsNote: String?,
     val waitBeforeOpening: Shared<Boolean>,
     /** False while nothing here ever shows a pause. How long one lasts then makes no difference. */
     val canPause: Boolean,
@@ -65,6 +67,8 @@ data class RulesState(
     val greyscaleChoices: List<GreyscaleMode>,
     /** True for all apps when "only in short videos" would leave some of them as they are. */
     val shortVideoGreyscaleSkipsApps: Boolean,
+    /** While they all are, "only in short videos" has nothing to turn grey. */
+    val shortVideosBlocked: Boolean,
     val greyscaleStatus: GreyStatus,
     val dailyLimitMinutes: Shared<Int?>,
     /** Shown only while a limit is set. */
