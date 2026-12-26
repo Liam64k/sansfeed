@@ -18,3 +18,4 @@ rootProject.name = "Dimmer"
 
 include(":core")
 include(":app")
+include(":lab")
