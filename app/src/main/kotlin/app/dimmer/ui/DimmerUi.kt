@@ -143,8 +143,6 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 }
                 is Done.Removed -> leave(done.page)
                 is Done.DataRemoved -> {
-                    // Undo would bring something back.
-                    model.endUndo()
                     messages.currentSnackbarData?.dismiss()
                     chosen = emptySet()
                     nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }

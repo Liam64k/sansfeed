@@ -51,6 +51,8 @@ class DimmerViewModelTest {
     private var unlocksFailing = false
     private var usageFailing = false
     private var slow: CompletableDeferred<Unit>? = null
+    /** Holds up the revoking that follows once an app is gone. */
+    private var slowRevoke: CompletableDeferred<Unit>? = null
 
     private val start = DimmerSettings(apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true)
 
@@ -69,6 +71,7 @@ class DimmerViewModelTest {
         override suspend fun revoke(app: SocialApp) {
             log += "revoke ${app.name}"
             if (unlocksFailing) throw IOException("disk full")
+            if (app !in store.settings.value.apps) slowRevoke?.await()
         }
         override suspend fun clear() { log += "clear unlocks" }
     }
@@ -186,9 +189,12 @@ class DimmerViewModelTest {
 
     @Test fun `undo after adding the app again changes nothing`() = test {
         val model = model()
+        model.remove("page", SocialApp.INSTAGRAM)
+        val removal = model.removal.value!!
+        model.addApps("add", setOf(SocialApp.INSTAGRAM))
         model.edit(SocialApp.INSTAGRAM, Edit.WaitSeconds(45))
         val newer = model.snapshot.value!!.settings
-        model.undo(Removal(SocialApp.INSTAGRAM, AppSettings()))
+        model.undo(removal)
         assertEquals(newer, model.snapshot.value!!.settings)
     }
 
@@ -209,6 +215,29 @@ class DimmerViewModelTest {
         advanceTimeBy(5_100)
         assertNull(model.removal.value)
         assertTrue(model.snapshot.value!!.settings.apps.isEmpty())
+    }
+
+    @Test fun `removing all data ends undo before anything is saved`() = test {
+        val model = model()
+        model.remove("page", SocialApp.INSTAGRAM)
+        val removal = model.removal.value!!
+        slow = CompletableDeferred()
+        model.removeData("settings")
+        // Still on a screen that hasn't been drawn again.
+        val offered = model.removal.value
+        model.undo(removal)
+        slow!!.complete(Unit)
+        assertEquals(DimmerSettings(), store.settings.value)
+        assertNull(offered)
+    }
+
+    @Test fun `a removal that ends after all data was removed offers no undo`() = test {
+        val model = model()
+        slowRevoke = CompletableDeferred()
+        model.remove("page", SocialApp.INSTAGRAM)
+        model.removeData("settings")
+        slowRevoke!!.complete(Unit)
+        assertNull(model.removal.value)
     }
 
     @Test fun `a removal that failed offers no undo`() = test {
