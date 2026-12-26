@@ -77,6 +77,14 @@ class RuleDetectorTest {
         assertTrue("an empty wrapper can hold real elements", matches("""{"ids":["first"]}""", screen(INSTAGRAM, list.copy(bounds = Bounds(0, 0, 0, 0)))))
     }
 
+    /** Android leaves hidden views out, but goes on listing a tab that is scrolled out of sight. */
+    @Test fun `the second tab isn't taken for the first when that is scrolled out of sight`() {
+        val scrolled = sample.copy(root = sample.root.edit { if (it.viewId == "first") it.copy(visible = false) else it })
+        assertTrue(!matches("""{"ids":["first"]}""", scrolled))
+        assertTrue(!matches("""{"ids":["second"],"index":0}""", scrolled))
+        assertTrue(matches("""{"ids":["second"],"index":1}""", scrolled))
+    }
+
     @Test fun `region is cut to the window and around other elements`() {
         fun region(anchors: String, screen: ScreenSnapshot = sample) =
             detect("""{"escape":"COVER","all":[{"ids":["main_list"]}],"region":{"of":{"ids":["main_list"]}$anchors}}""", screen).single().region
