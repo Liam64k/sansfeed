@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 03:19
+Updated: 26 December 2026, 03:24
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -14,10 +14,10 @@ Updated: 26 December 2026, 03:19
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to 3bce597. A recording on the phone shows no empty page after choosing Dark. Left: pictures of every screen into `docs/screens/` (the run at 02:33 was lost when the virtual phone hung) | subagent | t8-interface |
+| 8 Interface | done, merged up to a29c498. 33 screens in light, dark and largest text are in `docs/screens/`, all looked at | | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`, build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. Normal pass: 8 single steps failed, 5 because the practice keyboard came back after being closed (fixed), 3 being looked at | coordinator | main |
+| 11 Join together | done. Live pass (build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. The Conversation page of YouTube, TikTok, Facebook, Snapchat and X is being repeated with the corrected check, after the normal pass of six apps. In the normal pass Instagram and YouTube now pass every step | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
