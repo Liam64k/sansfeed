@@ -101,6 +101,15 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
     val picked = chosen.filterTo(mutableSetOf()) { it in facts.installed }
     // Decided once. Finishing setup navigates by itself.
     val start = rememberSaveable { if (s.onboardingDone) Route.HOME else Route.WELCOME }
+    // Android can bring back a page from before the settings were damaged. Only Welcome says what happened.
+    var knowsDamage by rememberSaveable { mutableStateOf(false) }
+    val damaged = s.resetAfterDamage && !s.onboardingDone
+    LaunchedEffect(damaged) {
+        if (damaged && !knowsDamage && nav.currentDestination?.route != Route.WELCOME) {
+            nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
+        }
+        knowsDamage = damaged
+    }
     val toggle = { app: SocialApp -> chosen = if (app in picked) picked - app else picked + app }
 
     fun home() = nav.navigate(Route.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -265,8 +274,8 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             appState(app, s, facts, support, used)?.let { last = it }
             val state = last
             if (state == null) {
-                // Android brought back the page of an app that is gone.
-                LaunchedEffect(Unit) { home() }
+                // Android brought back the page of an app that is gone. After damage Welcome may be on its way already.
+                LaunchedEffect(Unit) { if (isOn(entry.id)) home() }
                 return@composable
             }
             RulesScreen(
