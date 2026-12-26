@@ -23,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,8 +36,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -49,6 +51,11 @@ import app.dimmer.ui.theme.DimmerType
 import app.dimmer.ui.theme.MOTION
 
 private val Pill = RoundedCornerShape(percent = 50)
+
+/** Fades after a tap. A change of theme shows at once, like the page around it. */
+@Composable
+private fun fade(target: Color): State<Color> =
+    key(Dimmer.colors) { animateColorAsState(target, tween(MOTION), label = "colour") }
 
 /** Allow, Wait, Block. Nothing is filled in while [selected] is null. */
 @Composable
@@ -82,12 +89,8 @@ private fun ModeChoice(
     modifier: Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
-    val fill by animateColorAsState(
-        if (on) Dimmer.colors.text else Dimmer.colors.text.copy(alpha = 0f), tween(MOTION), label = "fill",
-    )
-    val ink by animateColorAsState(
-        if (on) Dimmer.colors.background else Dimmer.colors.secondaryText, tween(MOTION), label = "ink",
-    )
+    val fill by fade(if (on) Dimmer.colors.text else Dimmer.colors.text.copy(alpha = 0f))
+    val ink by fade(if (on) Dimmer.colors.background else Dimmer.colors.secondaryText)
     val place = if (vertical) Alignment.CenterStart else Alignment.Center
     Box(
         modifier
@@ -123,9 +126,9 @@ fun DimmerSwitch(state: ToggleableState, modifier: Modifier = Modifier) {
     val c = Dimmer.colors
     val on = state == ToggleableState.On
     val mixed = state == ToggleableState.Indeterminate
-    val track by animateColorAsState(if (on) c.text else c.background, tween(MOTION), label = "track")
-    val edge by animateColorAsState(if (on) c.text else c.outline, tween(MOTION), label = "edge")
-    val thumb by animateColorAsState(if (on) c.background else c.outline, tween(MOTION), label = "thumb")
+    val track by fade(if (on) c.text else c.background)
+    val edge by fade(if (on) c.text else c.outline)
+    val thumb by fade(if (on) c.background else c.outline)
     val thumbWidth by animateDpAsState(if (on) 24.dp else 16.dp, tween(MOTION), label = "width")
     val thumbHeight by animateDpAsState(if (on) 24.dp else if (mixed) 4.dp else 16.dp, tween(MOTION), label = "height")
     val centre by animateDpAsState(if (on) 36.dp else if (mixed) 26.dp else 16.dp, tween(MOTION), label = "place")
