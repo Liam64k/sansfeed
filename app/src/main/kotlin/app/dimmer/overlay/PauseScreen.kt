@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -49,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dimmer.core.engine.Action
-import app.dimmer.core.engine.PauseReason
 import kotlinx.coroutines.delay
 
 @Composable
@@ -77,6 +77,8 @@ internal fun PauseScreen(
             .fillMaxSize()
             .background(colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
+            // Otherwise a wait longer than the screen timeout can never be finished.
+            .then(if (secondsLeft > 0) Modifier.keepScreenOn() else Modifier)
             .semantics { paneTitle = name },
         contentAlignment = Alignment.Center,
     ) {
@@ -93,9 +95,9 @@ internal fun PauseScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
-            if (request.reason == PauseReason.DAILY_LIMIT) {
+            OverlayText.detail(request)?.let { detail ->
                 BasicText(
-                    text = OverlayText.LIMIT_REACHED,
+                    text = detail,
                     style = OverlayType.secondary.copy(color = colors.secondaryText, textAlign = TextAlign.Center),
                     modifier = Modifier.padding(top = OverlaySize.step),
                 )
@@ -137,7 +139,7 @@ internal fun PauseScreen(
                     horizontalArrangement = Arrangement.spacedBy(OverlaySize.step * 2),
                 ) {
                     OpenButton(open, enabled = secondsLeft == 0, colors, onOpen, Modifier.weight(1f).fillMaxHeight())
-                    LeaveButton(colors, onLeave, Modifier.weight(1f).fillMaxHeight())
+                    OutlineButton(OverlayText.NOT_NOW, colors, onLeave, Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 Column(
@@ -145,7 +147,7 @@ internal fun PauseScreen(
                     verticalArrangement = Arrangement.spacedBy(OverlaySize.step),
                 ) {
                     OpenButton(open, enabled = secondsLeft == 0, colors, onOpen, Modifier.fillMaxWidth())
-                    LeaveButton(colors, onLeave, Modifier.fillMaxWidth())
+                    OutlineButton(OverlayText.NOT_NOW, colors, onLeave, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -169,8 +171,13 @@ private fun OpenButton(
 )
 
 @Composable
-private fun LeaveButton(colors: OverlayColors, onClick: () -> Unit, modifier: Modifier) = OverlayButton(
-    label = OverlayText.NOT_NOW,
+internal fun OutlineButton(
+    label: String,
+    colors: OverlayColors,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) = OverlayButton(
+    label = label,
     onClick = onClick,
     enabled = true,
     modifier = modifier.border(OverlaySize.outline, colors.outline, ButtonShape),

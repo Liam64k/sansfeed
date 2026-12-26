@@ -1,16 +1,29 @@
 package app.dimmer.overlay
 
+import app.dimmer.core.engine.Action
+import app.dimmer.core.engine.PauseReason
 import app.dimmer.core.engine.Target
 import app.dimmer.core.model.Section
 
 /** Every word the overlays show or read out. */
 internal object OverlayText {
     const val NOT_NOW = "Not now"
+    const val OPEN = "Open"
     const val LIMIT_REACHED = "Daily limit reached"
 
     fun name(target: Target): String = when (target) {
         is Target.Part -> target.section.displayName
         is Target.WholeApp, is Target.PastLimit -> target.app.displayName
+    }
+
+    /** The small line under the name: why the whole app is paused, or which app a section is in. */
+    fun detail(request: Action.ShowPause): String? {
+        val target = request.target
+        return when {
+            request.reason == PauseReason.DAILY_LIMIT -> LIMIT_REACHED
+            target is Target.Part -> target.app.displayName
+            else -> null
+        }
     }
 
     /** Worded like the settings: "30 min", "1 hour". */
@@ -27,6 +40,9 @@ internal object OverlayText {
     }
 
     fun blocked(section: Section): String = "${section.displayName} blocked"
+
+    /** For a section set to Wait whose pause was turned down. It isn't blocked. */
+    fun paused(section: Section): String = "${section.displayName} paused"
 
     const val HEAR_TIME_LEFT = "hear the time left"
 

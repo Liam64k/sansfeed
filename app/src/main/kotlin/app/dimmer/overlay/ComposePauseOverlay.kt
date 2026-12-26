@@ -30,6 +30,8 @@ class ComposePauseOverlay(
     private var shown by mutableStateOf<Shown?>(null)
     private var window: OverlayWindow? = null
     private var leaving = false
+    private var finishing = false
+    private val timer = PauseTimer()
     private val media = MediaPause(service)
 
     override val showing: Action.ShowPause? get() = shown?.request
@@ -42,7 +44,7 @@ class ComposePauseOverlay(
         }
         shown = Shown(
             request = request,
-            countdown = countdownFor(request, shown?.request, shown?.countdown, SystemClock.elapsedRealtime()),
+            countdown = timer.shown(request, SystemClock.elapsedRealtime()),
             onUnlock = onUnlock,
             onLeave = onLeave,
         )
@@ -50,8 +52,10 @@ class ComposePauseOverlay(
     }
 
     override fun hide() {
+        if (leaving) timer.chosen() else timer.interrupted(SystemClock.elapsedRealtime())
         takeDown()
-        media.stop()
+        // While a choice is carried out, finish() decides when the sound may come back.
+        if (!finishing) media.stop()
     }
 
     private fun openWindow() {
@@ -76,23 +80,25 @@ class ComposePauseOverlay(
     private fun unlock() {
         val current = shown ?: return
         if (leaving) return
-        if (current.countdown.isOver(SystemClock.elapsedRealtime())) finish(current.onUnlock)
+        if (current.countdown.isOver(SystemClock.elapsedRealtime())) finish(current.onUnlock, media::stop)
     }
 
     private fun leave() {
         if (shown == null || leaving) return
         leaving = true
-        window?.giveUpFocus { shown?.let { finish(it.onLeave) } }
+        window?.giveUpFocus { shown?.let { finish(it.onLeave, media::stopSoon) } }
     }
 
-    private fun finish(callback: () -> Unit) {
+    private fun finish(callback: () -> Unit, releaseMedia: () -> Unit) {
+        timer.chosen()
         takeDown()
+        finishing = true
         try {
             callback()
         } finally {
-            // Last, so a video doesn't start again before the callback has left it. The callback
-            // may have shown the next pause, which still needs the focus.
-            if (shown == null) media.stop()
+            finishing = false
+            // The callback may have shown the next pause, which still needs the focus.
+            if (shown == null) releaseMedia()
         }
     }
 

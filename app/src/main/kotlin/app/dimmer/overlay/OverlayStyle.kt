@@ -103,6 +103,9 @@ internal object OverlaySize {
     /** A cover smaller than this has no room for its text. */
     val coverTextMinHeight = 48.dp
     val coverTextMinWidth = 120.dp
+    /** Room for the text above the button. With less, they share a row. */
+    val coverStackedMinHeight = 136.dp
+    val coverRowMinWidth = 280.dp
     /** Keeps the notice clear of the bottom tabs of the app underneath. */
     val noticeBottom = 96.dp
     val noticeMaxWidth = 480.dp
