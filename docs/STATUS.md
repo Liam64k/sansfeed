@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 03:30
+Updated: 26 December 2026, 03:42
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Updated: 26 December 2026, 03:30
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 4282147: pages are read afresh right after they open, when nothing was reported and every 5 s. Back on a still practice screen: median 327 ms, slowest 375 (build before 4282147). Left, on the phone: cost of a fresh read, Back on a changing screen, "Not now" then "Open" | subagent | t4-service |
+| 4 Watcher service | **Known bug on `main` since 4282147, partly since 167809f:** on a slow phone a section can stay unblocked for many seconds or for good, because each fresh read starts over before the last one got to the end. Reproduced on the PC, being fixed. Last version without it: 1842e9f. Back on a still practice screen: median 327 ms, slowest 375 | subagent | t4-service |
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
