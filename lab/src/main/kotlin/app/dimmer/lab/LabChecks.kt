@@ -30,6 +30,8 @@ class LabChecks : Instrumentation() {
     @Volatile private var storyWindow = false
     private var live = false
     @Volatile private var current: LabActivity? = null
+    /** Why the last [snapshot] couldn't be taken, or null. */
+    private var unreadable: String? = null
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
@@ -89,7 +91,10 @@ class LabChecks : Instrumentation() {
         val page = current?.page ?: "other app"
         val keyboard = if (ime()) ", keyboard" else ""
         val cover = if (overlay()) ", Dimmer over it" else ""
-        "$page$keyboard$cover, last opened $lastOpened"
+        val started = SystemClock.elapsedRealtime()
+        current?.page?.let { snapshot(it) }
+        val read = "${unreadable ?: "page readable"} in ${SystemClock.elapsedRealtime() - started} ms"
+        "$page$keyboard$cover, last opened $lastOpened, $read"
     } catch (_: Exception) { "screen unknown" }
 
     // Ends as soon as the screen is right. The limit is long because a busy virtual phone can take seconds to show one.
@@ -131,11 +136,13 @@ class LabChecks : Instrumentation() {
     private fun Rect.bounds() = Bounds(left, top, right, bottom)
 
     private fun snapshot(page: String): ScreenSnapshot? {
-        val activity = current ?: return null
-        if (activity.page != page) return null
-        val root = ui.rootInActiveWindow ?: return null
-        if (root.packageName?.toString() != targetContext.packageName) return null
-        if (activity.javaClass.name == STORY && !storyWindow) return null
+        fun no(reason: String): ScreenSnapshot? { unreadable = reason; return null }
+        unreadable = null
+        val activity = current ?: return no("app not in front")
+        if (activity.page != page) return no("other page")
+        val root = ui.rootInActiveWindow ?: return no("no active window")
+        if (root.packageName?.toString() != targetContext.packageName) return no("another window is active")
+        if (activity.javaClass.name == STORY && !storyWindow) return no("no story window")
         var seen = false
         var complete = true
         val rawIds = mutableSetOf<String>()
@@ -159,7 +166,9 @@ class LabChecks : Instrumentation() {
             )
         }
         val tree = read(root)
-        if (!seen || !complete || tree.bounds.isEmpty) return null
+        if (!seen) return no("page name missing")
+        if (!complete) return no("elements missing")
+        if (tree.bounds.isEmpty) return no("empty window")
         // Normalisation alone would let a mistakenly package-prefixed Compose tag pass.
         val required = when (app) {
             "x" -> when (page) {
@@ -180,7 +189,7 @@ class LabChecks : Instrumentation() {
             "snapchat" -> if (page == "search") listOf("search-textfield") else emptyList()
             else -> emptyList()
         }
-        if (!rawIds.containsAll(required)) return null
+        if (!rawIds.containsAll(required)) return no("ids missing")
         return ScreenSnapshot(social.packages.first(), window = tree.bounds, root = tree,
             windowClass = activity.javaClass.name)
     }
@@ -290,6 +299,10 @@ class LabChecks : Instrumentation() {
             expected(page).any { escape(it) == Escape.GO_BACK }
         }
         if (direct != null) {
+            // Not straight from another controlled app, where Dimmer takes it for a link and goes back there.
+            ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+            await { current == null }
+            SystemClock.sleep(3_000)
             lastOpened = null
             launch(direct)
             // The app opened on it, so Back would close the app every time.

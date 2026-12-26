@@ -53,7 +53,18 @@ dimmer=app.dimmer.debug
 service=$dimmer/app.dimmer.service.DimmerAccessibilityService
 settings_file=files/datastore/settings.json
 saved=
-restart_dimmer() { device 10 shell "run-as $dimmer kill -9 \$(pidof $dimmer)" >/dev/null 2>&1 || true; }
+# A process killed while Android is still starting it isn't started again for the service, so it gets time to settle.
+restart_dimmer() {
+    sleep 4
+    device 10 shell "run-as $dimmer kill -9 \$(pidof $dimmer)" >/dev/null 2>&1 || true
+}
+service_runs() {
+    for (( try = 0; try < $1; try++ )); do
+        [[ $(device 10 shell dumpsys accessibility) == *'Service[label=Dimmer'* ]] && return
+        sleep 1
+    done
+    return 1
+}
 write_settings() {
     device 10 shell "run-as $dimmer sh -c 'mkdir -p files/datastore; cat > $settings_file'"
     restart_dimmer
@@ -71,22 +82,24 @@ restore() {
     rmdir "$lock"
 }
 block_everything() {
-    local blocked on
+    local blocked on try
     blocked=$(python tools/blocked-settings.py "$@") || fail 'live settings'
     saved=$(mktemp)
     trap restore EXIT
     device 10 shell "run-as $dimmer cat $settings_file 2>/dev/null || true" > "$saved"
     write_settings <<< "$blocked" || fail 'writing live settings'
     on=$(device 10 shell settings get secure enabled_accessibility_services)
-    if [[ $on != *"$service"* ]]; then
-        [[ $on == null ]] && on=
-        device 10 shell settings put secure enabled_accessibility_services "${on:+$on:}$service"
-    fi
+    [[ $on == null ]] && on=
+    [[ $on == *"$service"* ]] || on=${on:+$on:}$service
+    device 10 shell settings put secure enabled_accessibility_services "$on"
     device 10 shell settings put secure accessibility_enabled 1
-    for _ in {1..30}; do
-        [[ $(device 10 shell dumpsys accessibility) == *'Service[label=Dimmer'* ]] && return
-        sleep 1
-    done
+    service_runs 30 && return
+    # Android can lose track of a service whose process died. Switching it off and on starts it afresh.
+    device 10 shell settings delete secure enabled_accessibility_services >/dev/null
+    sleep 2
+    device 10 shell settings put secure enabled_accessibility_services "$on"
+    device 10 shell settings put secure accessibility_enabled 1
+    service_runs 30 && return
     fail "Dimmer's service isn't running"
 }
 
