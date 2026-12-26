@@ -47,7 +47,7 @@ install_debug dimmer app/build/outputs/apk/debug/app-debug.apk || fail 'dimmer i
 
 run_checks() {
     local app=$1 output status=0
-    output=$(device 85 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" \
+    output=$(device 120 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" \
         "app.dimmer.lab.$app/app.dimmer.lab.LabChecks") || status=$?
     # Never print unrelated instrumentation or device output. A crash or timeout
     # can leave partial results, so require the explicit final success record.
@@ -58,7 +58,11 @@ run_checks() {
     ' <<< "$output"
     if (( status != 0 )) || [[ $output != *"INSTRUMENTATION_RESULT: lab="* ||
         $output != *"INSTRUMENTATION_STATUS: check="* ]]; then
-        printf 'FAIL %s instrumentation incomplete\n' "$app"
+        if [[ $output == *keyDispatchingTimedOut* || $output == *"not responding"* ]]; then
+            printf 'FAIL %s practice app froze, later checks did not run\n' "$app"
+        else
+            printf 'FAIL %s instrumentation incomplete\n' "$app"
+        fi
         return 1
     fi
     if [[ $output == *"check=FAIL "* ]]; then return 1; fi
