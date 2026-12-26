@@ -31,7 +31,7 @@ class StorageDeviceTest {
 
     @After fun close() = database.close()
 
-    @Test fun useAddsUpSplitsAndIsPruned() = runBlocking {
+    @Test fun useAddsUpSplitsAndIsPruned() = runBlocking<Unit> {
         val app = SocialApp.INSTAGRAM
         for (date in 100L..109L) usage.add(app, date * day + 5_000, 5_000)
         usage.add(app, 109 * day + 9_000, 1_000)
@@ -46,7 +46,7 @@ class StorageDeviceTest {
     }
 
     /** The file phones use, damaged. It must give the defaults, never hang, and be replaced by the next save. */
-    @Test fun damagedSettingsAreReplaced() = runBlocking {
+    @Test fun damagedSettingsAreReplaced() = runBlocking<Unit> {
         val file = File(context.cacheDir, "damaged.json")
         for (bad in listOf("", "{", "not json", "[]")) {
             file.writeText(bad)
@@ -64,7 +64,7 @@ class StorageDeviceTest {
         file.delete()
     }
 
-    @Test fun settingsAndUnlocksAreSaved() = runBlocking {
+    @Test fun settingsAndUnlocksAreSaved() = runBlocking<Unit> {
         val settings = DataStoreSettingsStore(context)
         settings.update { SettingsEdits.addApps(DimmerSettings(), listOf(SocialApp.TIKTOK)) }
         assertEquals(setOf(SocialApp.TIKTOK), DataStoreSettingsStore(context).settings.first().apps.keys)
