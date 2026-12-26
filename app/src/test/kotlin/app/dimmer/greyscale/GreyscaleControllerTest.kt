@@ -1,6 +1,8 @@
 package app.dimmer.greyscale
 
 import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_ACCESS
+import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_COMPUTER
+import app.dimmer.greyscale.GreyscaleAvailability.NEEDS_SETUP
 import app.dimmer.greyscale.GreyscaleAvailability.READY
 import app.dimmer.greyscale.GreyscaleAvailability.UNSUPPORTED
 import java.util.concurrent.Executors
@@ -209,8 +211,117 @@ class GreyscaleControllerTest {
             GreyscaleController(s.map { FakeRoute(it) }, now).availability.value
         assertEquals(READY, of(UNSUPPORTED, READY))
         assertEquals(READY, of(NEEDS_ACCESS, READY))
-        assertEquals(NEEDS_ACCESS, of(NEEDS_ACCESS, UNSUPPORTED))
+        assertEquals(NEEDS_ACCESS, of(NEEDS_COMPUTER, NEEDS_ACCESS))
+        assertEquals(NEEDS_COMPUTER, of(NEEDS_COMPUTER, UNSUPPORTED))
         assertEquals(UNSUPPORTED, of(UNSUPPORTED, UNSUPPORTED))
+    }
+
+    // Colour correction and the mode together
+
+    @Test fun `colour correction comes first on every phone`() {
+        for (maker in listOf("Google", "samsung")) {
+            val color = FakeRoute()
+            val mode = FakeRoute()
+            GreyscaleController(greyRoutes(color, mode, null, maker), now).set(true)
+            assertTrue(maker, color.grey)
+            assertFalse(maker, mode.grey)
+        }
+    }
+
+    @Test fun `Samsung is never offered the mode`() {
+        for (maker in listOf("samsung", "Samsung", "SAMSUNG")) {
+            val mode = FakeRoute()
+            val grey = GreyscaleController(greyRoutes(FakeRoute(NEEDS_COMPUTER), mode, null, maker), now)
+            assertEquals(NEEDS_COMPUTER, grey.availability.value)
+            grey.set(true)
+            grey.refresh()
+            assertFalse(mode.grey)
+        }
+        assertEquals(READY, GreyscaleController(greyRoutes(FakeRoute(NEEDS_COMPUTER), FakeRoute(), null, "Google"), now).availability.value)
+        assertEquals(NEEDS_COMPUTER, GreyscaleController(greyRoutes(FakeRoute(NEEDS_COMPUTER), null, null, "Google"), now).availability.value)
+    }
+
+    @Test fun `the shortcut is the last choice, and the only one on Samsung without a computer`() {
+        fun routes(maker: String) = Triple(FakeRoute(NEEDS_COMPUTER), FakeRoute(), FakeRoute())
+            .let { (color, mode, shortcut) -> GreyscaleController(greyRoutes(color, mode, shortcut, maker), now).set(true); mode.grey to shortcut.grey }
+        assertEquals(true to false, routes("Google"))
+        assertEquals(false to true, routes("samsung"))
+        fun offered(maker: String) =
+            GreyscaleController(greyRoutes(FakeRoute(NEEDS_COMPUTER), FakeRoute(NEEDS_ACCESS), FakeRoute(NEEDS_SETUP), maker), now).availability.value
+        assertEquals(NEEDS_ACCESS, offered("Google"))
+        assertEquals(NEEDS_SETUP, offered("samsung"))
+    }
+
+    @Test fun `an update on Samsung ends the mode the old version left on`() {
+        val mode = FakeRoute(grey = true)
+        GreyscaleController(greyRoutes(FakeRoute(NEEDS_COMPUTER), mode, null, "samsung"), now).recover()
+        assertFalse(mode.grey)
+    }
+
+    @Test fun `on Samsung a grant starts grey that is already wanted`() {
+        val color = FakeRoute(NEEDS_COMPUTER)
+        val grey = GreyscaleController(greyRoutes(color, FakeRoute(), null, "samsung"), now)
+        grey.set(true)
+        assertFalse(color.grey)
+        color.state = READY
+        grey.refresh()
+        assertTrue(color.grey)
+        assertEquals(READY, grey.availability.value)
+    }
+
+    @Test fun `a grant works at the next visit without opening Dimmer`() {
+        val color = FakeRoute(NEEDS_COMPUTER)
+        val grey = GreyscaleController(greyRoutes(color, FakeRoute(), null, "samsung"), now)
+        grey.set(true)
+        grey.set(false)
+        color.state = READY
+        grey.set(true)
+        assertTrue(color.grey)
+    }
+
+    @Test fun `a grant while the mode is on moves over to colour correction`() {
+        val color = FakeRoute(NEEDS_COMPUTER)
+        val mode = FakeRoute()
+        val grey = GreyscaleController(greyRoutes(color, mode, null, "Google"), now)
+        grey.set(true)
+        assertTrue(mode.grey)
+        color.state = READY
+        grey.refresh()
+        assertTrue(color.grey)
+        assertFalse(mode.grey)
+        grey.set(false)
+        assertFalse(color.grey)
+    }
+
+    @Test fun `a first route that keeps failing doesn't make refresh switch again and again`() {
+        val color = FakeRoute().apply { works = false }
+        val mode = FakeRoute()
+        val grey = GreyscaleController(greyRoutes(color, mode, null, "Google"), now)
+        grey.set(true)
+        assertTrue(mode.grey)
+        val before = mode.calls
+        repeat(10) { grey.refresh() }
+        assertEquals(before, mode.calls)
+    }
+
+    @Test fun `after the permission is taken away the mode takes over, and a new grant cleans up`() {
+        val color = FakeRoute()
+        val mode = FakeRoute()
+        val grey = GreyscaleController(greyRoutes(color, mode, null, "Google"), now)
+        grey.set(true)
+        color.state = NEEDS_COMPUTER
+        color.works = false
+        grey.refresh()
+        assertTrue(mode.grey)
+        grey.set(false)
+        now.pass(hour)
+        assertFalse(mode.grey)
+        // Android no longer lets Dimmer undo it.
+        assertTrue(color.grey)
+        color.state = READY
+        color.works = true
+        grey.refresh()
+        assertFalse(color.grey)
     }
 
     @Test fun `a crash turns grey off at once and for good`() {

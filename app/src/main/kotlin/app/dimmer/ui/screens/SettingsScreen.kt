@@ -13,6 +13,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.ui.parts.Ask
+import app.dimmer.ui.parts.AskGreyscaleAccess
 import app.dimmer.ui.parts.ChoiceSheet
 import app.dimmer.ui.parts.Heading
 import app.dimmer.ui.parts.Page
@@ -35,6 +36,7 @@ fun SettingsScreen(
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var settingUpGrey by rememberSaveable { mutableStateOf(false) }
 
     Page(title = "Settings", onBack = onBack) {
         SwitchRow(
@@ -49,6 +51,8 @@ fun SettingsScreen(
         when (state.greyscaleStatus) {
             GreyStatus.NEEDS_ACCESS -> ValueRow(Words.greyscaleAccess(), "Off, needed for greyscale", onGreyscaleAccess)
             GreyStatus.MODE_OFF -> ValueRow("Dimmer greyscale mode", "Turned off in Android", onGreyscaleAccess)
+            GreyStatus.NEEDS_SETUP -> ValueRow("Greyscale", Words.NEEDS_SETUP, { settingUpGrey = true })
+            GreyStatus.NEEDS_COMPUTER -> ValueRow("Greyscale", Words.NEEDS_COMPUTER, { settingUpGrey = true })
             GreyStatus.READY, GreyStatus.UNSUPPORTED -> {}
         }
         Spacer(Modifier.height(24.dp))
@@ -66,6 +70,7 @@ fun SettingsScreen(
         onPick = onTheme,
         onDismiss = { choosingTheme = false },
     )
+    if (settingUpGrey) AskGreyscaleAccess(state.greyscaleStatus, onGreyscaleAccess) { settingUpGrey = false }
     if (asking) Ask(
         title = "Remove all data?",
         text = "This clears Dimmer's settings and usage history. Your apps stay installed.",

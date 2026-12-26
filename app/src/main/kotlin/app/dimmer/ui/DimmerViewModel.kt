@@ -330,6 +330,8 @@ class DimmerViewModel(
         private fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
             GreyscaleAvailability.READY -> GreyStatus.READY
             GreyscaleAvailability.NEEDS_ACCESS -> if (allowed) GreyStatus.MODE_OFF else GreyStatus.NEEDS_ACCESS
+            GreyscaleAvailability.NEEDS_SETUP -> GreyStatus.NEEDS_SETUP
+            GreyscaleAvailability.NEEDS_COMPUTER -> GreyStatus.NEEDS_COMPUTER
             GreyscaleAvailability.UNSUPPORTED -> GreyStatus.UNSUPPORTED
         }
     }

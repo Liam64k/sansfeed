@@ -161,7 +161,7 @@ class ColorCorrectionRouteTest {
         val phone = FakePhone("1", "0").apply { granted = false }
         val memory = FakeMemory(Saved("0", "12"))
         val route = ColorCorrectionRoute(phone, memory)
-        assertEquals(GreyscaleAvailability.UNSUPPORTED, route.availability())
+        assertEquals(GreyscaleAvailability.NEEDS_COMPUTER, route.availability())
         assertFalse(route.turnOff())
         assertEquals(Saved("0", "12"), memory.saved)
     }

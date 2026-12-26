@@ -44,7 +44,12 @@ class DimmerAccessibilityService : AccessibilityService() {
         private var stopReceiver: () -> Unit = {}
         private var stopCallUpdates: () -> Unit = {}
 
+        private val greyscale = provider.appGraph.greyscale
+
         fun start() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                greyscale.connect { performGlobalAction(GLOBAL_ACTION_ACCESSIBILITY_SHORTCUT) }
+            }
             session.start()
             val changes = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -70,6 +75,8 @@ class DimmerAccessibilityService : AccessibilityService() {
 
         fun stop() {
             attempt("Stopping") { session.stop() }
+            // After the session has asked to end grey, which may need it.
+            attempt("Leaving greyscale") { greyscale.connect(null) }
             attempt("Leaving calls") { stopCallUpdates() }
             attempt("Leaving the clock and screen") { stopReceiver() }
             attempt("Ending the reader") { reader.shutdown() }

@@ -1,15 +1,24 @@
 package app.dimmer.ui.parts
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -25,10 +34,16 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -183,9 +198,16 @@ fun TimeDialog(title: String, minute: Int, clock24: Boolean, onPick: (Int) -> Un
     )
 }
 
-/** Asks for what greyscale needs from Android's settings. */
+/** Asks for what greyscale needs, from Android's settings or from a computer. */
 @Composable
 fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    when (status) {
+        // It was allowed while this was open.
+        GreyStatus.READY -> return LaunchedEffect(Unit) { onDismiss() }
+        GreyStatus.NEEDS_SETUP -> return SetUpGreyscale(onOpenSettings, onDismiss)
+        GreyStatus.NEEDS_COMPUTER -> return GreyscaleCommand(onDismiss)
+        else -> {}
+    }
     val off = status == GreyStatus.MODE_OFF
     Ask(
         title = if (off) "Turn on Dimmer's greyscale mode" else "Allow ${Words.greyscaleAccess()}",
@@ -195,5 +217,74 @@ fun AskGreyscaleAccess(status: GreyStatus, onOpenSettings: () -> Unit, onDismiss
         dismiss = "Not now",
         onConfirm = { onDismiss(); onOpenSettings() },
         onDismiss = onDismiss,
+    )
+}
+
+private val SETUP_STEPS = listOf(
+    "In Color correction, choose Grayscale. Its own switch has to be off.",
+    "Give the shortcut with both volume keys to Color correction, and to nothing else.",
+    "Come back to Dimmer. From then on it presses the shortcut for you.",
+)
+
+/** Stays open while the user is in Android's settings, because the steps are needed again on the way. */
+@Composable
+private fun SetUpGreyscale(onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    var command by rememberSaveable { mutableStateOf(false) }
+    if (command) return GreyscaleCommand(onDismiss)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Dimmer.colors.raised,
+        tonalElevation = 0.dp,
+        title = { Text("Set up greyscale", style = DimmerType.title, color = Dimmer.colors.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                SETUP_STEPS.forEachIndexed { index, step ->
+                    Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("${index + 1}", Modifier.widthIn(min = 12.dp), style = DimmerType.bodyMedium, color = Dimmer.colors.text)
+                        Text(step, style = DimmerType.body, color = Dimmer.colors.secondaryText)
+                    }
+                }
+                Text(
+                    "Use a computer instead",
+                    style = DimmerType.secondary,
+                    color = Dimmer.colors.secondaryText,
+                    modifier = Modifier
+                        .clickable(role = Role.Button) { command = true }
+                        .heightIn(min = DimmerSize.touch)
+                        .wrapContentHeight(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onOpenSettings) { Text("Open settings", style = DimmerType.bodyMedium) } },
+        dismissButton = { TextButton(onDismiss) { Text("Not now", style = DimmerType.bodyMedium) } },
+    )
+}
+
+@Composable
+private fun GreyscaleCommand(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val command = Words.greyscaleCommand(context.packageName)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Dimmer.colors.raised,
+        tonalElevation = 0.dp,
+        title = { Text("Allow greyscale", style = DimmerType.title, color = Dimmer.colors.text) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "One command from a computer lets Dimmer turn the screen grey.",
+                    style = DimmerType.body,
+                    color = Dimmer.colors.secondaryText,
+                )
+                Spacer(Modifier.height(16.dp))
+                SelectionContainer { Text(command, style = DimmerType.body, color = Dimmer.colors.text) }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Command", command))
+                onDismiss()
+            }) { Text("Copy command", style = DimmerType.bodyMedium) }
+        },
     )
 }
