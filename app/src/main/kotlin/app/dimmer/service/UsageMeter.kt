@@ -36,7 +36,9 @@ internal class UsageMeter(
     /** The section that is being counted, if any. */
     val section: Section? get() = now?.section
 
-    fun millisUntilSave(): Long = (savedAt + SAVE_EVERY_MILLIS - clock.elapsed()).coerceAtLeast(0)
+    fun millisUntilSave(): Long =
+        if (now == null && unsaved.isEmpty()) SAVE_EVERY_MILLIS
+        else (savedAt + SAVE_EVERY_MILLIS - clock.elapsed()).coerceAtLeast(0)
 
     /** From now on time counts for [section] of [app], or for the rest of it when that is null. */
     fun count(app: SocialApp, section: Section?) {
@@ -49,7 +51,8 @@ internal class UsageMeter(
 
     /** Stops counting and saves. */
     fun stop() {
-        if (now == null && unsaved.isEmpty()) return
+        // What couldn't be saved a moment ago waits, or this would use up its tries.
+        if (now == null && (unsaved.isEmpty() || millisUntilSave() > 0)) return
         cut()
         now = null
         save()

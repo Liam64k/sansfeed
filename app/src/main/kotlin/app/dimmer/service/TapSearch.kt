@@ -17,7 +17,10 @@ internal class TapSearch(private val now: () -> Long) {
                 if (!node.visible) continue
                 @Suppress("UNCHECKED_CAST") // A node's children are of its own kind.
                 if (node.isLike(target)) return node as N
-                for (index in 0 until node.childCount) node.child(index)?.let(next::add)
+                for (index in 0 until node.childCount) {
+                    if (next.size >= MOST_NODES || now() >= stopAt) return null
+                    node.child(index)?.let(next::add)
+                }
             }
             level = next
         }
