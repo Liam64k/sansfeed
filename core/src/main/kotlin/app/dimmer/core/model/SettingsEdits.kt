@@ -10,7 +10,7 @@ object SettingsEdits {
         if (app == SocialApp.TIKTOK) AppSettings(waitBeforeOpening = true)
         else AppSettings(sections = shortVideos(app, SectionMode.BLOCK))
 
-    /** Adds [apps]. Each copies the values that all apps already in [s] share. Apps already there don't change. */
+    /** Adds [apps]. Each copies the values that all apps already in [s] share, with an exception for TikTok. Apps already there don't change. */
     fun addApps(s: DimmerSettings, apps: Iterable<SocialApp>): DimmerSettings {
         val added = apps.filter { it !in s.apps }.associateWith { newApp(s, it) }
         return if (added.isEmpty()) s else s.copy(apps = s.apps + added)
@@ -67,9 +67,12 @@ object SettingsEdits {
 
     private fun newApp(s: DimmerSettings, app: SocialApp): AppSettings {
         val defaults = defaultsFor(app)
+        // TikTok is mostly one feed, so what it blocks and how it opens is neither copied to it nor from it.
+        val others = s.copy(apps = s.apps - SocialApp.TIKTOK)
+        val shared = commonShortVideoMode(others)?.takeIf { app != SocialApp.TIKTOK }
         return AppSettings(
-            sections = commonShortVideoMode(s)?.let { shortVideos(app, it) } ?: defaults.sections,
-            waitBeforeOpening = common(s) { it.waitBeforeOpening } ?: defaults.waitBeforeOpening,
+            sections = shared?.let { shortVideos(app, it) } ?: defaults.sections,
+            waitBeforeOpening = defaults.waitBeforeOpening || common(others) { it.waitBeforeOpening } == true,
             waitSeconds = common(s) { it.waitSeconds } ?: defaults.waitSeconds,
             unlockMinutes = common(s) { it.unlockMinutes } ?: defaults.unlockMinutes,
             greyscale = common(s) { it.greyscale } ?: defaults.greyscale,

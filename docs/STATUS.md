@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:17
+Updated: 26 December 2026, 00:19
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -13,7 +13,7 @@ Updated: 26 December 2026, 00:17
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
-| 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
+| 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | running | subagent | t8-interface |
 | 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
@@ -51,6 +51,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
 ## Open decisions
+
+- Storage review by Codex (`D:/AndroidDev/research/storage-review.md`): one of seven findings fixed. The rest need a restart plus a clock change, a full disk, or going back to an older version of the app, and this app isn't meant to be cheat-proof. A restart can cost up to a minute of an unlock.
 
 - Finishing the opening wait seconds before the daily limit gives a second pause soon after. Consider counting the opening pause as the limit pause when under a minute is left.
 

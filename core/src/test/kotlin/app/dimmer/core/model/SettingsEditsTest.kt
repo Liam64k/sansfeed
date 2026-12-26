@@ -70,6 +70,14 @@ class SettingsEditsTest {
         assertEquals("shared values are still copied", 5, added.unlockMinutes)
     }
 
+    @Test fun `TikTok added later still starts with a wait and its feed allowed`() {
+        assertEquals(SettingsEdits.defaultsFor(TIKTOK), SettingsEdits.addApps(with(INSTAGRAM), listOf(TIKTOK)).of(TIKTOK))
+    }
+
+    @Test fun `TikTok's own start does not spread to other apps`() {
+        assertEquals(SettingsEdits.defaultsFor(INSTAGRAM), SettingsEdits.addApps(with(TIKTOK), listOf(INSTAGRAM)).of(INSTAGRAM))
+    }
+
     @Test fun `apps without short videos do not decide the short video setting`() {
         assertEquals(BLOCK, SettingsEdits.addApps(with(THREADS), listOf(INSTAGRAM)).of(INSTAGRAM).modeOf(INSTAGRAM_REELS))
     }

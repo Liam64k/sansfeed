@@ -300,4 +300,17 @@ class UnlockStoreTest {
         p.store.unlock(setOf(reels), 5 * minute)
         assertTrue("over before it was saved", p.left().isEmpty())
     }
+
+    @Test fun `an unlock that adds nothing works on a full disk`() {
+        val disk = TestDisk()
+        withFileStore(folder.root.resolve("unlocks.json"), UnlocksSerializer, disk) { data ->
+            var elapsed = 0L
+            val store = DataStoreUnlockStore(data) { Moment(startWall + elapsed, elapsed, 1) }
+            store.unlock(setOf(reels), 30 * minute)
+            elapsed += 1_000
+            disk.full = true
+            store.unlock(setOf(reels), 5 * minute)
+            assertEquals(30 * minute, store.unlocks.first().getValue(reels))
+        }
+    }
 }
