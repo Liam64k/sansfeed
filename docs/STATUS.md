@@ -42,6 +42,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - The watcher throws away unsaved usage for an app that was removed.
 - Greyscale is on only while the controlled app has focus, also in split screen.
 - The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
+- "Wait before opening" and "Wait" for a section are two choices: opening on Home and then going to Shorts gives two pauses, opening straight on Shorts gives one.
 
 ## Not proven, tell Liam
 
