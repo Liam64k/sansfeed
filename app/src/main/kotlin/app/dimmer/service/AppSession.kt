@@ -546,8 +546,10 @@ internal class AppSession(
 
     /** Something to go back to, not a start screen, an app that is still loading, or the section on its way. */
     private fun isRealScreen(visit: Visit, read: Read): Boolean =
-        read.provesAbsence && isUnchanged(visit, read) && read.snapshot?.root?.hasAtLeast(REAL_SCREEN_NODES) == true &&
-            (read.detections.isNotEmpty() || isLoaded(visit, read))
+        read.provesAbsence && isUnchanged(visit, read) && (
+            read.detections.isNotEmpty() ||
+                isLoaded(visit, read) && read.snapshot?.root?.hasAtLeast(REAL_SCREEN_NODES) == true
+            )
 
     private fun isLoaded(visit: Visit, read: Read) = read.startedAt >= visit.startedAt + LOADED_MILLIS
 
@@ -620,7 +622,7 @@ internal class AppSession(
         // Blocking a section doesn't depend on it, everything else may.
         if (used == null && (overlays.pause.showing != null || !decision.action.blocks())) {
             // Nor does the end of it.
-            if (visit.covered.any { section -> found.none { it.section == section } }) hideCover(visit)
+            if (visit.covered.any { section -> found.none { it.section == section && it.region?.isEmpty == false } }) hideCover(visit)
             return
         }
         val scene = sceneNow(visit)
@@ -705,8 +707,11 @@ internal class AppSession(
         when (wanted) {
             Wanted.Nothing -> hideOverlays(visit)
             is Wanted.Pause -> {
+                val isNew = overlays.pause.showing == null
+                // Found before a page opened, so it may be gone. The page is being read again.
+                if (isNew && wanted.request.target is Target.Part && visit.read?.page != visit.page) return hideCover(visit)
                 // This can run long after the last window event, such as when storage has answered.
-                if (overlays.pause.showing == null && inFront(visit, Look.FRESH) != scene) return look(Look.FRESH)
+                if (isNew && inFront(visit, Look.FRESH) != scene) return look(Look.FRESH)
                 hideCover(visit)
                 if (!visit.pauseRefused) showPause(visit, wanted.request)
             }

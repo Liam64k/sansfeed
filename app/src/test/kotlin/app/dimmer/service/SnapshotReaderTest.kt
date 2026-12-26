@@ -223,6 +223,8 @@ class SnapshotReaderTest {
         var roots = 0
         SnapshotReader({ now }).readWindow(false, { roots++; now += 6_000; Node(visible = false) }, INSTAGRAM, null, SCREEN)
         assertEquals(1, roots)
+        SnapshotReader({ now }).readWindow(false, { roots++; Node(visible = false) }, INSTAGRAM, null, SCREEN, keepGoing = { false })
+        assertEquals("They have left", 2, roots)
     }
 
     @Test fun `a page with too many elements isn't read twice`() {

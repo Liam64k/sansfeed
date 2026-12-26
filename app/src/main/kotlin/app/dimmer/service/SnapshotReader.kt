@@ -58,7 +58,7 @@ internal class SnapshotReader(
         // The call that is running can't be stopped, but no other starts after this.
         val stopAt = now() + maxMillis
         val first = top(fresh) ?: return null
-        val root = if (fresh || first.visible || now() >= stopAt) first else top(true) ?: return null
+        val root = if (fresh || first.visible || now() >= stopAt || !keepGoing()) first else top(true) ?: return null
         return read(root, packageName, appVersion, window, windowClass, keepGoing, stopAt)
     }
 

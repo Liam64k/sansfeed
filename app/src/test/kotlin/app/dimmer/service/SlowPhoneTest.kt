@@ -472,6 +472,57 @@ class SlowPhoneTest {
         }
     }
 
+    @Test fun `a small feed is a page to go back to as well`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val feed = SlowPage(20, 0, hasSection = false, isFeed = true)
+        h.show(feed); h.pass(2_000)
+        h.phone.page = SlowPage(20, 0)
+        h.phone.onBack = { h.phone.page = feed }
+        h.session.onContent(INSTAGRAM); h.pass(200)
+        assertEquals(1, h.phone.backs)
+        // Without the feed it is a logo or a message about the connection.
+        val other = Harness(blocked(INSTAGRAM_REELS)).start()
+        other.show(SlowPage(20, 0, hasSection = false)); other.pass(9_000)
+        other.phone.page = SlowPage(20, 0)
+        other.session.onContent(INSTAGRAM); other.pass(200)
+        assertEquals(0, other.phone.backs)
+        assertTrue(other.cover.areas.isNotEmpty())
+    }
+
+    @Test fun `a cover goes when its area is gone, also while the time used is unknown`() {
+        val h = Harness(blocked(app.dimmer.core.model.Section.INSTAGRAM_EXPLORE)).start()
+        h.usage.slow = 4_000
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.pass(300)
+        assertTrue(h.cover.areas.isNotEmpty())
+        h.show(EXPLORE.copy(region = null)); h.pass(1_700)
+        assertTrue(h.cover.areas.isEmpty())
+    }
+
+    @Test fun `a pause for a section doesn't come up on what was found before a page opened`() {
+        for (millisEach in listOf(1L, 6L)) for (part in listOf(1, 5, 9)) {
+            val h = Harness(waiting(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(100, millisEach, hasSection = false, isFeed = true)); h.pass(6_000)
+            val reads = h.phone.reads.size
+            h.phone.page = SlowPage(100, millisEach, sectionAt = 5)
+            h.session.onContent(INSTAGRAM)
+            while (h.phone.reads.size == reads) h.pass(1)
+            h.pass(10 * millisEach * part)
+            h.phone.page = SlowPage(100, millisEach, hasSection = false)
+            h.session.onWindows(fresh = true); h.pass(6_000)
+            assertEquals("$millisEach ms each, $part tenths read", 0, h.pause.shown)
+        }
+        // On the page itself it does come, and one that is up stays when Android reports a page.
+        val h = Harness(waiting(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(50, 0)); h.pass(200)
+        assertNotNull(h.pause.showing)
+        h.session.onWindows(fresh = true); h.pass(0)
+        assertNotNull(h.pause.showing)
+        h.pass(3_000)
+        assertNotNull(h.pause.showing)
+        assertEquals(1, h.pause.shown)
+    }
+
     @Test fun `a cover goes when its section is gone, also while the time used is unknown`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
         h.usage.slow = 4_000
