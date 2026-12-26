@@ -72,6 +72,29 @@ class UsageTest {
         assertTrue("Only recent pieces are tried again", h.usage.on("2026-03-10") in 5 * MINUTE..13 * MINUTE)
     }
 
+    @Test fun `unreadable storage keeps the last known time, also after leaving and coming back`() {
+        val h = Harness(quarterHour).start()
+        h.open(); h.pass(10 * MINUTE)
+        h.usage.unreadable = true
+        h.pass(2 * MINUTE)
+        h.open(LAUNCHER); h.pass(MINUTE)
+        h.open(); h.pass(3 * MINUTE - 100)
+        assertNull(h.pause.showing)
+        h.pass(100)
+        assertNotNull("Fifteen minutes in all", h.pause.showing)
+    }
+
+    @Test fun `storage that can't be read at first is tried again, and blocking doesn't wait for it`() {
+        val h = Harness(quarterHour.copy(waitBeforeOpening = true)).start()
+        h.usage.saved.value = mapOf((SocialApp.INSTAGRAM to java.time.LocalDate.parse("2026-03-10").toEpochDay()) to 20 * MINUTE)
+        h.usage.unreadable = true
+        h.open()
+        assertEquals(PauseReason.OPENING, h.pause.showing?.reason)
+        h.usage.unreadable = false
+        h.pass(5_000)
+        assertEquals(PauseReason.DAILY_LIMIT, h.pause.showing?.reason)
+    }
+
     @Test fun `removing the app throws away unsaved time, even when it is already waiting to be saved`() {
         val h = Harness().start()
         h.usage.slow = 2_000

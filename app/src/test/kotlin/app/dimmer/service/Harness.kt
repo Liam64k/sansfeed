@@ -164,9 +164,11 @@ internal class Harness(
         val adds = mutableListOf<Long>()
         var slow = 0L
         var failing = false
+        var unreadable = false
         override fun used(app: SocialApp, epochDay: Long) = saved.map { it[app to epochDay] ?: 0L }
         override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long {
             delay(slow)
+            if (unreadable) throw java.io.IOException("damaged")
             return saved.value[app to epochDay] ?: 0L
         }
         override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) {
