@@ -165,7 +165,7 @@ fun AccessScreen(
     )
     if (state.step == AccessStep.ASK) Paragraph(
         if (state.accessOn) "Dimmer is already on in Android's Accessibility settings, so it starts working when you agree."
-        else "Agree opens Android's Accessibility settings, where you turn Dimmer on.",
+        else "After you agree, you turn Dimmer on in Android's Accessibility settings.",
     )
 }
 

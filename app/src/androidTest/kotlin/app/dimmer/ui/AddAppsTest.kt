@@ -2,7 +2,6 @@ package app.dimmer.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,27 +13,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.dimmer.core.engine.Target
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
-import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
-import app.dimmer.data.SettingsStore
-import app.dimmer.data.UnlockStore
-import app.dimmer.data.UsageStore
-import app.dimmer.greyscale.Greyscale
-import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.theme.DimmerTheme
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
-import java.time.ZoneId
 
 /** The Add apps page next to a removal that is undone while the page is open. */
 class AddAppsTest {
@@ -52,43 +40,13 @@ class AddAppsTest {
         ),
     )
 
-    private val store = object : SettingsStore {
-        override val settings = saved
-        override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) = saved.update(transform)
-    }
-    private val unlocks = object : UnlockStore {
-        override val unlocks: Flow<Map<Target, Long>> = flowOf(emptyMap())
-        override suspend fun unlock(targets: Set<Target>, durationMillis: Long) = Unit
-        override suspend fun revoke(app: SocialApp) = Unit
-        override suspend fun clear() = Unit
-    }
-    private val usage = object : UsageStore {
-        override fun used(app: SocialApp, epochDay: Long): Flow<Long> = flowOf(0)
-        override suspend fun usedMillis(app: SocialApp, epochDay: Long) = 0L
-        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId) = Unit
-        override suspend fun clear() = Unit
-    }
-    private val greyscale = object : Greyscale {
-        override val availability = MutableStateFlow(GreyscaleAvailability.READY)
-        override fun refresh() = Unit
-        override fun set(enabled: Boolean) = Unit
-        override fun recover() = Unit
-    }
-    private val support = object : SectionSupport {
-        override fun supports(section: Section) = true
-        override fun isProven(section: Section) = true
-    }
-    private val info = object : PhoneInfo {
-        override fun installedIcons() = listOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE, SocialApp.SNAPCHAT, SocialApp.REDDIT)
-            .associateWith { ImageBitmap(8, 8) }
-        override fun accessOn() = true
-        override fun greyscaleAllowed() = true
-        override val today = MutableStateFlow(100L)
-    }
+    private val fakes = Fakes(
+        saved, installed = setOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE, SocialApp.SNAPCHAT, SocialApp.REDDIT), accessOn = true,
+    )
 
     /** Removes YouTube and opens Add apps, with the message that offers Undo still there. */
     private fun removeYouTubeAndOpenAddApps() {
-        val model = DimmerViewModel(info) { UiServices(store, usage, unlocks, greyscale, support) }
+        val model = fakes.model()
         val phone = Phone(rule.activity)
         rule.setContent {
             val snapshot by model.snapshot.collectAsStateWithLifecycle()

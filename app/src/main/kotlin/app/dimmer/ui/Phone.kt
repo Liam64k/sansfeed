@@ -127,11 +127,14 @@ class Phone(private val context: Context) : PhoneInfo {
         runCatching { context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night) }
     }
 
-    /** Opens the first of these this phone has. */
+    /**
+     * Opens the first of these this phone has. Always as a new page with nothing under it: an App info page from
+     * before Android refused Dimmer lacks the menu that allows it, and Back has to lead here.
+     */
     private fun open(vararg intents: Intent) {
         for (intent in intents.toList() + Intent(Settings.ACTION_SETTINGS)) {
             try {
-                return context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             } catch (_: ActivityNotFoundException) {
                 continue
             } catch (_: SecurityException) {

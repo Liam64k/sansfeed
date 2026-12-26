@@ -1,5 +1,6 @@
 package app.dimmer.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,9 +26,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -125,17 +126,15 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             }
         }
     }
-    val accessOn by rememberUpdatedState(facts.accessOn)
     LaunchedEffect(model) {
         model.done.collect { done ->
             val stillThere = isOn(done.page)
             when (done) {
                 is Done.SetUp -> {
                     // Also after going back a page: setting up is over, so its pages lead nowhere.
-                    home()
-                    if (done.agreed && stillThere && !accessOn) phone.openAccessibilitySettings()
+                    // After Agree the same page goes on with how to turn Dimmer on.
+                    if (!done.agreed || !stillThere) home()
                 }
-                is Done.Agreed -> if (stillThere && !accessOn) phone.openAccessibilitySettings()
                 is Done.Added -> {
                     // An Undo from before could be about one of these.
                     messages.currentSnackbarData?.dismiss()
@@ -189,26 +188,35 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             )
         }
         composable(Route.ACCESS) { entry ->
-            AccessScreen(
-                state = AccessState(
-                    step = when {
-                        !s.accessibilityConsent -> AccessStep.ASK
-                        !facts.accessOn -> AccessStep.TURN_ON
-                        else -> AccessStep.ON
+            // Still on the page that setting up ended with: what lies under it is over, so it only leads Home.
+            val cameFromSetup = remember { nav.previousBackStackEntry?.destination?.route == Route.CHOOSE }
+            val onlyHome = cameFromSetup && s.onboardingDone && s.accessibilityConsent
+            BackHandler(onlyHome) { if (isOn(entry.id)) home() }
+            LaunchedEffect(onlyHome, facts.accessOn) { if (onlyHome && facts.accessOn && isOn(entry.id)) home() }
+            val step = when {
+                !s.accessibilityConsent -> AccessStep.ASK
+                !facts.accessOn -> AccessStep.TURN_ON
+                else -> AccessStep.ON
+            }
+            // Each step starts at its top, wherever the one before was scrolled to.
+            key(step) {
+                AccessScreen(
+                    state = AccessState(
+                        step = step,
+                        mayBeRestricted = remember { phone.mayBeRestricted() },
+                        accessOn = facts.accessOn,
+                    ),
+                    onAgree = {
+                        if (s.onboardingDone) model.agree(entry.id) else model.finishSetup(entry.id, picked, agreed = true)
                     },
-                    mayBeRestricted = remember { phone.mayBeRestricted() },
-                    accessOn = facts.accessOn,
-                ),
-                onAgree = {
-                    if (s.onboardingDone) model.agree(entry.id) else model.finishSetup(entry.id, picked, agreed = true)
-                },
-                onNotNow = {
-                    if (s.onboardingDone) leave(entry.id) else model.finishSetup(entry.id, picked, agreed = false)
-                },
-                onOpenSettings = phone::openAccessibilitySettings,
-                onOpenAppInfo = phone::openAppInfo,
-                onBack = { leave(entry.id) },
-            )
+                    onNotNow = {
+                        if (s.onboardingDone) leave(entry.id) else model.finishSetup(entry.id, picked, agreed = false)
+                    },
+                    onOpenSettings = phone::openAccessibilitySettings,
+                    onOpenAppInfo = phone::openAppInfo,
+                    onBack = { if (!onlyHome) leave(entry.id) else if (isOn(entry.id)) home() },
+                )
+            }
         }
         composable(Route.HOME) {
             HomeScreen(
