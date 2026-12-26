@@ -350,7 +350,8 @@ open class LabActivity : Activity() {
                             FrameLayout.LayoutParams(-1, bar, Gravity.CENTER_VERTICAL))
                     })
                 } else {
-                    fill(pager)
+                    // Home and the tabs lie in a pager of their own. A Reel from a message doesn't.
+                    fill(if (page == "reels") frame(pager, "swipeable_tab_view_pager") else pager)
                     if (page == "comments") strip(label("Comments", "bottom_sheet_container"))
                     if (page != "reels" && page != "next") strip(label("Comment", "comment_composer_text_view",
                         if (shared) "keyboard" else "comments"))

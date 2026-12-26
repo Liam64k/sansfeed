@@ -75,4 +75,5 @@
     <item type="id" name="viewpager_container" />
     <item type="id" name="watch_player" />
     <item type="id" name="youtube_logo" />
+    <item type="id" name="swipeable_tab_view_pager" />
 </resources>
