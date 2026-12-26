@@ -30,6 +30,9 @@ internal interface Phone {
      */
     fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found
 
+    /** Finds the list that fills [region] of [window]. Pressing it scrolls it back a page. Runs away from the main thread. */
+    fun findList(window: AppWindow, region: Bounds): Found
+
     /** False if Android refused, so it has to be asked again. */
     fun listen(level: Listening): Boolean
 }

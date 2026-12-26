@@ -27,27 +27,43 @@ internal class TapSearch(private val now: () -> Long) {
     fun <N : UiNode> find(top: N, target: TapTarget, landmarks: Set<String> = emptySet(), window: Bounds = top.bounds): Result<N> {
         var found: N? = null
         val missing = landmarks.toMutableSet()
-        fun result() = Result(found, missing.isEmpty())
+        walk(top) { node ->
+            if (missing.isNotEmpty() && node.bounds.fillsMostOf(window)) missing -= node.resourceName?.substringAfter(":id/").orEmpty()
+            if (found == null && node.isLike(target) && target.label.let { it == null || node.says(it) }) found = node
+            found != null && missing.isEmpty()
+        }
+        return Result(found, missing.isEmpty())
+    }
+
+    /** The innermost list that fills most of [region]. What lies around it can be a row of pages, which would turn to another one. */
+    fun <N : UiNode> findList(top: N, region: Bounds): N? {
+        var found: N? = null
+        walk(top) { node ->
+            if (node.scrollable && region.shareIn(node.bounds) > 0.5) found = node
+            false
+        }
+        return found?.takeUnless { it.className.orEmpty().contains("Pager") || it.className.orEmpty().contains("Horizontal") }
+    }
+
+    /** Level by level through what is visible, until [isDone] or it takes too long. */
+    private fun <N : UiNode> walk(top: N, isDone: (N) -> Boolean) {
         val stopAt = now() + MOST_MILLIS
-        var level = listOf<UiNode>(top)
+        var level = listOf(top)
         var asked = 0
         while (level.isNotEmpty()) {
-            val next = mutableListOf<UiNode>()
+            val next = mutableListOf<N>()
             for (node in level) {
-                if (++asked > MOST_NODES || now() >= stopAt) return result()
+                if (++asked > MOST_NODES || now() >= stopAt) return
                 if (!node.visible) continue
-                if (missing.isNotEmpty() && node.bounds.fillsMostOf(window)) missing -= node.resourceName?.substringAfter(":id/").orEmpty()
-                @Suppress("UNCHECKED_CAST") // A node's children are of its own kind.
-                if (found == null && node.isLike(target) && target.label.let { it == null || node.says(it) }) found = node as N
-                if (found != null && missing.isEmpty()) return result()
+                if (isDone(node)) return
                 for (index in 0 until node.childCount) {
-                    if (next.size >= MOST_NODES || now() >= stopAt) return result()
-                    node.child(index)?.let(next::add)
+                    if (next.size >= MOST_NODES || now() >= stopAt) return
+                    @Suppress("UNCHECKED_CAST") // A node's children are of its own kind.
+                    node.child(index)?.let { next += it as N }
                 }
             }
             level = next
         }
-        return result()
     }
 
     /**
