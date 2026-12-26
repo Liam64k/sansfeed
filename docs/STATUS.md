@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 03:42
+Updated: 26 December 2026, 03:51
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,14 +10,14 @@ Updated: 26 December 2026, 03:42
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | **Known bug on `main` since 4282147, partly since 167809f:** on a slow phone a section can stay unblocked for many seconds or for good, because each fresh read starts over before the last one got to the end. Reproduced on the PC, being fixed. Last version without it: 1842e9f. Back on a still practice screen: median 327 ms, slowest 375 | subagent | t4-service |
+| 4 Watcher service | merged up to 4f8bf36, which fixes the slow-phone bug (4282147): a slow page is read on until its end instead of from the start. 13 tests with a simulated slow phone. Still to be shown on the virtual phone. Left: cost of a fresh read, Back on a changing screen, "Not now" then "Open" | subagent | t4-service |
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to a29c498, 33 screens in light, dark and largest text in `docs/screens/`, all looked at. In work: licences page, same words for times on the pause, unused code | subagent | t8-interface |
+| 8 Interface | merged up to ca4114d: licences page, same words for times on the pause, unused code removed. Left: new pictures in the same status bar | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. Conversation in YouTube, TikTok, Facebook, Snapchat and X is being repeated. Normal pass: every step passes in eight apps; in X, For You failed because of the check (corrected, to repeat) and Conversation because Android called the page invisible with the keyboard open. **To do at the end:** both passes once more on the final build | coordinator | main |
+| 11 Join together | **Final round on the merged build**, one after the other: live pass on all nine, normal pass on all nine, live pass with the virtual phone slowed down (`DIMMER_SLOW=1`). Uses `/d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join`; builds wait while a turn runs. In a quiet run just before, YouTube and TikTok passed | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.

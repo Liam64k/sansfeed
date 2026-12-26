@@ -34,6 +34,7 @@ done
 builds=/d/AndroidDev/gradle.lock
 release() {
     if [[ $(cat "$builds/pid" 2>/dev/null) == "$$" ]]; then rm -f "$builds/pid"; rmdir "$builds"; fi
+    [[ ${DIMMER_SLOW:-0} == 1 ]] && timeout 10 "$adb" -s emulator-5554 shell "pkill -f dimmer_bus[y]" >/dev/null 2>&1
     rmdir "$lock"
 }
 trap release EXIT
@@ -146,6 +147,12 @@ run_checks() {
 }
 
 if [[ ${DIMMER_LIVE:-0} == 1 ]]; then block_everything "${apps[@]}"; fi
+# DIMMER_SLOW=1 keeps every processor of the virtual phone busy, like an old phone with a lot going on.
+if [[ ${DIMMER_SLOW:-0} == 1 ]]; then
+    for _ in 1 2 3; do
+        device 5 shell "timeout 880 sh -c 'while :; do :; done # dimmer_busy' >/dev/null 2>&1 &" || true
+    done
+fi
 failed=0
 for app in "${apps[@]}"; do
     if install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk"; then
