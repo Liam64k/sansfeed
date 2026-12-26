@@ -1,0 +1,15 @@
+# Practice apps
+
+Use an unlocked, portrait emulator-5554 with the software keyboard available. From Git Bash run `tools/e2e.sh` for all nine apps or `tools/e2e.sh instagram` for one. The build is queued before the phone lock. Installation uses replacement only. Existing real social apps and any old fixtures installed under real package names are left alone.
+
+The default pass runs in each practice APK. Leave Dimmer paused if it already recognises the labs. The runner reads live accessibility nodes with view ID reporting enabled, checks the complete set of sections, escape actions and usable regions with the bundled core, and exercises Android Back, including a fresh task and the IME. Wait, unlock, greyscale and daily limit are decision-engine checks with local inputs. They don't change device settings, usage or unlocks. Threads Home is a negative control. X For You must also match Home.
+
+For manual checks the launcher opens a list of destinations. Open Messages, then the shared video. On Instagram, tap Comment to open the keyboard without the sender markers. Back dismisses the keyboard, then returns to the shared video. Swiping up or tapping Next video replaces the shared viewer, so Back from the recommendation returns to Messages. To start at a task root use an explicit new, cleared **practice task** with the string extra `screen` set to the destination from `sections` in LabActivity.kt. Facebook Stories uses the activity declared in the Facebook manifest. Fields reject typed input and drafts never publish.
+
+## App branch integration
+
+In debug builds only, derive an exact allowlist from `SocialApp.entries`. Map `"app.dimmer.lab." + app.name.lowercase()` to `app.packages.first()` for each app. Include these packages in the service event filter and any package visibility checks. Keep the actual package for window ownership, foreground checks and activity launches. Resolve the alias before controlled-app lookup, session and usage accounting, and snapshot detection. For example, send `snapshot.copy(packageName = canonical)` to the detector. Leave the activity class unchanged. No release aliases or edits to the shared catalog are needed.
+
+Enable view ID reporting, walk the tree and normalise IDs with `substringAfter(":id/")`. Preserve bare names, case and slashes. Use content descriptions for the X tab label. Track the real window-state event for Facebook Stories. The runner checks that event and verifies raw Compose tags before normalisation.
+
+With that debug service enabled, set the chosen apps' supported sections to Block, disable opening waits and daily limits, and run `DIMMER_LIVE=1 tools/e2e.sh instagram` (omit the app for all). This separate pass leaves accessibility services running. It checks for Dimmer's actual accessibility overlay, automatic Back, direct exit and unobstructed safe screens. It expects overlay windows to expose a root owned by `app.dimmer.debug`. It does not grant permissions or seed app preferences. A live countdown, actual display desaturation and persisted usage crossing the limit still need the corresponding app implementations and configured test state.

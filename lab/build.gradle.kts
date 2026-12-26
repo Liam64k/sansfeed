@@ -20,15 +20,21 @@ android {
     sourceSets.getByName("main").assets.srcDir("../app/src/main/res/font")
     flavorDimensions += "social"
     productFlavors {
-        create("instagram") { dimension = "social"; applicationId = "com.instagram.android" }
-        create("tiktok") { dimension = "social"; applicationId = "com.zhiliaoapp.musically" }
-        create("facebook") { dimension = "social"; applicationId = "com.facebook.katana" }
-        create("snapchat") { dimension = "social"; applicationId = "com.snapchat.android" }
-        create("x") { dimension = "social"; applicationId = "com.twitter.android" }
-        create("reddit") { dimension = "social"; applicationId = "com.reddit.frontpage" }
+        listOf("instagram", "youtube", "tiktok", "facebook", "snapchat", "x", "reddit", "pinterest", "threads").forEach { social ->
+            create(social) {
+                dimension = "social"
+                applicationId = "app.dimmer.lab.$social"
+                resValue("string", "lab_name", "Lab - " + social.replaceFirstChar { it.uppercase() })
+            }
+        }
     }
+    buildFeatures { resValues = true }
 }
 
+dependencies {
+    implementation(project(":core"))
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
+}
 androidComponents {
     beforeVariants(selector().withBuildType("release")) { it.enable = false }
 }
