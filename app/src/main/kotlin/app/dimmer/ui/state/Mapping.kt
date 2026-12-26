@@ -27,6 +27,8 @@ data class PhoneFacts(
     /** To the minute. */
     val now: ZonedDateTime = ZonedDateTime.now(),
     val clock24: Boolean = false,
+    /** False where Android has no way to, so there is nothing to ask. */
+    val takesPictures: Boolean = true,
 )
 
 /** Apps always appear in the same order, whatever order they were added in. */
@@ -67,6 +69,7 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
         s.apps.isEmpty() -> null
         !phone.accessOn || !s.accessibilityConsent -> HomeNotice.ACCESS_OFF
         !s.enabled -> HomeNotice.PAUSED
+        phone.takesPictures && s.pictureConsent == null -> HomeNotice.ASK_PICTURES
         else -> null
     },
     allApps = if (s.apps.size < 2) null else Words.summary(allAppsState(s.withSchedules(phone), phone, support)),

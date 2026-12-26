@@ -236,12 +236,18 @@ class ScreensTest {
     }
 
     @Test fun accessAsksForAgreementAndCanBeDeclined() {
-        show { AccessScreen(AccessState(AccessStep.ASK, false), { calls += "agree" }, { calls += "not now" }, {}, {}, {}) }
-        listOf("What it reads", "Why", "Where it goes").forEach { rule.onNodeWithText(it).assertExists() }
+        show { AccessScreen(AccessState(AccessStep.ASK, false), { calls += "agree" }, { calls += "not now" }, {}, {}, {}, {}) }
+        listOf("What it reads", "Pictures", "Why", "Where it goes").forEach { rule.onNodeWithText(it).assertExists() }
         rule.onNodeWithText("Dimmer has no internet access", substring = true).assertExists()
         rule.onNodeWithText("Agree").performClick()
         rule.onNodeWithText("Not now").performClick()
         assertEquals(listOf<Any?>("agree", "not now"), calls)
+    }
+
+    @Test fun picturesCanBeTurnedOffLater() {
+        show { AccessScreen(AccessState(AccessStep.ON, false), {}, {}, { calls += it }, {}, {}, {}) }
+        rule.onNode(hasText("Match background colours") and isToggleable()).performScrollTo().assertIsOn().performClick()
+        assertEquals(listOf<Any?>(false), calls)
     }
 
     @Test fun homeLeadsBackToAccess() {

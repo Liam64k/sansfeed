@@ -37,7 +37,7 @@ private val faces = samples.settings.addedApps().map { faceOf(it, samples.settin
 }
 
 @Everywhere @Composable private fun Access() = DimmerTheme {
-    AccessScreen(AccessState(AccessStep.ASK, mayBeRestricted = true), {}, {}, {}, {}, {})
+    AccessScreen(AccessState(AccessStep.ASK, mayBeRestricted = true), {}, {}, {}, {}, {}, {})
 }
 
 @Everywhere @Composable private fun Home() = DimmerTheme { HomeScreen(samples.home(), {}, {}, {}, {}, {}, {}, {}) }

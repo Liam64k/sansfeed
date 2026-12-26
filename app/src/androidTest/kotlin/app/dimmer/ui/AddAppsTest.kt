@@ -37,7 +37,7 @@ class AddAppsTest {
                 SocialApp.YOUTUBE to AppSettings(),
             ),
             onboardingDone = true,
-            accessibilityConsent = true,
+            accessibilityConsent = true, pictureConsent = true,
         ),
     )
 

@@ -39,7 +39,7 @@ class AdvancedTest {
         DimmerSettings(
             apps = mapOf(SocialApp.INSTAGRAM to AppSettings(), SocialApp.YOUTUBE to AppSettings()),
             onboardingDone = true,
-            accessibilityConsent = true,
+            accessibilityConsent = true, pictureConsent = true,
         ),
     )
     private val fakes = Fakes(saved, installed = setOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE), accessOn = true)
