@@ -39,3 +39,15 @@ After a bug with slow phones and its fix (4f8bf36), Codex reviewed all changes t
 | Window checks throw away the progress of a slow read | being fixed |
 | A page read only in part counts as proof that a section wasn't there | being fixed |
 | One missing page after hidden ones ends the checking | being fixed |
+
+## Limits, unlocks, greyscale and storage, reviewed again
+
+Codex, on 928d836: `D:/AndroidDev/research/limits-late-review.md`. All five findings were checked in the code and accepted. 23 other situations were followed by hand and found right.
+
+| Finding | State |
+|---|---|
+| Android 10 to 14: greyscale the user turns on within 10 s of leaving an app is turned off again later | being fixed |
+| A ringing call over a grey app leaves the call screen grey | being fixed |
+| A time zone change can move up to a minute of use to another day | being fixed |
+| While the phone rings, used time isn't saved every minute | being fixed |
+| Add apps shows old starting settings after an Undo | being fixed |

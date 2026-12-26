@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 04:02
+Updated: 26 December 2026, 04:05
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Updated: 26 December 2026, 04:02
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | On e61fb25 (before the fixes for Codex's four findings): normal pass on all nine is running, then the live pass with the virtual phone slowed down (`DIMMER_SLOW=1`). The live pass at normal speed did **not** run, its build was cut off. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Running: Codex on limits, unlocks, greyscale and storage. **To do last:** one more review of the whole app once the reading fixes are merged | Codex | verify |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted, being fixed in t14-limits (four) and t8-interface (one). **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | t14-limits |
 | 13 Release version and README | started 04:03. Installs the release APK, sets it up through its own screens, tests blocking in a shrunk build, writes `README.md` | subagent | t13-release |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
