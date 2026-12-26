@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:29
+Updated: 26 December 2026, 00:31
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -11,7 +11,7 @@ Updated: 26 December 2026, 00:29
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | running | subagent | t4-service |
-| 5 Overlays | first version committed, phone checks running | subagent | t5-overlays |
+| 5 Overlays | 4b721f6 merged into t11-join, 15 tests pass. Audio, calls, TalkBack and window leaks still to check on the phone | subagent | t5-overlays |
 | 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | committed with real storage and rules, screenshots to come | subagent | t8-interface |
