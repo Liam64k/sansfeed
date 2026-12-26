@@ -7,6 +7,7 @@ import app.dimmer.core.engine.Target
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,8 @@ import java.time.ZoneOffset
 
 /** Runs the real queries and files on a phone. The rules themselves are tested on the PC. */
 class StorageDeviceTest {
+    private val supports = RuleSet.bundled()::supports
+
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, UsageDatabase::class.java).build()
     private val usage = RoomUsageStore(database.usage()) { ZoneOffset.UTC }
@@ -66,7 +69,7 @@ class StorageDeviceTest {
 
     @Test fun settingsAndUnlocksAreSaved() = runBlocking<Unit> {
         val settings = DataStoreSettingsStore(context)
-        settings.update { SettingsEdits.addApps(DimmerSettings(), listOf(SocialApp.TIKTOK)) }
+        settings.update { SettingsEdits.addApps(DimmerSettings(), listOf(SocialApp.TIKTOK), supports) }
         assertEquals(setOf(SocialApp.TIKTOK), DataStoreSettingsStore(context).settings.first().apps.keys)
         settings.update { DimmerSettings() }
 

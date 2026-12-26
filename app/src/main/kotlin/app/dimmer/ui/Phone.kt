@@ -56,6 +56,9 @@ class Phone(private val context: Context) : PhoneInfo {
                     context.packageManager.getApplicationIcon(name).toBitmap(px, px).asImageBitmap()
                 } catch (_: PackageManager.NameNotFoundException) {
                     null
+                } catch (_: RuntimeException) {
+                    // An icon that can't be drawn hides one app, not all of them.
+                    null
                 }
             }?.let { app to it }
         }.toMap()
@@ -115,13 +118,13 @@ class Phone(private val context: Context) : PhoneInfo {
      */
     fun applyTheme(mode: ThemeMode) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
-            when (mode) {
-                ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
-                ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
-                ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
-            },
-        )
+        val night = when (mode) {
+            ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+        }
+        // The pages have the theme already. Without this only the launch screen and the pause miss out.
+        runCatching { context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(night) }
     }
 
     /** Opens the first of these this phone has. */

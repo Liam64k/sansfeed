@@ -1,6 +1,5 @@
 package app.dimmer.core.model
 
-import app.dimmer.core.rules.RuleSet
 import kotlin.math.abs
 
 /**
@@ -23,16 +22,10 @@ data class SectionGroup(val displayName: String, val sections: Set<Section>) {
 /**
  * Every change the interface can make to the settings. Each returns a new value and always a valid one.
  *
- * `supports` says which sections have a detection rule, and is the bundled rules unless a test says otherwise.
- * A section without one is hidden from the user, so it is never written here and never decides what is written.
+ * `supports` says which sections have a detection rule. A section without one is hidden from the user, so it is never written here and never decides what is written.
  */
 object SettingsEdits {
-    private val bundled by lazy { RuleSet.bundled() }
-
-    /** Reads a file the first time, so that must not be on the main thread. */
-    val bundledSupport: (Section) -> Boolean = { bundled.supports(it) }
-
-    fun defaultsFor(app: SocialApp, supports: (Section) -> Boolean = bundledSupport): AppSettings =
+    fun defaultsFor(app: SocialApp, supports: (Section) -> Boolean): AppSettings =
         // Blocking TikTok's feed is close to blocking all of TikTok, so it starts with a wait instead.
         if (app == SocialApp.TIKTOK) AppSettings(waitBeforeOpening = true)
         else AppSettings(
@@ -43,7 +36,7 @@ object SettingsEdits {
     fun addApps(
         s: DimmerSettings,
         apps: Iterable<SocialApp>,
-        supports: (Section) -> Boolean = bundledSupport,
+        supports: (Section) -> Boolean,
     ): DimmerSettings {
         val added = apps.filter { it !in s.apps }.associateWith { newApp(s, it, supports) }
         return if (added.isEmpty()) s else s.copy(apps = s.apps + added)
@@ -70,14 +63,14 @@ object SettingsEdits {
         s: DimmerSettings,
         group: SectionGroup,
         mode: SectionMode,
-        supports: (Section) -> Boolean = bundledSupport,
+        supports: (Section) -> Boolean,
     ): DimmerSettings = group.sections.filter(supports).fold(s) { all, section -> setSection(all, section, mode) }
 
     /** "Only in short videos" changes only the apps that have them. The others keep what they had. */
     fun setGreyscaleEverywhere(
         s: DimmerSettings,
         mode: GreyscaleMode,
-        supports: (Section) -> Boolean = bundledSupport,
+        supports: (Section) -> Boolean,
     ): DimmerSettings = s.copy(apps = s.apps.mapValues { (app, old) ->
         if (mode == GreyscaleMode.SHORT_VIDEOS && !hasShortVideos(app, supports)) old else old.copy(greyscale = mode)
     })
@@ -89,18 +82,18 @@ object SettingsEdits {
     fun modesOf(
         s: DimmerSettings,
         group: SectionGroup,
-        supports: (Section) -> Boolean = bundledSupport,
+        supports: (Section) -> Boolean,
     ): Set<SectionMode> = group.sections.filter { it.app in s.apps && supports(it) }
         .mapTo(mutableSetOf()) { s.apps.getValue(it.app).modeOf(it) }
 
-    fun hasShortVideos(app: SocialApp, supports: (Section) -> Boolean = bundledSupport): Boolean =
+    fun hasShortVideos(app: SocialApp, supports: (Section) -> Boolean): Boolean =
         app.sections.any { it.isShortVideo && supports(it) }
 
     /** What greyscale does in [app]: nothing for "only in short videos" where there are none. */
     fun greyscaleOf(
         app: SocialApp,
         settings: AppSettings,
-        supports: (Section) -> Boolean = bundledSupport,
+        supports: (Section) -> Boolean,
     ): GreyscaleMode =
         if (settings.greyscale == GreyscaleMode.SHORT_VIDEOS && !hasShortVideos(app, supports)) GreyscaleMode.OFF
         else settings.greyscale
@@ -109,7 +102,7 @@ object SettingsEdits {
      * Null when the apps differ or there are none. An app without short videos agrees with "only in short videos"
      * as long as its own greyscale is off.
      */
-    fun commonGreyscale(s: DimmerSettings, supports: (Section) -> Boolean = bundledSupport): GreyscaleMode? {
+    fun commonGreyscale(s: DimmerSettings, supports: (Section) -> Boolean): GreyscaleMode? {
         val modes = s.apps.mapValues { (app, settings) -> greyscaleOf(app, settings, supports) }
         val (able, unable) = modes.entries.partition { hasShortVideos(it.key, supports) }
         val onlyVideos = able.isNotEmpty() && able.all { it.value == GreyscaleMode.SHORT_VIDEOS } &&
@@ -117,15 +110,9 @@ object SettingsEdits {
         return if (onlyVideos) GreyscaleMode.SHORT_VIDEOS else modes.values.distinct().singleOrNull()
     }
 
-    /**
-     * The value every app shares. Null when they differ or there are no apps. For a value that can itself be
-     * null, such as the daily limit, use [differs] to tell "no limit" from "mixed".
-     */
+    /** The value every app shares. Null when they differ or there are no apps. */
     fun <T> common(s: DimmerSettings, selector: (AppSettings) -> T): T? =
         s.apps.values.map(selector).distinct().singleOrNull()
-
-    fun <T> differs(s: DimmerSettings, selector: (AppSettings) -> T): Boolean =
-        s.apps.values.map(selector).distinct().size > 1
 
     /** Moves numbers to the nearest choice on offer and drops sections that belong to another app. */
     fun valid(s: DimmerSettings): DimmerSettings =

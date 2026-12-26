@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,10 +80,12 @@ fun AppFolder(faces: List<AppFace>, modifier: Modifier = Modifier, size: Dp = 40
 }
 
 @Composable
-fun AppHeader(title: String, icon: @Composable () -> Unit) = Row(
+fun AppHeader(title: String, icon: @Composable () -> Unit) = FlowRow(
     Modifier.padding(horizontal = DimmerSize.margin).padding(top = 8.dp, bottom = 24.dp),
+    // The name goes under the icon rather than breaking in the middle of a word.
     horizontalArrangement = Arrangement.spacedBy(16.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+    itemVerticalAlignment = Alignment.CenterVertically,
 ) {
     icon()
     Text(title, style = DimmerType.title, color = Dimmer.colors.text, modifier = Modifier.semantics { heading() })

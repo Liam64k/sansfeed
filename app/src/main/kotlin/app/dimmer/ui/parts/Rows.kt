@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
@@ -34,12 +33,11 @@ fun ValueRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     note: String? = null,
-    clickLabel: String? = null,
 ) = RowFrame(
     twoLines = value != null || note != null,
     modifier = modifier.then(
         if (onClick == null) Modifier.semantics(mergeDescendants = true) {}
-        else Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick),
+        else Modifier.clickable(role = Role.Button, onClick = onClick),
     ),
 ) {
     // Something that can't be changed is drawn in the quieter grey, which still passes 4.5:1.
@@ -66,14 +64,13 @@ fun SwitchRow(
 fun RowFrame(
     twoLines: Boolean,
     modifier: Modifier = Modifier,
-    gap: Dp = 16.dp,
     content: @Composable RowScope.() -> Unit,
 ) = Row(
     modifier
         .fillMaxWidth()
         .heightIn(min = if (twoLines) DimmerSize.twoLineRow else DimmerSize.oneLineRow)
         .padding(horizontal = DimmerSize.margin, vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(gap),
+    horizontalArrangement = Arrangement.spacedBy(16.dp),
     // Large text wraps to many lines. The icon then stays with the name instead of floating halfway down.
     verticalAlignment = if (LocalDensity.current.fontScale > 1.3f && twoLines) Alignment.Top else Alignment.CenterVertically,
     content = content,

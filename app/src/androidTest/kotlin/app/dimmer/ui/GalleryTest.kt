@@ -17,6 +17,7 @@ import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.theme.DimmerTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import java.io.File
 
 /**
@@ -25,7 +26,9 @@ import java.io.File
  * for social apps that aren't installed, to judge colour. Those pictures never show the real icon of an app.
  */
 class GalleryTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    /** Long, because one test here goes through every screen. */
+    @get:Rule(order = 0) val timeout: Timeout = Timeout.seconds(240)
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun everyScreen() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -34,7 +37,7 @@ class GalleryTest {
         val config = context.resources.configuration
         val prefix = (if (config.isNightModeActive) "dark" else "light") + (if (config.fontScale > 1.5f) "-large" else "")
         val folder = File(context.getExternalFilesDir(null), if (borrow) "borrowed" else "gallery").apply { mkdirs() }
-        val icons = Phone(context).installedIcons() + if (borrow) borrowedIcons() else emptyMap()
+        val icons = Phone(context).installedIcons().filterKeys { it.reallyInstalled() } + if (borrow) borrowedIcons() else emptyMap()
         val s = Samples(icons)
         val shots = shots(s)
 
@@ -58,6 +61,12 @@ class GalleryTest {
             }
             File(folder, "$prefix-${it.name}.png").outputStream().use { out -> picture.compress(Bitmap.CompressFormat.PNG, 100, out) }
         }
+    }
+
+    /** Practice apps count as installed in debug builds, but would show the wrong icon here. */
+    private fun SocialApp.reallyInstalled() = packages.any {
+        val manager = InstrumentationRegistry.getInstrumentation().targetContext.packageManager
+        runCatching { manager.getApplicationInfo(it, 0) }.isSuccess
     }
 
     /** One colour everywhere below the status bar. */

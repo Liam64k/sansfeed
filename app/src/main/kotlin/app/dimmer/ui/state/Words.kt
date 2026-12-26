@@ -4,7 +4,6 @@ import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionGroup
 import app.dimmer.core.model.SectionMode
-import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.ui.SectionSupport
@@ -40,6 +39,12 @@ object Words {
 
     fun limit(minutes: Int?): String = if (minutes == null) "None" else minutes(minutes)
 
+    /** A number stays with its unit. */
+    fun aDay(minutes: Int): String = "${minutes(minutes).replace(' ', '\u00A0')} a day"
+
+    /** Every app has its own limit, they don't share one. */
+    fun limitForEach(minutes: Int): String = "${aDay(minutes)} for each app"
+
     fun greyscale(mode: GreyscaleMode): String = when (mode) {
         GreyscaleMode.OFF -> "Off"
         GreyscaleMode.WHOLE_APP -> "Whole app"
@@ -65,8 +70,8 @@ object Words {
             blocked = shown.filter { s.modeOf(it) == SectionMode.BLOCK }.map { it.displayName },
             waits = shown.filter { s.modeOf(it) == SectionMode.WAIT }.map { it.displayName },
             waitBeforeOpening = s.waitBeforeOpening,
-            greyscale = greyscale(SettingsEdits.greyscaleOf(app, s, support::supports), grey),
-            limitMinutes = s.dailyLimitMinutes,
+            greyscale = greyscale(activeGreyscale(app, s, support), grey),
+            limit = s.dailyLimitMinutes?.let { aDay(it) },
         ) ?: NOTHING_SET
     }
 
@@ -78,8 +83,12 @@ object Words {
             blocked = named(SectionMode.BLOCK),
             waits = named(SectionMode.WAIT),
             waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
-            greyscale = greyscale(all.greyscale.valueOrNull ?: GreyscaleMode.OFF, all.greyscaleStatus),
-            limitMinutes = all.dailyLimitMinutes.valueOrNull,
+            greyscale = greyscale(
+                all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && all.shortVideosBlocked }
+                    ?: GreyscaleMode.OFF,
+                all.greyscaleStatus,
+            ),
+            limit = all.dailyLimitMinutes.valueOrNull?.let { limitForEach(it) },
         ) ?: ALL_APPS
     }
 
@@ -97,14 +106,13 @@ object Words {
         waits: List<String>,
         waitBeforeOpening: Boolean,
         greyscale: String?,
-        limitMinutes: Int?,
+        limit: String?,
     ): String? = listOfNotNull(
         blocked.takeIf { it.isNotEmpty() }?.let { "${list(it)} blocked" },
         waits.takeIf { it.isNotEmpty() }?.let { "wait before ${list(it)}" },
         "wait before opening".takeIf { waitBeforeOpening },
         greyscale,
-        // A number stays with its unit.
-        limitMinutes?.let { "${minutes(it).replace(' ', '\u00A0')} a day" },
+        limit,
     ).takeIf { it.isNotEmpty() }
         ?.joinToString(", ")
         ?.replaceFirstChar { it.uppercase() }
