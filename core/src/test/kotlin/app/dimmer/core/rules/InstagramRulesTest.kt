@@ -78,15 +78,21 @@ class InstagramRulesTest {
         assertEquals(Escape.GO_BACK, found.escape)
     }
 
-    @Test fun `the reels tab counts before its videos are there`() {
-        for (onIcon in listOf(true, false)) {
-            val found = assertFinds(Section.INSTAGRAM_REELS, app(tabBar("clips_tab", onIcon)), "tab_bar")
-            assertEquals(Escape.GO_BACK, found.escape)
+    @Test fun `the page of Reels counts without a selected tab, but the tab alone doesn't`() {
+        fun paged(vararg extra: ScreenNode, on: String? = null) = app(node("swipeable_tab_view_pager", row(132, 2211), pager, reelHeader), tabBar(on), *extra)
+        for (on in listOf(null, "feed_tab", "clips_tab")) assertFinds(Section.INSTAGRAM_REELS, paged(on = on), "tab_bar", "clips_viewer_action_bar")
+        assertNothing("messages are open", paged(on = "direct_tab"))
+        assertNothing("sent in a message", paged(node("sender_username_or_fullname", Bounds(200, 150, 600, 210))))
+        assertNothing("a sheet", paged(sheet))
+        assertNothing("no video", app(tabBar("clips_tab")))
+        assertNothing("a profile opened from Reels", app(tabBar("clips_tab"), node("profile_header_container", row(279, 900))))
+    }
+
+    @Test fun `home is found after a cold start, when no tab is selected`() {
+        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED)) {
+            val page = feed(node("overlay_stories_tray_container", row(279, 624)), node("action_bar_LinearLayout", row(132, 635)), selected = "")
+            assertEquals(row(279, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
         }
-        assertNothing("another tab", app(tabBar("direct_tab")))
-        for (id in listOf("profile_header_container", "profile_header_metrics_full_width", "action_bar_button_back", "reel_viewer_root", "new_post_title",
-            "cam_dest_story", "sender_username_or_fullname", "reply_bar_container", "message_list", "bottom_sheet_container"))
-            assertNothing("$id opened from Reels", app(tabBar("clips_tab"), node(id, row(132, 279))))
     }
 
     @Test fun `reels opened from the feed or a profile`() {

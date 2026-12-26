@@ -49,6 +49,8 @@ internal data class AppRules(
     val unless: List<NodeMatch> = emptyList(),
     /** The app's own Home button, which is pressed to leave a page with [Escape.GO_BACK]. */
     val home: NodeMatch? = null,
+    /** Home stays marked as selected under a page opened from it, and still leads out. */
+    val homeWhenSelected: Boolean = false,
     val sections: List<SectionRules>,
 ) {
     fun validate() {

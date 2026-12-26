@@ -35,7 +35,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     Detection(entry.section, rule.escape, region, rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep))
                 }
         }
-        val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let(screen::homeButton) ?: return found
+        val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
         // Some accounts have another button in its place.
         if (found.any { it.section.kind == SectionKind.BUTTON && it.region?.meets(home.bounds) == true }) return found
         return found.map {
@@ -107,9 +107,9 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             ?.takeIf { it.viewId != null || it.label != null }
     }
 
-    /** Null when Home is open already, as pressing it then leaves nothing. The app marks the button or something in it. */
-    fun homeButton(match: NodeMatch): TapTarget? =
-        if (find(match).any { found -> (found.position..found.last).any { elements[it].node.selected } }) null
+    /** Null when Home is open already, as pressing it then leaves nothing, unless [whenSelected]. The app marks the button or something in it. */
+    fun homeButton(match: NodeMatch, whenSelected: Boolean): TapTarget? =
+        if (!whenSelected && find(match).any { found -> (found.position..found.last).any { elements[it].node.selected } }) null
         else tapTarget(match, anySize = false)
 
     private fun find(match: NodeMatch): Sequence<Element> =

@@ -72,6 +72,7 @@ class YouTubeRulesTest {
     @Test fun `the small player on home stays usable`() {
         val mini = node("watch_player", Bounds(560, 1900, 1050, 2180))
         assertFinds(Section.YOUTUBE_HOME, home(mini), "watch_player", "pivot_bar")
+        assertFinds(Section.YOUTUBE_HOME, home(node("watch_player", row(2050, 2208))), "watch_player", "pivot_bar")
     }
 
     @Test fun `a shorts shelf and progress bar are not the player`() {

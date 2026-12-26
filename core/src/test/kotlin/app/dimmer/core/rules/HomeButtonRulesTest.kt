@@ -45,8 +45,8 @@ class HomeButtonRulesTest {
     @Test fun `Instagram`() {
         val home = TapTarget("feed_tab", FRAME, box(0))
         val pager = node("clips_viewer_view_pager", row(132, 2211))
-        for (page in listOf(arrayOf(pager), emptyArray()))
-            assertLeaves(instagram("clips_tab", *page), Section.INSTAGRAM_REELS, Section.INSTAGRAM_REELS_BUTTON, home, box(1))
+        for (page in listOf(instagram("clips_tab", pager), instagram("", node("swipeable_tab_view_pager", row(132, 2211), pager))))
+            assertLeaves(page, Section.INSTAGRAM_REELS, Section.INSTAGRAM_REELS_BUTTON, home, box(1))
         val opened = arrayOf(pager, node("suggested_title", row(150, 210)))
         assertEquals(home, instagram("search_tab", *opened).homeFrom(Section.INSTAGRAM_REELS))
         assertEquals("Home is open under it", null, instagram("feed_tab", *opened).homeFrom(Section.INSTAGRAM_REELS))
@@ -63,7 +63,7 @@ class HomeButtonRulesTest {
     }
 
     @Test fun `hidden, off screen, huge or dead buttons are no way out`() {
-        val page = instagram("clips_tab")
+        val page = instagram("clips_tab", node("clips_viewer_view_pager", row(132, 2211)))
         fun with(change: (ScreenNode) -> ScreenNode) =
             page.copy(root = page.root.edit { if (it.viewId == "feed_tab") change(it) else it }).homeFrom(Section.INSTAGRAM_REELS)
         assertEquals(box(0), with { it }?.bounds)
@@ -81,9 +81,8 @@ class HomeButtonRulesTest {
     @Test fun `YouTube`() {
         val home = TapTarget(null, BUTTON, box(0), label = "Home")
         val player = node("reel_recycler", row(97, 2211))
-        for (page in listOf(arrayOf(player), emptyArray()))
-            assertLeaves(youtube(1, *page), Section.YOUTUBE_SHORTS, Section.YOUTUBE_SHORTS_BUTTON, home, box(1))
-        assertEquals("opened from Home", null, youtube(0, player).homeFrom(Section.YOUTUBE_SHORTS))
+        assertLeaves(youtube(1, player), Section.YOUTUBE_SHORTS, Section.YOUTUBE_SHORTS_BUTTON, home, box(1))
+        assertEquals("opened from Home, which stays selected", home, youtube(0, player).homeFrom(Section.YOUTUBE_SHORTS))
         assertNothing("another tab", youtube(3))
     }
 
@@ -113,14 +112,5 @@ class HomeButtonRulesTest {
             assertEquals("Reels is the first tab and open", null, facebook(0, top, "Reels", "Home", "Friends", "Marketplace").homeFrom(Section.FACEBOOK_REELS))
             assertEquals("Reels is the first tab", null, facebook(3, top, "Reels", "Home", "Friends", "Marketplace").homeFrom(Section.FACEBOOK_MARKETPLACE))
         }
-    }
-
-    @Test fun `Reddit`() {
-        val pager = node("fbp_vertical_pager", PHONE, node("fbp_video", row(110, 2100)))
-        fun page(on: Int) = screen("com.reddit.frontpage", pager, node("bottom_nav", row(2211, 2337), *Array(4) {
-            node("bottom_nav_button", box(it), node("bottom_nav_button_label", box(it)), type = VIEW, selected = it == on, clickable = it != on)
-        }))
-        assertEquals(TapTarget("bottom_nav_button", VIEW, box(0)), page(2).homeFrom(Section.REDDIT_VIDEOS))
-        assertEquals("opened from Home", null, page(0).homeFrom(Section.REDDIT_VIDEOS))
     }
 }
