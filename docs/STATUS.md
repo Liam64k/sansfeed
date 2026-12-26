@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 04:26
+Updated: 26 December 2026, 04:31
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Updated: 26 December 2026, 04:26
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | Normal pass on e61fb25: everything passes on all nine, except the Facebook message page while the keyboard is open, where the check was too strict (corrected). Slowed-down pass on that version, three apps: **a section stays open for at least 10 s when the app opens straight on it** (Instagram Reels, YouTube Shorts, TikTok feed); every later section was blocked. Kept in `D:\AndroidDev\research\slow-before.txt` to compare with. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted, being fixed in t14-limits (four) and t8-interface (one). **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | t14-limits |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. Four are fixed and merged (0cf83a9, PC tests only), one is being fixed in t8-interface. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
 | 13 Release version and README | started 04:03. Installs the release APK, sets it up through its own screens, tests blocking in a shrunk build, writes `README.md` | subagent | t13-release |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
