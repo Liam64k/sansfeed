@@ -82,13 +82,15 @@ class MissedOpeningTest {
     @Test fun `no looks with the screen off, or once nothing is controlled`() {
         val dark = Harness(pauseOnOpening)
         dark.phone.windows = emptyList()
-        dark.start(); dark.pass(300)
+        dark.start()
+        assertEquals("the series has begun", 1, dark.looksIn(300))
         dark.phone.usable = false
         assertEquals(0, dark.looksIn(600_000))
 
         val free = Harness(pauseOnOpening)
         free.phone.windows = emptyList()
-        free.start(); free.pass(300)
+        free.start()
+        assertEquals("the series has begun", 1, free.looksIn(300))
         free.settings.value = free.settings.value.copy(enabled = false)
         assertEquals(0, free.looksIn(600_000))
     }
