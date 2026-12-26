@@ -82,6 +82,10 @@ internal val MENU = TapTarget("title_logo", "android.widget.ImageView", Bounds(3
 internal val FOLLOWING_ROW = TapTarget("menu_row", "android.widget.Button", Bounds(300, 200, 780, 300), TapStep.IN_MENU)
 internal val SUGGESTED = Detection(Section.INSTAGRAM_SUGGESTED, Escape.TAP, Bounds(0, 200, 1080, 2200), FOLLOWING_TAB)
 
+/** A page whose large elements have these names. */
+internal fun pageWith(vararg landmarks: String) =
+    ScreenNode(bounds = SCREEN, children = landmarks.map { ScreenNode(viewId = it, bounds = VIDEO) } + List(40) { ScreenNode() })
+
 internal fun app(packageName: String, bounds: Bounds = SCREEN, layer: Int = 1, focused: Boolean = true, pip: Boolean = false, id: Int = packageName.hashCode()) =
     WindowFacts(id, WindowKind.APP, packageName, bounds, layer, focused, pip)
 
@@ -243,22 +247,34 @@ internal class Harness(
             return Reading(snapshot, hasGaps).takeIf { readable }
         }
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
-        override fun back() {
+        /** Android won't press them. */
+        var refusesBack = false
+        var refusesHome = false
+        val refused = mutableListOf<Long>()
+        override fun back(): Boolean {
+            if (refusesBack) { refused += now(); return false }
             log += "back"
             onBack()
+            return true
         }
         var onHome: () -> Unit = {}
         val homes get() = log.count { it == "home" }
-        override fun home() {
+        override fun home(): Boolean {
+            if (refusesHome) { refused += now(); return false }
             log += "home"
             onHome()
+            return true
         }
-        override fun find(window: AppWindow, target: TapTarget): (() -> Boolean)? {
+        /** What happens while the button is looked for. */
+        var duringFind: () -> Unit = {}
+        override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
             tapsTried += target
             if (tapTakes > 0) reader.sleep(tapTakes)
+            duringFind()
             // Like TapSearch, it presses only what is still there.
-            if (windows.none { it.id == window.id } || (if (page != null) homeOnPage != target else sections.none { it.tap == target })) return null
-            return {
+            if (windows.none { it.id == window.id } || (if (page != null) homeOnPage != target else sections.none { it.tap == target })) return Found.Nothing
+            if (page == null && !ScreenSnapshot(window.packageName, null, window.bounds, true, screen).landmarks().containsAll(landmarks)) return Found.OtherPage
+            return Found.Button {
                 log += "tap"
                 tapTimes += now()
                 onTap(target)

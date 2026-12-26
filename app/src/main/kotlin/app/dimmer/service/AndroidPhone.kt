@@ -152,16 +152,18 @@ internal class AndroidPhone(
 
     private val canClearCache get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
-    override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+    override fun back(): Boolean = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
 
-    override fun home() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+    override fun home(): Boolean = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 
-    override fun find(window: AppWindow, target: TapTarget): (() -> Boolean)? {
+    override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
         forgetWhatWasRead()
-        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
-        if (root.packageName?.toString() != window.packageName) return null
-        val found = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target) ?: return null
-        return { found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return Found.Nothing
+        if (root.packageName?.toString() != window.packageName) return Found.Nothing
+        val result = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target, landmarks, window.bounds)
+        val found = result.node ?: return Found.Nothing
+        if (!result.hasLandmarks) return Found.OtherPage
+        return Found.Button { found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
     }
 
     /**

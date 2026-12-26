@@ -22,6 +22,8 @@ internal sealed interface Scene {
         val keyboard: Bounds?,
         /** The window of the other app in use, when [standing] is [Standing.BESIDE]. */
         val inUse: Bounds? = null,
+        /** Another app is on screen next to this one, whichever is in use. */
+        val hasNeighbour: Boolean = false,
     ) : Scene
 }
 
@@ -85,6 +87,9 @@ internal object SceneReader {
         focused,
         // A thin bar, such as the one shown with a physical keyboard, isn't typing.
         keyboard = windows.firstOrNull { it.kind == WindowKind.KEYBOARD && it.bounds.height * 10 > bounds.height }?.bounds,
+        hasNeighbour = windows.any {
+            it.kind == WindowKind.APP && !it.pictureInPicture && it.packageName != packageName && !it.bounds.isEmpty && !it.isUnder(this)
+        },
     )
 
     /** Mostly hidden by [other]. Someone with a small pop-up window over the app is still using it. */

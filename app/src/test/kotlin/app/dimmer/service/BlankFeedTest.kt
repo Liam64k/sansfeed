@@ -107,15 +107,58 @@ class BlankFeedTest {
     }
 
     @Test fun `losing it while scrolling never shows it`() {
-        val h = onFeed()
+        val h = Harness(blocked(INSTAGRAM_FEED))
+        h.phone.screen = pageWith("sticky_header_list")
+        h.phone.sections = listOf(FEED)
+        h.start(); h.open(); h.play(6_000)
         h.cover.log.clear()
         repeat(20) {
             h.show(); h.play(1_000)
-            h.phone.hasGaps = it % 2 == 0
             h.show(FEED); h.play(300)
-            h.phone.hasGaps = false
         }
         assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+    }
+
+    @Test fun `reads that are cut short, have gaps or fail don't show it`() {
+        val reasons = mapOf<String, (Harness, Boolean) -> Unit>(
+            "cut short" to { h, bad -> h.phone.complete = !bad },
+            "gaps" to { h, bad -> h.phone.hasGaps = bad },
+            "failed" to { h, bad -> h.phone.readable = !bad },
+        )
+        for ((why, set) in reasons) {
+            val h = onFeed()
+            h.cover.log.clear()
+            repeat(10) {
+                set(h, true); h.show(); h.play(900)
+                set(h, false); h.show(FEED); h.play(300)
+            }
+            assertTrue("$why: ${h.cover.log}", h.cover.log.isEmpty())
+        }
+    }
+
+    @Test fun `it isn't gone when only Android's copy lacks it for a moment`() {
+        val h = onFeed()
+        h.cover.log.clear()
+        h.phone.sectionsRemembered = emptyList()
+        h.play(5_000)
+        assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+    }
+
+    @Test fun `on another known page it goes with the first read, on any other page with the second`() {
+        for (still in listOf(false, true)) {
+            val known = onFeed()
+            if (still) known.pass(20_000) else known.play(1_030)
+            known.show(REELS); known.pass(250)
+            val times = mutableListOf<Long>()
+            assertTrue("still: $still", known.cover.areas.isEmpty())
+            val unknown = onFeed()
+            if (still) unknown.pass(20_000) else unknown.play(1_030)
+            unknown.show()
+            val from = unknown.now()
+            while (unknown.cover.areas.isNotEmpty() && unknown.now() < from + 5_000) unknown.pass(10)
+            times += unknown.now() - from
+            assertTrue("still: $still: $times", times.max() <= 360)
+        }
     }
 
     // Reels stands for a slow page that is covered.

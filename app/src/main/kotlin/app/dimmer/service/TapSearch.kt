@@ -1,30 +1,53 @@
 package app.dimmer.service
 
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapTarget
+import app.dimmer.core.screen.within
+
+/** The names of the large elements on a page. When one is gone, another page has opened. */
+internal fun ScreenSnapshot.landmarks(): Set<String> = buildSet {
+    val waiting = ArrayDeque(listOf(root))
+    while (waiting.isNotEmpty()) {
+        val node = waiting.removeLast()
+        if (!node.visible) continue
+        if (node.bounds.fillsMostOf(window)) node.viewId?.let(::add)
+        waiting += node.children
+    }
+}
+
+private fun Bounds.fillsMostOf(window: Bounds) = window.shareIn(within(window)) > 0.5
 
 /** Finds an element again that a rule found in a copy of the screen. */
 internal class TapSearch(private val now: () -> Long) {
 
-    /** Null when nothing that can be pressed is exactly like [target], in the same place. */
-    fun <N : UiNode> find(top: N, target: TapTarget): N? {
+    /** [node] is null when nothing that can be pressed is exactly like the target, in the same place. */
+    class Result<N>(val node: N?, val hasLandmarks: Boolean)
+
+    fun <N : UiNode> find(top: N, target: TapTarget, landmarks: Set<String> = emptySet(), window: Bounds = top.bounds): Result<N> {
+        var found: N? = null
+        val missing = landmarks.toMutableSet()
+        fun result() = Result(found, missing.isEmpty())
         val stopAt = now() + MOST_MILLIS
         var level = listOf<UiNode>(top)
         var asked = 0
         while (level.isNotEmpty()) {
             val next = mutableListOf<UiNode>()
             for (node in level) {
-                if (++asked > MOST_NODES || now() >= stopAt) return null
+                if (++asked > MOST_NODES || now() >= stopAt) return result()
                 if (!node.visible) continue
+                if (missing.isNotEmpty() && node.bounds.fillsMostOf(window)) missing -= node.resourceName?.substringAfter(":id/").orEmpty()
                 @Suppress("UNCHECKED_CAST") // A node's children are of its own kind.
-                if (node.isLike(target) && target.label.let { it == null || node.says(it) }) return node as N
+                if (found == null && node.isLike(target) && target.label.let { it == null || node.says(it) }) found = node as N
+                if (found != null && missing.isEmpty()) return result()
                 for (index in 0 until node.childCount) {
-                    if (next.size >= MOST_NODES || now() >= stopAt) return null
+                    if (next.size >= MOST_NODES || now() >= stopAt) return result()
                     node.child(index)?.let(next::add)
                 }
             }
             level = next
         }
-        return null
+        return result()
     }
 
     private fun UiNode.isLike(target: TapTarget) = bounds == target.bounds && clickable && className == target.className &&

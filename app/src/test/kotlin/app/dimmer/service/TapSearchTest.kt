@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.TapTarget
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -30,7 +31,7 @@ class TapSearchTest {
     private val target = TapTarget("following_tab", "android.widget.TextView", place)
     private fun tab(clickable: Boolean = true, visible: Boolean = true, name: String? = "$INSTAGRAM:id/following_tab", bounds: Bounds = place, className: String? = "android.widget.TextView") =
         Node(name, bounds, clickable = clickable, visible = visible, className = className)
-    private fun find(top: Node, target: TapTarget = this.target) = TapSearch { now }.find(top, target)
+    private fun find(top: Node, target: TapTarget = this.target) = TapSearch { now }.find(top, target).node
     private fun page(vararg nodes: Node?, visible: Boolean = true) = Node("root", SCREEN, listOf(Node(), Node(children = nodes.toList())), visible = visible)
 
     @Test fun `the same element is found, however deep and next to missing ones`() {
@@ -55,6 +56,18 @@ class TapSearchTest {
         )
         for ((what, other) in others) assertNull(what, find(page(other)))
         assertNull(find(page()))
+    }
+
+    @Test fun `a landmark counts when it is large and visible, also after the button`() {
+        val video = Bounds(0, 100, 1080, 2200)
+        fun pager(bounds: Bounds = video, visible: Boolean = true) = Node("$INSTAGRAM:id/pager", bounds, visible = visible)
+        fun has(vararg nodes: Node) = TapSearch { now }.find(page(*nodes), target, setOf("pager"), SCREEN).also { assertSame(nodes[0], it.node) }.hasLandmarks
+        assertTrue(has(tab(), pager()))
+        assertTrue(has(tab(), Node(children = listOf(pager()))))
+        assertFalse(has(tab()))
+        assertFalse(has(tab(), pager(visible = false)))
+        assertFalse("Swiped out of sight", has(tab(), pager(Bounds(1080, 100, 2160, 2200))))
+        assertFalse(has(tab(), pager(Bounds(0, 100, 500, 600))))
     }
 
     @Test fun `what is inside something invisible can't be pressed`() {

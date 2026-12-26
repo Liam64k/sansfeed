@@ -77,13 +77,25 @@ class HiddenButtonTest {
         assertEquals(listOf(CoverStyle.GUARD), h.cover.areas.map { it.style })
         h.cover.log.clear()
         repeat(10) {
+            h.phone.hasGaps = true
             h.show(FEED); h.play(700)
+            h.phone.hasGaps = false
             h.show(FEED, REELS_BUTTON); h.play(700)
         }
         assertTrue("${h.cover.log}", h.cover.log.isEmpty())
         assertEquals(listOf("recover", "on"), h.grey.log)
         h.open(LAUNCHER); h.pass(0)
         assertEquals("Counts for the feed", 19_000L, h.usage.of(Section.INSTAGRAM_FEED))
+    }
+
+    @Test fun `hidden or guarded, it takes no touches on a page without the button`() {
+        for (settings in listOf(hidden(), blocked(INSTAGRAM_REELS))) for (page in listOf(emptyList(), listOf(FEED))) {
+            val h = Harness(settings)
+            h.phone.screen = pageWith("pager")
+            h.openWithButton()
+            h.show(*page.toTypedArray()); h.play(360)
+            assertTrue("$page", h.cover.areas.isEmpty())
+        }
     }
 
     @Test fun `hidden or guarded, it is back at once after the shade and a dialog`() {

@@ -18,19 +18,28 @@ internal interface Phone {
     /** The visit has ended, so nothing remembered about the app's screen may be used again. */
     fun forgetScreen(packageName: String)
 
-    fun back()
+    /** False if Android refused. */
+    fun back(): Boolean
 
-    /** Leaves the app for the phone's home screen. */
-    fun home()
+    /** Leaves the app for the phone's home screen. In split screen that closes both halves. False if Android refused. */
+    fun home(): Boolean
 
     /**
-     * Finds [target] in [window] if it is still there, unchanged and in the same place. Runs away from the main
-     * thread. What it gives presses it, on the main thread, and is false if the app wouldn't take the press.
+     * Finds [target] in [window] if it is still there, unchanged and in the same place, and [landmarks] as well.
+     * Runs away from the main thread.
      */
-    fun find(window: AppWindow, target: TapTarget): (() -> Boolean)?
+    fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found
 
     /** False if Android refused, so it has to be asked again. */
     fun listen(level: Listening): Boolean
+}
+
+internal sealed interface Found {
+    /** [press] runs on the main thread and is false if the app wouldn't take it. */
+    class Button(val press: () -> Boolean) : Found
+    data object Nothing : Found
+    /** A landmark is gone, so this is another page than the one that was read. */
+    data object OtherPage : Found
 }
 
 /** How much a list of windows may rely on what Android remembers in this process. */

@@ -39,9 +39,11 @@ internal class Sighting(
     val fresh: Boolean = false,
     /** It has as much on it as a real page, not only a logo or a spinner. */
     val isFull: Boolean = false,
+    /** What makes this page another one than the next. */
+    val landmarks: Set<String> = emptySet(),
 ) {
     val provesAbsence: Boolean get() = complete && !hasGaps
-    val hasPage: Boolean get() = detections.any { it.section.kind == SectionKind.PAGE }
+    val pages: Set<Section> get() = detections.map { it.section }.filterTo(mutableSetOf()) { it.kind == SectionKind.PAGE }
 }
 
 /** One stay in a section, however often the detector loses sight of it for a moment. */
@@ -63,16 +65,26 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     /** The first of those from [after] on. */
     fun firstFreshFind(after: Long): Long? = freshFinds.firstOrNull { it >= after }
     fun interrupted() = freshFinds.clear()
+    /** The pages and landmarks that were there when it was last found. */
+    var pages = emptySet<Section>()
+        private set
+    var landmarks = emptySet<String>()
+        private set
+    /** How often its landmarks were gone when something should be pressed. */
+    var pageGone = 0
     /** Since the page was last away. */
     var homeTried = false
     /** How often it seemed to be away without another page that is known. The detector may only have lost it. */
     private var doubtfulReturns = 0
     var backTries = 0
+    /** How often Android wouldn't press Back, and the phone's Home since that last worked. */
+    var backRefusals = 0
+    var homeRefusals = 0
     /** Not before this. */
     var phoneHomeAgainAt = 0L
     fun nextExit(hasHomeButton: Boolean): Exit = when {
         hasHomeButton && !homeTried -> Exit.HOME_BUTTON
-        backTries < arrival.mostBackTries -> Exit.BACK
+        backTries < arrival.mostBackTries && backRefusals < MOST_REFUSALS -> Exit.BACK
         else -> Exit.PHONE_HOME
     }
     /** How often the app's own way out was pressed. */
@@ -101,6 +113,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
             regionAt = sighting.endedAt
+            pages = sighting.pages
+            landmarks = sighting.landmarks
         }
         missingSince = null
         missingForSure = false
@@ -119,7 +133,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
 
     /** The user can be back within a moment, by swiping. That is answered with the Home button again, not with Back. */
     private fun homeWorked(sighting: Sighting) {
-        if (sighting.hasPage) doubtfulReturns = 0
+        if (sighting.pages.isNotEmpty()) doubtfulReturns = 0
         else if (!sighting.isFull || ++doubtfulReturns > MOST_DOUBTFUL_RETURNS) return
         homeTried = false
     }
@@ -133,6 +147,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
         const val MOST_TAPS = 3
+        const val MOST_REFUSALS = 3
         const val MOST_DOUBTFUL_RETURNS = 2
         const val MOST_FRESH_FINDS = 20
         /** For pages with gaps, where a missing section proves little. */
