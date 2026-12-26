@@ -47,9 +47,12 @@ sealed interface Done {
 
     data class SetUp(override val page: String, val agreed: Boolean) : Done
     data class Added(override val page: String) : Done
-    data class Removed(override val page: String, val app: SocialApp, val old: AppSettings) : Done
+    data class Removed(override val page: String) : Done
     data class DataRemoved(override val page: String) : Done
 }
+
+/** An app that was just removed and can still be put back. Two are never equal, even with the same settings. */
+class Removal(val app: SocialApp, val old: AppSettings)
 
 enum class Problem { NOT_SAVED, DATA_NOT_REMOVED }
 
@@ -130,6 +133,33 @@ class DimmerViewModel(
     /** Waits for whichever screen is there, so turning the phone during a save loses nothing. */
     val done: Flow<Done> = finished.receiveAsFlow()
 
+    private val _removal = MutableStateFlow<Removal?>(null)
+    /** Null once the time for Undo is over. Kept here, so turning the phone doesn't take it away. */
+    val removal: StateFlow<Removal?> = _removal.asStateFlow()
+
+    private fun offerUndo(removal: Removal) {
+        _removal.value = removal
+        viewModelScope.launch {
+            delay(ask(UNDO_MILLIS) { messageMillis(UNDO_MILLIS) })
+            endUndo(removal)
+        }
+    }
+
+    /** Leaves a newer removal alone. */
+    fun endUndo(removal: Removal) {
+        _removal.compareAndSet(removal, null)
+    }
+
+    /** For when putting it back would no longer be right. */
+    fun endUndo() {
+        _removal.value = null
+    }
+
+    fun undo(removal: Removal) {
+        endUndo(removal)
+        save { update { SettingsEdits.putBack(it, removal.app, removal.old) } }
+    }
+
     /** Called each time the user comes back, because all of this can change in Android's own settings. */
     fun refresh() {
         asked.value = asked.value?.copy(accessOn = ask(false) { accessOn() })
@@ -187,10 +217,11 @@ class DimmerViewModel(
         } catch (_: Exception) {
             // The app is gone, which is what was asked. An unlock left behind ends by itself within the hour.
         }
-        old?.let { Done.Removed(page, app, it) }
+        old?.let {
+            offerUndo(Removal(app, it))
+            Done.Removed(page)
+        }
     }
-
-    fun putBack(app: SocialApp, old: AppSettings) = save { update { SettingsEdits.putBack(it, app, old) } }
 
     fun setPaused(paused: Boolean) = save { update { it.copy(enabled = !paused) } }
 
@@ -246,6 +277,7 @@ class DimmerViewModel(
     private companion object {
         const val LOADING_MILLIS = 3_000L
         const val LONGEST_RETRY_MILLIS = 60_000L
+        const val UNDO_MILLIS = 10_000L
 
         fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
             GreyscaleAvailability.READY -> GreyStatus.READY

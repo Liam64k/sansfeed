@@ -98,6 +98,7 @@ class DimmerViewModelTest {
         override fun installedIcons(): Map<SocialApp, ImageBitmap> = answer(emptyMap())
         override fun accessOn() = answer(true)
         override fun greyscaleAllowed() = answer(allowed)
+        override fun messageMillis(millis: Long) = answer(millis)
         override val today = MutableStateFlow(100L)
     }
 
@@ -167,7 +168,7 @@ class DimmerViewModelTest {
         val done = collected(model.done)
         model.remove("page", SocialApp.INSTAGRAM)
         assertEquals(listOf("revoke INSTAGRAM", "settings", "revoke INSTAGRAM"), log)
-        assertEquals(listOf<Done>(Done.Removed("page", SocialApp.INSTAGRAM, AppSettings())), done)
+        assertEquals(listOf<Done>(Done.Removed("page")), done)
         assertTrue(model.snapshot.value!!.settings.apps.isEmpty())
     }
 
@@ -186,8 +187,34 @@ class DimmerViewModelTest {
         val model = model()
         model.edit(SocialApp.INSTAGRAM, Edit.WaitSeconds(45))
         val newer = model.snapshot.value!!.settings
-        model.putBack(SocialApp.INSTAGRAM, AppSettings())
+        model.undo(Removal(SocialApp.INSTAGRAM, AppSettings()))
         assertEquals(newer, model.snapshot.value!!.settings)
+    }
+
+    @Test fun `a removal can be undone for ten seconds, whatever happens to the screen`() = test {
+        val model = model()
+        model.edit(SocialApp.INSTAGRAM, Edit.WaitSeconds(45))
+        val before = model.snapshot.value!!.settings
+        model.remove("page", SocialApp.INSTAGRAM)
+        advanceTimeBy(9_900)
+        val removal = model.removal.value!!
+        model.undo(removal)
+        assertEquals(before, model.snapshot.value!!.settings)
+        assertNull(model.removal.value)
+        // The time of the first one is over soon. It must not end the second.
+        model.remove("page", SocialApp.INSTAGRAM)
+        advanceTimeBy(5_000)
+        assertNotNull(model.removal.value)
+        advanceTimeBy(5_100)
+        assertNull(model.removal.value)
+        assertTrue(model.snapshot.value!!.settings.apps.isEmpty())
+    }
+
+    @Test fun `a removal that failed offers no undo`() = test {
+        val model = model()
+        failing = true
+        model.remove("page", SocialApp.INSTAGRAM)
+        assertNull(model.removal.value)
     }
 
     @Test fun `a second tap during a slow save does nothing`() = test {

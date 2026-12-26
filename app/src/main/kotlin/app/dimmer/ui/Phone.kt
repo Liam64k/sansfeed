@@ -39,6 +39,8 @@ interface PhoneInfo {
     fun accessOn(): Boolean
     /** True when Dimmer may change Android's modes, which is how it turns the screen grey. */
     fun greyscaleAllowed(): Boolean
+    /** How long a message with a button stays: [millis], or longer for people who told Android they need more time. */
+    fun messageMillis(millis: Long): Long
     /** The local calendar day as `LocalDate.toEpochDay`. Sends the new one when it changes, for whatever reason. */
     val today: Flow<Long>
 }
@@ -71,6 +73,11 @@ class Phone(private val context: Context) : PhoneInfo {
 
     override fun greyscaleAllowed(): Boolean =
         context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
+
+    override fun messageMillis(millis: Long): Long =
+        context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(
+            millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+        )?.toLong() ?: millis
 
     override val today: Flow<Long> = callbackFlow {
         val receiver = object : BroadcastReceiver() {

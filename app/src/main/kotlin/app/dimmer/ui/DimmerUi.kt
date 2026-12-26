@@ -137,26 +137,30 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 }
                 is Done.Added -> {
                     // An Undo from before could be about one of these.
+                    model.endUndo()
                     messages.currentSnackbarData?.dismiss()
                     leave(done.page)
                 }
-                is Done.Removed -> {
-                    leave(done.page)
-                    messages.currentSnackbarData?.dismiss()
-                    launch {
-                        val result = messages.showSnackbar(
-                            "${done.app.displayName} removed", "Undo", duration = SnackbarDuration.Long,
-                        )
-                        if (result == SnackbarResult.ActionPerformed) model.putBack(done.app, done.old)
-                    }
-                }
+                is Done.Removed -> leave(done.page)
                 is Done.DataRemoved -> {
                     // Undo would bring something back.
+                    model.endUndo()
                     messages.currentSnackbarData?.dismiss()
                     chosen = emptySet()
                     nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
                 }
             }
+        }
+    }
+
+    val removal by model.removal.collectAsStateWithLifecycle()
+    LaunchedEffect(removal) {
+        val shown = removal ?: return@LaunchedEffect
+        messages.currentSnackbarData?.dismiss()
+        // The view model ends it, so a screen built anew shows it only for the time that is left.
+        when (messages.showSnackbar("${shown.app.displayName} removed", "Undo", duration = SnackbarDuration.Indefinite)) {
+            SnackbarResult.ActionPerformed -> model.undo(shown)
+            SnackbarResult.Dismissed -> model.endUndo(shown)
         }
     }
 
