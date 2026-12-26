@@ -77,7 +77,7 @@ class RealPagesTest {
             val children = parent.children
             val movable = children.indices.filter { i ->
                 val child = children[i]
-                child.label != "tab" && !child.selected && child.children.none { it.selected }
+                child.label != "tab" && children.none { it.viewId == "tabs_bar_text_tab_view" } && !child.selected && child.children.none { it.selected }
             }
             val order = movable.shuffled(random).let { if (it == movable) movable.reversed() else it }
             val result = children.toMutableList()
@@ -221,7 +221,9 @@ class RealPagesTest {
         fun paged(vararg nodes: ScreenNode) = node("swipeable_tab_view_pager", body, *nodes)
         addPage("reels tab without a selected tab", app(paged(pager, bar), tabs("")), INSTAGRAM_REELS)
         addPage("reels under a stale home tab", app(paged(pager, bar), tabs("feed_tab")), INSTAGRAM_REELS)
-        addPage("inbox left visible under reels", app(paged(node("direct_inbox_action_bar", header), pager, bar), node("tab_bar", row(2211, 2337))), INSTAGRAM_REELS)
+        addPage("inbox kept beside reels in a hidden page", app(paged(pager, bar, node(null, Bounds(1080, 132, 1080, 2211), node("direct_inbox_action_bar", header), visible = false)),
+            node("tab_bar", row(2211, 2337))), INSTAGRAM_REELS)
+        addPage("inbox before its tab is selected", app(paged(pager, node("direct_inbox_action_bar", header)), tabs("feed_tab")))
         addPage("inbox over reels", app(paged(pager, node("direct_inbox_action_bar", header)), tabs("direct_tab")))
         addPage("reels halfway through a swipe", app(paged(pager.copy(bounds = Bounds(400, 132, 1480, 2179))), tabs("feed_tab")))
         addPage("home after a cold start", app(feed, tabs("")), INSTAGRAM_FEED, INSTAGRAM_SUGGESTED)
@@ -231,6 +233,9 @@ class RealPagesTest {
         addPage("shared story", app(story, node("sender_timestamp", row(200, 300))))
         addPage("story reply", app(story, node(null, row(1200, 1330), type = EDIT_TEXT)))
         addPage("explore", app(grid, search, explore), INSTAGRAM_EXPLORE)
+        addPage("explore with home selected", app(grid, search, home, node("sticky_header_list", Bounds(0, 132, -2160, 2211), visible = false)), INSTAGRAM_EXPLORE)
+        addPage("explore after a cold start", app(grid, search, tabs("")), INSTAGRAM_EXPLORE)
+        addPage("grid with the profile tab selected", app(grid, search, tabs("profile_tab")))
         addPage("search results", app(grid, explore, node("action_bar_search_edit_text", header, type = EDIT_TEXT)))
         addPage("back from search", app(grid, search, explore, node("action_bar_button_back", header)))
         val sheet = node("bottom_sheet_container", row(794, 2337))
@@ -269,6 +274,14 @@ class RealPagesTest {
             *Array(3) { node("tabs_bar_text_tab_view", Bounds(it * 200, 232, it * 200 + 200, 367), type = BUTTON, selected = it == on, clickable = true) }, type = LINEAR)))
         addPage("home tab", home(subs(0)), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
         addPage("subs tab", home(subs(1)))
+        fun pictureFirst(on: Int) = subs(on).edit { if (it.viewId == "tabs_bar_text_tab_view" && it.bounds.left == 0) it.copy(viewId = "image") else it }
+        addPage("home tab after a picture", home(pictureFirst(1)), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
+        addPage("subs tab after a picture", home(pictureFirst(2)))
+        // Android leaves the first tab out then, and the second is at the edge.
+        addPage("subs tab with home scrolled away", home(subs(1).edit {
+            if (it.viewId != "tabs_bar_text_tab_view") it
+            else it.copy(visible = it.bounds.left > 0, bounds = it.bounds.copy(left = it.bounds.left - 200, right = it.bounds.right - 200))
+        }))
         addPage("older subscriptions", home(node("mysubs_filter_bar", row(232, 367))))
         addPage("mini player", home(node("watch_player", Bounds(560, 1900, 1050, 2180))), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
         addPage("shelf", home(node("reel_recycler", row(700, 1400)), node("reel_time_bar", PHONE)), YOUTUBE_HOME, YOUTUBE_SUGGESTED)
