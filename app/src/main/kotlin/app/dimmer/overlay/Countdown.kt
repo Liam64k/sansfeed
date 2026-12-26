@@ -1,6 +1,7 @@
 package app.dimmer.overlay
 
 import app.dimmer.core.engine.Action
+import app.dimmer.core.model.SocialApp
 
 /** A wait that started at [startedAt]. Times are milliseconds since boot, so clock changes don't matter. */
 internal data class Countdown(val waitSeconds: Int, val startedAt: Long) {
@@ -21,15 +22,44 @@ internal data class Countdown(val waitSeconds: Int, val startedAt: Long) {
 }
 
 /**
- * The countdown for [next], shown while [current] is up with [running]. A pause for the same app
- * and wait length carries on, even if it moves from a section to the whole app, so nobody waits
- * twice. Anything else starts fresh.
+ * Decides whether a pause carries on with an earlier countdown, so nobody waits twice.
+ *
+ * It carries on for the same app and wait length, also when the pause moves from a section to the
+ * whole app, and for [RESUME_MILLIS] after something else, such as a ringing call, made it go away.
+ * Time away doesn't count towards the wait. Times are milliseconds since boot.
  */
-internal fun countdownFor(
-    next: Action.ShowPause,
-    current: Action.ShowPause?,
-    running: Countdown?,
-    now: Long,
-): Countdown = running?.takeIf {
-    current != null && current.target.app == next.target.app && current.waitSeconds == next.waitSeconds
-} ?: Countdown(next.waitSeconds, now)
+internal class PauseTimer {
+    private class Run(val app: SocialApp, val countdown: Countdown, val hiddenAt: Long? = null)
+
+    private var run: Run? = null
+
+    fun shown(request: Action.ShowPause, now: Long): Countdown {
+        val app = request.target.app
+        val earlier = run?.takeIf {
+            it.app == app && it.countdown.waitSeconds == request.waitSeconds &&
+                (it.hiddenAt == null || now - it.hiddenAt <= RESUME_MILLIS)
+        }
+        val countdown = when {
+            earlier == null -> Countdown(request.waitSeconds, now)
+            earlier.hiddenAt == null -> earlier.countdown
+            else -> earlier.countdown.run { copy(startedAt = startedAt + (now - earlier.hiddenAt)) }
+        }
+        run = Run(app, countdown)
+        return countdown
+    }
+
+    /** The pause went away without a choice. */
+    fun interrupted(now: Long) {
+        val current = run ?: return
+        if (current.hiddenAt == null) run = Run(current.app, current.countdown, hiddenAt = now)
+    }
+
+    /** The user tapped Open or "Not now", so the next pause starts fresh. */
+    fun chosen() {
+        run = null
+    }
+
+    private companion object {
+        const val RESUME_MILLIS = 60_000L
+    }
+}
