@@ -102,6 +102,8 @@ internal class AppSession(
         var movedAt = 0L
         /** Counts the windows, pages and keyboards that opened. */
         var page = 0
+        /** When the last of those opened. */
+        val openings = ArrayDeque<Long>()
         /** Counts how often the phone was turned or resized. */
         var turn = 0
         var reading = false
@@ -403,6 +405,8 @@ internal class AppSession(
     /** Something new is opening. Android can go on remembering it as it was halfway. */
     private fun readAfresh(visit: Visit) {
         visit.openedAt = clock.elapsed()
+        visit.openings += visit.openedAt
+        if (visit.openings.size > CONSTANT_OPENINGS) visit.openings.removeFirst()
         visit.page++
         // Some apps report new windows all the time. The Home button is checked together with its page.
         if (!visit.pressingHome) visit.tapStands = false
@@ -1331,7 +1335,7 @@ internal class AppSession(
                 (read.page == visit.page || proof == Proof.SURE_DESPITE_GAPS) && read.detections.any { it.section == section } -> {
                     val quick = visit.freshTook <= QUICK_READ_MILLIS && clock.elapsed() - read.startedAt <= NORMAL_READ_MILLIS
                     visit.confirming = quick
-                    val second = if (proof == Proof.SURE_DESPITE_GAPS) secondReadFrom(visit, section) else null
+                    val second = if (proof == Proof.SURE_DESPITE_GAPS) secondReadFrom(visit, section, hasStayed(visit, read, section, !quick)) else null
                     requestRead(visit, maxOf(second ?: 0L, clock.elapsed() + if (quick) 0L else READ_EVERY_MILLIS), atOnce = true)
                 }
                 else -> requestRead(visit)
@@ -1363,10 +1367,8 @@ internal class AppSession(
         if (read.detections.none { it.section == section }) return false
         // On another page, or a while ago, it says nothing about what Back would leave.
         if (clock.elapsed() - read.endedAt >= COVER_LASTS_MILLIS) return false
-        // Some apps report new windows all the time, so that ends when every read goes on finding it.
-        val foundSince = maxOf(visit.sections[section]?.foundSince ?: read.startedAt, visit.settledAt)
         val isSlow = clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS
-        val stayed = proof != Proof.SURE && read.startedAt - foundSince >= if (isSlow) SURELY_STAYED_MILLIS else STAYED_MILLIS
+        val stayed = proof != Proof.SURE && hasStayed(visit, read, section, isSlow)
         if (read.page != visit.page && !stayed) return false
         // A gap can hide what makes it something else, such as a video from a message. That has no Home button in sight.
         if (read.hasGaps) when (proof) {
@@ -1379,7 +1381,7 @@ internal class AppSession(
             }
         }
         // For a moment a page can look like a blocked one, and Back would leave it.
-        if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section).let { it == null || read.startedAt < it }) return false
+        if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section, stayed).let { it == null || read.startedAt < it }) return false
         if (read.change == visit.change) return true
         if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
@@ -1392,8 +1394,19 @@ internal class AppSession(
     }
 
     /** A read from then on makes it certain that a page is there, after the one that found it first. */
-    private fun secondReadFrom(visit: Visit, section: Section): Long? =
-        visit.sections[section]?.firstFind(after = visit.settledAt)?.let { it + SECOND_READ_MILLIS }
+    private fun secondReadFrom(visit: Visit, section: Section, stayed: Boolean): Long? =
+        visit.sections[section]?.firstFind(after = if (stayed) visit.settledAt else lastPageStart(visit))?.let { it + SECOND_READ_MILLIS }
+
+    /**
+     * An app that reports new windows all the time would keep every page open. That ends when all reads have gone on
+     * finding the section for a while. Someone who goes to another page causes one or two of those reports.
+     */
+    private fun hasStayed(visit: Visit, read: Read, section: Section, isSlow: Boolean): Boolean {
+        val since = maxOf(visit.sections[section]?.foundSince ?: return false, visit.settledAt)
+        val isConstant = visit.openings.size == CONSTANT_OPENINGS &&
+            clock.elapsed() - visit.openings.first() <= if (isSlow) 2 * SURELY_STAYED_MILLIS else 2 * STAYED_MILLIS
+        return isConstant && read.startedAt - since >= if (isSlow) SURELY_STAYED_MILLIS else STAYED_MILLIS
+    }
 
     /** What was read before this may have been another page. */
     private fun lastPageStart(visit: Visit) = maxOf(visit.settledAt, visit.openedAt)
@@ -1480,6 +1493,7 @@ internal class AppSession(
         const val SETTLE_IN_APP_MILLIS = 400L
         const val SECOND_READ_MILLIS = 150L
         const val STAYED_MILLIS = 1_000L
+        const val CONSTANT_OPENINGS = 5
         /** When a slow page that never stops changing has shown the section for this long, they are surely still there. */
         const val SURELY_STAYED_MILLIS = 2_400L
         /** Two reads with gaps this far apart rarely miss the same thing by chance. */

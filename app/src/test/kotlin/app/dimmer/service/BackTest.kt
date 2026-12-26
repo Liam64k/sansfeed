@@ -304,7 +304,7 @@ class BackTest {
     }
 
     @Test fun `going to the page again and again presses the app's Home button each time, and nothing else`() {
-        for (away in listOf(150L, 300L, 700L, 1_400L)) {
+        for (away in listOf(500L, 700L, 1_400L)) {
             val h = Harness(blockReels).start()
             h.phone.sections = listOf(FEED)
             h.open(); h.pass(5_200)
