@@ -52,7 +52,8 @@ internal class AppSession(
     saves: CoroutineScope,
     private val readContext: CoroutineContext,
 ) {
-    private class Read(val snapshot: ScreenSnapshot?, val detections: List<Detection>, val startedAt: Long) {
+    /** @param change the number of the last change Android had reported when this read started. */
+    private class Read(val snapshot: ScreenSnapshot?, val detections: List<Detection>, val startedAt: Long, val change: Int) {
         val complete: Boolean get() = snapshot?.complete == true
     }
 
@@ -62,6 +63,12 @@ internal class AppSession(
 
         /** The last read of the window as it is now, or null after it changed. */
         var read: Read? = null
+        /** The one before [read], of the same window. */
+        var readBefore: Read? = null
+        /** Counts the changes Android reports inside the app. */
+        var change = 0
+        /** Counts how often the phone was turned or resized. */
+        var turn = 0
         var reading = false
         var nextRead: Job? = null
         var nextReadAt: Long? = null
@@ -146,15 +153,20 @@ internal class AppSession(
         }
     }
 
-    /** Something inside [packageName] changed. */
+    /** Something inside [packageName] changed. Android doesn't always say in which app. */
     fun onContent(packageName: String?) {
-        visit?.let { if (it.packageName == packageName) requestRead(it) }
+        if (stopped) return
+        val visit = visit ?: return
+        if (packageName != null && packageName != visit.packageName) return
+        visit.change++
+        requestRead(visit)
     }
 
     /** The phone was turned, folded or resized. Areas read before this are in the wrong place. */
     fun onScreenChanged() {
         if (stopped) return
         visit?.let {
+            it.turn++
             it.read = null
             hideCover(it)
             requestRead(it)
@@ -340,6 +352,8 @@ internal class AppSession(
         // Coming back into view asks for a new read.
         if (visit !== this.visit || here.standing == Standing.UNDER_SYSTEM || !needsScreen(visit)) return
         val startedAt = clock.elapsed()
+        val change = visit.change
+        val turn = visit.turn
         lastReadAt = startedAt
         visit.reading = true
         val read = try {
@@ -347,7 +361,7 @@ internal class AppSession(
                 phone.capture(here.window, fresh = startedAt < visit.settledAt + FRESH_AFTER_BACK_MILLIS) { isActive }
                     ?.let { shot ->
                         val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
-                        Read(snapshot, graph.detector.detect(snapshot).filter { it.section.app == visit.app }, startedAt)
+                        Read(snapshot, graph.detector.detect(snapshot).filter { it.section.app == visit.app }, startedAt, change)
                     }
             }
         } catch (e: CancellationException) {
@@ -362,13 +376,16 @@ internal class AppSession(
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
-        // If the window moved meanwhile, look() has already asked for another read.
-        if ((visit.scene as? Scene.Here)?.window == here.window && needsScreen(visit)) accept(visit, read, startedAt, here.window.id)
+        // If the window moved or the phone was turned meanwhile, another read has already been asked for.
+        if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
+            accept(visit, read ?: Read(null, emptyList(), startedAt, change), here.window.id)
+        }
         if (again != null) requestRead(visit, again)
     }
 
-    private fun accept(visit: Visit, result: Read?, startedAt: Long, windowId: Int) {
-        if (result == null) {
+    private fun accept(visit: Visit, read: Read, windowId: Int) {
+        val snapshot = read.snapshot
+        if (snapshot == null) {
             visit.failedReads++
             // After a few tries, only when Android reports a change.
             if (visit.failedReads <= AFTER_FAILED_READS_MILLIS.size) requestRead(visit)
@@ -377,19 +394,18 @@ internal class AppSession(
         } else {
             visit.failedReads = 0
         }
-        val read = result ?: Read(null, emptyList(), startedAt)
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
+        visit.readBefore = visit.read
         visit.read = read
-        val snapshot = result?.snapshot
         if (snapshot != null) {
             visit.sections.update(
-                Sighting(read.detections, startedAt, windowId, read.complete, isScreen = snapshot.windowClass != null),
-            ) { section -> arrival(visit, section, startedAt) }
+                Sighting(read.detections, read.startedAt, windowId, read.complete, isScreen = snapshot.windowClass != null),
+            ) { section -> arrival(visit, section, read.startedAt) }
             // A start screen with a logo isn't a place to go back to.
             if (snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
-                missing.forEach { visit.seenWithout.putIfAbsent(it, startedAt) }
+                missing.forEach { visit.seenWithout.putIfAbsent(it, read.startedAt) }
             }
         }
         if (snapshot != null) {
@@ -613,6 +629,7 @@ internal class AppSession(
         val now = clock.elapsed()
         val read = visit.read
         if (!justRead || read == null || read.startedAt < visit.settledAt) return requestRead(visit, visit.settledAt)
+        if (!stillThere(visit, read, back.section)) return requestRead(visit)
         // Back would only close the keyboard. Closing it changes the scene, which leads here again.
         if (scene.keyboard != null) return
         // The pause that was just taken down can still have the focus.
@@ -630,6 +647,17 @@ internal class AppSession(
             delay(SETTLE_MILLIS)
             requestRead(visit)
         }
+    }
+
+    /**
+     * The app may have changed while it was being read, so then the next read has to find the section as well. Waiting
+     * for a read without any change would take forever, because a playing video reports one all the time.
+     */
+    private fun stillThere(visit: Visit, read: Read, section: Section): Boolean {
+        if (read.change == visit.change) return true
+        val before = visit.readBefore ?: return false
+        return before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
+            before.detections.any { it.section == section }
     }
 
     // The pause screen's buttons
@@ -722,6 +750,7 @@ internal class AppSession(
         const val STEADY_AFTER_READS = 10
         val AFTER_FAILED_READS_MILLIS = listOf(500L, 1_000L, 2_000L, 5_000L)
         val FIRST_READS_MILLIS = listOf(300L, 1_000L)
+        const val CONFIRM_WITHIN_MILLIS = 1_500L
         const val UNCLEAR_LASTS_MILLIS = 2_000L
         const val FOCUS_WAIT_MILLIS = 1_000L
         const val FOCUS_CHECK_MILLIS = 100L

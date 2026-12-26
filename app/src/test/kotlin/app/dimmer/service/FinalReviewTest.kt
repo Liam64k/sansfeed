@@ -215,4 +215,51 @@ class FinalReviewTest {
             assertNotNull(pause.showing)
         }
     }
+
+    @Test fun newerContentInvalidatesBackEvenWithTheSameWindowId() {
+        with(beforeReels()) {
+            phone.duringRead = {
+                phone.duringRead = {}
+                show() // The reader already copied Reels. The same activity now shows messages.
+            }
+            show(REELS)
+            pass(500)
+            assertEquals(0, phone.backs)
+        }
+    }
+
+    @Test fun configurationChangeInvalidatesAnInFlightReadEvenAtTheSameSize() {
+        with(beforeReels()) {
+            phone.duringRead = {
+                phone.duringRead = {}
+                phone.sections = emptyList()
+                session.onScreenChanged()
+            }
+            show(REELS)
+            pass(500)
+            assertEquals(0, phone.backs)
+        }
+    }
+
+    @Test fun nullPackageExitFromShortVideoDoesNotStrandGreyscale() {
+        with(Harness(AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)).start()) {
+            phone.sections = listOf(REELS)
+            open()
+            pass(2000)
+            assertTrue(grey.on)
+            phone.sections = emptyList()
+            session.onContent(null)
+            pass(5000)
+            assertFalse(grey.on)
+        }
+    }
+
+    @Test fun `a video that changes all the time is still left`() {
+        with(beforeReels()) {
+            phone.duringRead = { session.onContent(INSTAGRAM) }
+            phone.onBack = { phone.sections = emptyList() }
+            show(REELS); play(1_000)
+            assertEquals(1, phone.backs)
+        }
+    }
 }
