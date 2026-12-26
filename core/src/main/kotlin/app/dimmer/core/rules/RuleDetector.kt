@@ -25,7 +25,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
             entry.rules.firstOrNull { screen.matches(it, unless) }
                 ?.let { rule ->
                     val region = when {
-                        rule.region != null -> screen.region(rule.region)
+                        rule.region != null -> screen.region(rule.region, button = entry.section.kind == SectionKind.BUTTON)
                         // Pages that fill the screen. When Back is no way out, all of it is covered.
                         rule.escape == Escape.GO_BACK -> snapshot.window
                         else -> null
@@ -78,8 +78,9 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         return rule.all.all { find(it).any() } && unless.none { find(it).any() }
     }
 
-    fun region(rule: RegionRule): Bounds? {
-        val area = find(rule.of).map { it.area }.maxByOrNull { it.width.toLong() * it.height } ?: return null
+    fun region(rule: RegionRule, button: Boolean): Bounds? {
+        val largest = find(rule.of).maxByOrNull { it.area.width.toLong() * it.area.height } ?: return null
+        val area = if (button) pressable(largest) else largest.area
         var top = area.top
         var bottom = area.bottom
         for (match in rule.below) top = maxOf(top, find(match).maxOfOrNull { it.area.bottom } ?: return null)
@@ -92,6 +93,11 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         }
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
     }
+
+    /** All of the button that [found] is, or is the name or icon of. Never the whole bar, which can take presses as well. */
+    private fun pressable(found: Element): Bounds =
+        generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.area
+            ?.takeIf { isSmall(it) && it.width <= WIDEST_BUTTON * window.width } ?: found.area
 
     fun isSmall(area: Bounds): Boolean =
         area.width.toLong() * area.height <= LARGEST_BUTTON * window.width * window.height
@@ -147,5 +153,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     private companion object {
         /** Share of the window. */
         const val LARGEST_BUTTON = 0.1
+        /** Share of the window's width. */
+        const val WIDEST_BUTTON = 0.35
     }
 }
