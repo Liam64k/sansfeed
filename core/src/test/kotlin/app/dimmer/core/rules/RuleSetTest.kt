@@ -1,7 +1,6 @@
 package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
-import app.dimmer.core.model.SocialApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -16,13 +15,23 @@ class RuleSetTest {
         assertThrows(IllegalArgumentException::class.java) { RuleSet.parse(json) }
     }
 
-    @Test fun `bundled rules cover the first four apps`() {
-        for (app in listOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE, SocialApp.TIKTOK, SocialApp.FACEBOOK))
-            app.sections.forEach { assertTrue(it.name, bundled.supports(it)) }
+    @Test fun `bundled rules cover the main pages of the first four apps`() {
+        for (section in listOf(
+            Section.INSTAGRAM_FEED, Section.INSTAGRAM_REELS, Section.INSTAGRAM_EXPLORE, Section.INSTAGRAM_STORIES,
+            Section.YOUTUBE_HOME, Section.YOUTUBE_SHORTS, Section.TIKTOK_FEED,
+            Section.FACEBOOK_FEED, Section.FACEBOOK_REELS, Section.FACEBOOK_STORIES,
+        )) assertTrue(section.name, bundled.supports(section))
     }
 
     @Test fun `sections without a safe marker have no rule, so the app can leave them out`() = assertEquals(
-        setOf(Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_HOME),
+        setOf(
+            Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_HOME,
+            // Added in version 2, without a rule so far.
+            Section.INSTAGRAM_SUGGESTED, Section.INSTAGRAM_REELS_BUTTON, Section.INSTAGRAM_LIVE, Section.INSTAGRAM_SHOP,
+            Section.TIKTOK_SUGGESTED, Section.TIKTOK_EXPLORE, Section.TIKTOK_LIVE, Section.TIKTOK_SHOP,
+            Section.YOUTUBE_SHORTS_BUTTON, Section.SNAPCHAT_SPOTLIGHT_BUTTON, Section.SNAPCHAT_DISCOVER, Section.SNAPCHAT_MAP,
+            Section.FACEBOOK_REELS_BUTTON, Section.FACEBOOK_MARKETPLACE, Section.THREADS_SUGGESTED,
+        ),
         Section.entries.filterNot { bundled.supports(it) }.toSet(),
     )
 
@@ -37,6 +46,29 @@ class RuleSetTest {
         assertFalse(plain.supports(Section.INSTAGRAM_FEED))
         assertFalse(plain.isProven(Section.INSTAGRAM_FEED))
         assertTrue(RuleSet.parse(file(rule, extra = """"proven":true,""")).isProven(Section.INSTAGRAM_REELS))
+    }
+
+    @Test fun `a rule that taps says what to tap, and no other rule does`() {
+        val all = "\"all\":[{\"ids\":[\"a\"]}]"
+        val region = "\"region\":{\"of\":{\"ids\":[\"a\"]}}"
+        val tap = "\"tap\":{\"ids\":[\"b\"]}"
+        assertTrue(RuleSet.parse(file("{\"escape\":\"TAP\",$all,$region,$tap}", section = "instagram_suggested")).supports(Section.INSTAGRAM_SUGGESTED))
+        rejects(file("{\"escape\":\"TAP\",$all,$region}", section = "instagram_suggested"))
+        rejects(file("{\"escape\":\"COVER\",$all,$region,$tap}", section = "instagram_suggested"))
+        rejects(file("{\"escape\":\"GO_BACK\",$all,$tap}", section = "instagram_suggested"))
+        // What to tap is checked like any other matcher.
+        for (vague in listOf("{}", "{\"ids\":[\"\"]}", "{\"index\":1}", "{\"ids\":[\"b\"],\"minTop\":70}"))
+            rejects(file("{\"escape\":\"TAP\",$all,$region,\"tap\":$vague}", section = "instagram_suggested"))
+    }
+
+    @Test fun `a button can only be covered`() {
+        fun rule(escape: String, more: String) = "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}]$more}"
+        val cover = rule("COVER", ",\"region\":{\"of\":{\"ids\":[\"a\"]}}")
+        assertTrue(RuleSet.parse(file(cover, section = "instagram_reels_button")).supports(Section.INSTAGRAM_REELS_BUTTON))
+        rejects(file(rule("COVER", ""), section = "instagram_reels_button"))
+        rejects(file(rule("GO_BACK", ""), section = "instagram_reels_button"))
+        rejects(file(rule("TAP", ",\"tap\":{\"ids\":[\"b\"]}"), section = "instagram_reels_button"))
+        rejects(file("$cover,${rule("GO_BACK", "")}", section = "instagram_reels_button"))
     }
 
     @Test fun `mistakes in a rule file are refused`() {

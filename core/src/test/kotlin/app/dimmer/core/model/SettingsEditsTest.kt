@@ -3,21 +3,25 @@ package app.dimmer.core.model
 import app.dimmer.core.model.Section.*
 import app.dimmer.core.model.SectionMode.*
 import app.dimmer.core.model.SocialApp.*
-import app.dimmer.core.rules.RuleSet
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsEditsTest {
-    private val supports = RuleSet.bundled()::supports
+    /** Fixed here, so that new rules don't change what these tests mean. */
+    private val hidden = setOf(X_EXPLORE, X_VIDEOS, REDDIT_POPULAR, THREADS_HOME, SNAPCHAT_SPOTLIGHT_BUTTON)
+    private val supports = { section: Section -> section !in hidden }
     private val none = DimmerSettings()
     private fun with(vararg apps: SocialApp) = SettingsEdits.addApps(none, apps.toList(), supports)
-    private val videos = SectionGroup.all.single { it.displayName == SectionGroup.SHORT_VIDEOS }
     private fun group(name: String) = SectionGroup.all.single { it.displayName == name }
+    private val videos = group(SectionGroup.SHORT_VIDEOS)
+    private val suggested = group(SectionGroup.SUGGESTED)
+    private val buttons = group(SectionGroup.BUTTONS)
     private fun DimmerSettings.of(app: SocialApp) = apps.getValue(app)
+    private fun DimmerSettings.set(section: Section, mode: SectionMode) = SettingsEdits.setSection(this, section, mode)
+    private fun DimmerSettings.set(group: SectionGroup, mode: SectionMode) = SettingsEdits.setGroup(this, group, mode, supports)
 
     // Defaults
 
@@ -27,18 +31,13 @@ class SettingsEditsTest {
             for (section in app.sections) {
                 assertEquals(section.name, if (section.isShortVideo) BLOCK else ALLOW, defaults.modeOf(section))
             }
-            assertFalse(app.name, defaults.waitBeforeOpening)
-            assertNull(app.name, defaults.dailyLimitMinutes)
             assertEquals(app.name, GreyscaleMode.OFF, defaults.greyscale)
         }
     }
 
-    @Test fun `TikTok starts with a wait and its feed allowed`() {
-        val defaults = SettingsEdits.defaultsFor(TIKTOK, supports)
-        assertEquals(ALLOW, defaults.modeOf(TIKTOK_FEED))
-        assertTrue(defaults.waitBeforeOpening)
-        assertEquals(10, defaults.waitSeconds)
-        assertEquals(30, defaults.unlockMinutes)
+    @Test fun `TikTok starts with following only and its feed allowed`() {
+        assertEquals(AppSettings(mapOf(TIKTOK_SUGGESTED to BLOCK)), SettingsEdits.defaultsFor(TIKTOK, supports))
+        assertEquals("not when that can't be recognised", AppSettings(), SettingsEdits.defaultsFor(TIKTOK) { it != TIKTOK_SUGGESTED })
     }
 
     // Adding and removing
@@ -50,32 +49,34 @@ class SettingsEditsTest {
     }
 
     @Test fun `adding an app again keeps its settings`() {
-        val s = SettingsEdits.setSection(with(INSTAGRAM), INSTAGRAM_REELS, WAIT)
+        val s = with(INSTAGRAM).set(INSTAGRAM_REELS, ALLOW)
         assertSame(s, SettingsEdits.addApps(s, listOf(INSTAGRAM), supports))
     }
 
     @Test fun `a new app copies what all current apps share`() {
-        val s = SettingsEdits.editAll(SettingsEdits.setGroup(with(INSTAGRAM, YOUTUBE), videos, WAIT, supports)) {
-            it.copy(waitBeforeOpening = true, waitSeconds = 20, unlockMinutes = 15,
-                greyscale = GreyscaleMode.WHOLE_APP, dailyLimitMinutes = 60)
-        }
+        val s = SettingsEdits.setGreyscaleEverywhere(
+            with(INSTAGRAM, YOUTUBE).set(videos, ALLOW).set(group("Home feed"), BLOCK).set(buttons, BLOCK),
+            GreyscaleMode.WHOLE_APP, supports,
+        )
         val added = SettingsEdits.addApps(s, listOf(FACEBOOK), supports).of(FACEBOOK)
-        assertEquals(AppSettings(mapOf(FACEBOOK_REELS to WAIT), true, 20, 15, GreyscaleMode.WHOLE_APP, 60), added)
+        assertEquals(AppSettings(mapOf(FACEBOOK_FEED to BLOCK, FACEBOOK_REELS_BUTTON to BLOCK), GreyscaleMode.WHOLE_APP), added)
+    }
+
+    @Test fun `a new app copies following only`() {
+        val s = with(INSTAGRAM, X).set(suggested, BLOCK)
+        assertEquals(BLOCK, SettingsEdits.addApps(s, listOf(THREADS), supports).of(THREADS).modeOf(THREADS_SUGGESTED))
     }
 
     @Test fun `a new app uses its defaults where current apps differ`() {
-        var s = SettingsEdits.setSection(with(INSTAGRAM, YOUTUBE), YOUTUBE_SHORTS, WAIT)
-        s = SettingsEdits.editApp(s, YOUTUBE) { it.copy(waitSeconds = 60, dailyLimitMinutes = 30, unlockMinutes = 5) }
-        s = SettingsEdits.editApp(s, INSTAGRAM) { it.copy(unlockMinutes = 5) }
-        val added = SettingsEdits.addApps(s, listOf(SNAPCHAT), supports).of(SNAPCHAT)
-        assertEquals(BLOCK, added.modeOf(SNAPCHAT_SPOTLIGHT))
-        assertEquals(10, added.waitSeconds)
-        assertNull(added.dailyLimitMinutes)
-        assertEquals("shared values are still copied", 5, added.unlockMinutes)
+        val s = SettingsEdits.editApp(with(INSTAGRAM, YOUTUBE).set(YOUTUBE_SHORTS, ALLOW).set(YOUTUBE_HOME, BLOCK), YOUTUBE) {
+            it.copy(greyscale = GreyscaleMode.WHOLE_APP)
+        }
+        assertEquals(SettingsEdits.defaultsFor(FACEBOOK, supports), SettingsEdits.addApps(s, listOf(FACEBOOK), supports).of(FACEBOOK))
     }
 
-    @Test fun `TikTok added later still starts with a wait and its feed allowed`() {
-        assertEquals(SettingsEdits.defaultsFor(TIKTOK, supports), SettingsEdits.addApps(with(INSTAGRAM), listOf(TIKTOK), supports).of(TIKTOK))
+    @Test fun `TikTok added later still starts with following only and its feed allowed`() {
+        val s = with(INSTAGRAM).set(group("Explore"), BLOCK)
+        assertEquals(SettingsEdits.defaultsFor(TIKTOK, supports), SettingsEdits.addApps(s, listOf(TIKTOK), supports).of(TIKTOK))
     }
 
     @Test fun `TikTok's own start does not spread to other apps`() {
@@ -92,18 +93,8 @@ class SettingsEditsTest {
         assertEquals(s, SettingsEdits.removeApp(s, INSTAGRAM))
     }
 
-    @Test fun `a new app copies every section group its apps share`() {
-        val s = SettingsEdits.setGroup(SettingsEdits.setGroup(with(INSTAGRAM, X), group("Home feed"), WAIT, supports), group("Stories"), BLOCK, supports)
-        val added = SettingsEdits.addApps(s, listOf(FACEBOOK, REDDIT), supports)
-        assertEquals(mapOf(FACEBOOK_REELS to BLOCK, FACEBOOK_FEED to WAIT, FACEBOOK_STORIES to BLOCK), added.of(FACEBOOK).sections)
-        assertEquals(WAIT, added.of(REDDIT).modeOf(REDDIT_HOME))
-        // Where they differ, the new app keeps its own start.
-        val mixed = SettingsEdits.setSection(s, X_HOME, BLOCK)
-        assertEquals(ALLOW, SettingsEdits.addApps(mixed, listOf(FACEBOOK), supports).of(FACEBOOK).modeOf(FACEBOOK_FEED))
-    }
-
     @Test fun `putting an app back never replaces newer settings`() {
-        val old = with(INSTAGRAM).of(INSTAGRAM).copy(waitSeconds = 60)
+        val old = with(INSTAGRAM).of(INSTAGRAM).copy(greyscale = GreyscaleMode.WHOLE_APP)
         assertEquals(old, SettingsEdits.putBack(none, INSTAGRAM, old).of(INSTAGRAM))
         val again = with(INSTAGRAM)
         assertSame(again, SettingsEdits.putBack(again, INSTAGRAM, old))
@@ -112,10 +103,8 @@ class SettingsEditsTest {
     // Sections without a rule
 
     @Test fun `a hidden section is never written`() {
-        val hidden = Section.entries.filterNot(supports)
-        assertTrue(hidden.isNotEmpty())
         var s = with(*SocialApp.entries.toTypedArray())
-        for (group in SectionGroup.all) s = SettingsEdits.setGroup(s, group, WAIT, supports)
+        for (group in SectionGroup.all) s = s.set(group, BLOCK)
         for (section in Section.entries) {
             assertEquals(section.name, section !in hidden, section in s.of(section.app).sections)
         }
@@ -155,89 +144,115 @@ class SettingsEditsTest {
 
     @Test fun `editing one app leaves the others`() {
         val before = with(INSTAGRAM, YOUTUBE)
-        val after = SettingsEdits.editApp(before, INSTAGRAM) { it.copy(dailyLimitMinutes = 45) }
-        assertEquals(45, after.of(INSTAGRAM).dailyLimitMinutes)
+        val after = SettingsEdits.editApp(before, INSTAGRAM) { it.copy(greyscale = GreyscaleMode.WHOLE_APP) }
+        assertEquals(GreyscaleMode.WHOLE_APP, after.of(INSTAGRAM).greyscale)
         assertEquals(before.of(YOUTUBE), after.of(YOUTUBE))
     }
 
     @Test fun `editing an app that is not added does not add it`() {
         val s = with(INSTAGRAM)
-        assertEquals(s, SettingsEdits.editApp(s, YOUTUBE) { it.copy(waitSeconds = 60) })
-        assertEquals(s, SettingsEdits.setSection(s, YOUTUBE_SHORTS, WAIT))
+        assertEquals(s, SettingsEdits.editApp(s, YOUTUBE) { it.copy(greyscale = GreyscaleMode.WHOLE_APP) })
+        assertEquals(s, s.set(YOUTUBE_SHORTS, BLOCK))
     }
 
-    @Test fun `every section mode can be set and undone`() {
+    @Test fun `a section can be blocked and allowed again`() {
         val start = with(INSTAGRAM)
-        for (mode in SectionMode.entries) {
-            assertEquals(mode, SettingsEdits.setSection(start, INSTAGRAM_STORIES, mode).of(INSTAGRAM).modeOf(INSTAGRAM_STORIES))
+        for (section in INSTAGRAM.sections.filterNot { it.isShortVideo }) {
+            val blocked = start.set(section, BLOCK)
+            assertEquals(section.name, BLOCK, blocked.of(INSTAGRAM).modeOf(section))
+            assertEquals(section.name, start, blocked.set(section, ALLOW))
         }
-        val undone = SettingsEdits.setSection(SettingsEdits.setSection(start, INSTAGRAM_STORIES, BLOCK), INSTAGRAM_STORIES, ALLOW)
-        assertEquals(start, undone)
     }
 
     @Test fun `short videos everywhere leaves other sections alone`() {
-        val start = SettingsEdits.setSection(with(INSTAGRAM, TIKTOK, THREADS), INSTAGRAM_STORIES, WAIT)
-        val s = SettingsEdits.setGroup(start, videos, BLOCK, supports)
-        assertEquals(BLOCK, s.of(INSTAGRAM).modeOf(INSTAGRAM_REELS))
+        val start = with(INSTAGRAM, TIKTOK, THREADS).set(INSTAGRAM_STORIES, BLOCK)
+        val s = start.set(videos, BLOCK)
         assertEquals(BLOCK, s.of(TIKTOK).modeOf(TIKTOK_FEED))
-        assertEquals(WAIT, s.of(INSTAGRAM).modeOf(INSTAGRAM_STORIES))
+        assertEquals(setOf(INSTAGRAM_REELS, INSTAGRAM_STORIES), s.of(INSTAGRAM).sections.keys)
         assertEquals(start.of(THREADS), s.of(THREADS))
+        val onlyButton = start.set(videos, ALLOW).set(buttons, BLOCK)
+        assertEquals("the button and the page are separate", setOf(INSTAGRAM_REELS_BUTTON, INSTAGRAM_STORIES), onlyButton.of(INSTAGRAM).sections.keys)
     }
 
     @Test fun `an all apps edit followed by a single app edit keeps the single app edit`() {
-        var s = SettingsEdits.editAll(with(INSTAGRAM, YOUTUBE)) { it.copy(waitSeconds = 30) }
-        s = SettingsEdits.setGroup(s, videos, WAIT, supports)
-        assertEquals(30, SettingsEdits.common(s) { it.waitSeconds })
-        assertEquals(setOf(WAIT), SettingsEdits.modesOf(s, videos, supports))
-
-        s = SettingsEdits.editApp(s, INSTAGRAM) { it.copy(waitSeconds = 5) }
-        s = SettingsEdits.setSection(s, INSTAGRAM_REELS, ALLOW)
-        assertEquals(5, s.of(INSTAGRAM).waitSeconds)
-        assertEquals(30, s.of(YOUTUBE).waitSeconds)
-        assertNull(SettingsEdits.common(s) { it.waitSeconds })
-        assertEquals(setOf(ALLOW, WAIT), SettingsEdits.modesOf(s, videos, supports))
-
-        s = SettingsEdits.editAll(s) { it.copy(waitSeconds = 20) }
-        assertEquals("a later All apps edit wins again", 20, SettingsEdits.common(s) { it.waitSeconds })
-        assertEquals("and touches nothing else", ALLOW, s.of(INSTAGRAM).modeOf(INSTAGRAM_REELS))
+        var s = with(INSTAGRAM, YOUTUBE).set(videos, BLOCK)
+        assertEquals(setOf(BLOCK), SettingsEdits.modesOf(s, videos, supports))
+        s = s.set(INSTAGRAM_REELS, ALLOW)
+        assertEquals(BLOCK, s.of(YOUTUBE).modeOf(YOUTUBE_SHORTS))
+        assertEquals(setOf(ALLOW, BLOCK), SettingsEdits.modesOf(s, videos, supports))
+        s = SettingsEdits.editAll(s) { it.copy(greyscale = GreyscaleMode.WHOLE_APP) }
+        assertEquals("a later edit touches nothing else", ALLOW, s.of(INSTAGRAM).modeOf(INSTAGRAM_REELS))
+        assertEquals(setOf(BLOCK), SettingsEdits.modesOf(s.set(videos, BLOCK), videos, supports))
     }
 
-    // Shared values
-
-    @Test fun `nothing is shared when there are no apps`() {
-        assertNull(SettingsEdits.common(none) { it.waitSeconds })
+    @Test fun `there are no modes without an app that has the section`() {
         assertTrue(SettingsEdits.modesOf(none, videos, supports).isEmpty())
         assertTrue(SettingsEdits.modesOf(with(THREADS), videos, supports).isEmpty())
     }
 
-    // Numbers and sections that make no sense
+    // Schedules
 
-    @Test fun `every offered choice is kept as it is`() {
-        for (wait in AppSettings.WAIT_SECONDS_CHOICES) for (unlock in AppSettings.UNLOCK_MINUTES_CHOICES)
-            for (limit in AppSettings.DAILY_LIMIT_CHOICES) {
-                val s = DimmerSettings(mapOf(X to AppSettings(waitSeconds = wait, unlockMinutes = unlock, dailyLimitMinutes = limit)))
-                assertEquals(s, SettingsEdits.valid(s))
-            }
+    @Test fun `schedules are added, replaced in place and removed by id`() {
+        val a = Schedule(1, setOf(Weekday.MONDAY))
+        val b = Schedule(2, setOf(Weekday.SUNDAY))
+        val both = SettingsEdits.putSchedule(SettingsEdits.putSchedule(none, a), b)
+        assertEquals(listOf(a, b), both.schedules)
+        val later = a.copy(start = 600)
+        assertEquals(listOf(later, b), SettingsEdits.putSchedule(both, later).schedules)
+        assertEquals(listOf(b), SettingsEdits.removeSchedule(both, 1).schedules)
+        assertEquals(both, SettingsEdits.removeSchedule(both, 3))
     }
 
-    @Test fun `while all data is being removed there are no apps and no choices`() = assertEquals(
-        DimmerSettings(removingData = true),
-        SettingsEdits.valid(with(X).copy(onboardingDone = true, accessibilityConsent = true, removingData = true)),
-    )
-
-    @Test fun `out of range numbers become the nearest choice`() {
-        fun fix(wait: Int, unlock: Int, limit: Int?) = SettingsEdits
-            .editApp(with(X), X) { it.copy(waitSeconds = wait, unlockMinutes = unlock, dailyLimitMinutes = limit) }.of(X)
-            .let { Triple(it.waitSeconds, it.unlockMinutes, it.dailyLimitMinutes) }
-        assertEquals(Triple(5, 5, null), fix(-1, 0, 0))
-        assertEquals(Triple(5, 5, null), fix(Int.MIN_VALUE, Int.MIN_VALUE, Int.MIN_VALUE))
-        assertEquals(Triple(60, 60, 240), fix(Int.MAX_VALUE, Int.MAX_VALUE, Int.MAX_VALUE))
-        assertEquals(Triple(15, 30, 15), fix(16, 40, 1))
+    @Test fun `a new schedule id is never one in use`() {
+        assertEquals(1, SettingsEdits.newScheduleId(none))
+        var s = none
+        repeat(3) { s = SettingsEdits.putSchedule(s, Schedule(SettingsEdits.newScheduleId(s))) }
+        assertEquals(3, s.schedules.map { it.id }.toSet().size)
+        val gap = SettingsEdits.removeSchedule(s, s.schedules[1].id)
+        assertTrue(SettingsEdits.newScheduleId(gap) !in gap.schedules.map { it.id })
     }
 
-    @Test fun `an app never keeps another app's sections`() {
-        val s = SettingsEdits.editAll(with(INSTAGRAM, YOUTUBE)) { it.copy(sections = mapOf(INSTAGRAM_REELS to WAIT)) }
-        assertEquals(mapOf(INSTAGRAM_REELS to WAIT), s.of(INSTAGRAM).sections)
+    @Test fun `a group in a schedule holds the sections of every app`() {
+        val on = SettingsEdits.setGroup(Schedule(1, sections = setOf(INSTAGRAM_STORIES)), videos, true)
+        assertEquals(videos.sections + INSTAGRAM_STORIES, on.sections)
+        assertEquals(setOf(INSTAGRAM_STORIES), SettingsEdits.setGroup(on, videos, false).sections)
+    }
+
+    @Test fun `changing apps leaves the schedules`() {
+        val s = SettingsEdits.putSchedule(with(INSTAGRAM), Schedule(1, apps = setOf(INSTAGRAM)))
+        assertEquals(s.schedules, SettingsEdits.removeApp(s, INSTAGRAM).schedules)
+        assertEquals(s.schedules, SettingsEdits.addApps(s, listOf(X), supports).schedules)
+    }
+
+    // Values that make no sense
+
+    @Test fun `schedule times outside the day become the nearest time`() {
+        fun fix(start: Int, end: Int) = SettingsEdits.putSchedule(none, Schedule(1, start = start, end = end)).schedules.single().let { it.start to it.end }
+        assertEquals(0 to 1439, fix(-1, 1440))
+        assertEquals(1439 to 0, fix(Int.MAX_VALUE, Int.MIN_VALUE))
+        assertEquals(0 to 1439, fix(0, 1439))
+        val saved = DimmerSettings(schedules = listOf(Schedule(1, start = 5000), Schedule(1), Schedule(2)))
+        assertEquals("an id is used once", listOf(Schedule(1, start = 1439), Schedule(2)), SettingsEdits.valid(saved).schedules)
+    }
+
+    @Test fun `an app never keeps another app's sections, nor a note that one is allowed`() {
+        val s = SettingsEdits.editAll(with(INSTAGRAM, YOUTUBE)) { it.copy(sections = mapOf(INSTAGRAM_REELS to BLOCK, YOUTUBE_HOME to ALLOW)) }
+        assertEquals(mapOf(INSTAGRAM_REELS to BLOCK), s.of(INSTAGRAM).sections)
         assertEquals(emptyMap<Section, SectionMode>(), s.of(YOUTUBE).sections)
     }
+
+    @Test fun `valid settings stay as they are`() {
+        val s = SettingsEdits.putSchedule(with(*SocialApp.entries.toTypedArray()), Schedule(1, setOf(Weekday.FRIDAY), 1320, 420, setOf(X), setOf(X_HOME), true))
+        assertEquals(s, SettingsEdits.valid(s))
+    }
+
+    @Test fun `the note about damaged settings ends with setup`() {
+        assertTrue(SettingsEdits.valid(DimmerSettings(resetAfterDamage = true)).resetAfterDamage)
+        assertEquals(DimmerSettings(onboardingDone = true), SettingsEdits.valid(DimmerSettings(resetAfterDamage = true, onboardingDone = true)))
+    }
+
+    @Test fun `while all data is being removed there are no apps, schedules or choices`() = assertEquals(
+        DimmerSettings(removingData = true),
+        SettingsEdits.valid(with(X).copy(schedules = listOf(Schedule(1)), onboardingDone = true, accessibilityConsent = true, removingData = true)),
+    )
 }
