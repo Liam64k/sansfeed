@@ -18,6 +18,7 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.theme.DimmerTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +68,21 @@ class AppPageTest {
         turn()
         assertTrue(rule.onAllNodesWithText("Undo").fetchSemanticsNodes().isEmpty())
     }
+
+    @Test fun usedTodayWaitsForTheRealNumber() {
+        fakes.usedMillis.value = null
+        start()
+        tap("Instagram")
+        waitFor(hasText("Daily limit"))
+        assertEquals(0, count("used"))
+        assertEquals(1, count("a day"))
+        fakes.usedMillis.value = 0
+        waitFor(hasText("used 0\u00A0min today", substring = true))
+        fakes.usedMillis.value = 24 * 60_000L
+        waitFor(hasText("used 24\u00A0min today", substring = true))
+    }
+
+    private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
     private fun waitFor(what: SemanticsMatcher) =
         rule.waitUntil(10_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }

@@ -77,7 +77,7 @@ data class RulesState(
     val shortVideosBlocked: Boolean,
     val greyscaleStatus: GreyStatus,
     val dailyLimitMinutes: Shared<Int?>,
-    /** Shown only while a limit is set. */
+    /** Shown only while a limit is set and once it is known. */
     val usedTodayMinutes: Int?,
 )
 

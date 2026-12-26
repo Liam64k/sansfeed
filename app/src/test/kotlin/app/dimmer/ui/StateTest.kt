@@ -134,6 +134,8 @@ class StateTest {
         val s = settings(SocialApp.X to AppSettings(dailyLimitMinutes = 30), SocialApp.REDDIT to AppSettings())
         assertEquals(12, appState(SocialApp.X, s, phone, all, 12 * 60_000L + 59_000)!!.usedTodayMinutes)
         assertNull(appState(SocialApp.REDDIT, s, phone, all, 12 * 60_000L)!!.usedTodayMinutes)
+        assertNull("not read yet", appState(SocialApp.X, s, phone, all, null)!!.usedTodayMinutes)
+        assertEquals(0, appState(SocialApp.X, s, phone, all, 0)!!.usedTodayMinutes)
     }
 
     @Test fun `short video greyscale is offered only where there are short videos`() {

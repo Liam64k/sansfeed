@@ -58,7 +58,8 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
     canAdd = phone.installed.any { it !in s.apps },
 )
 
-fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long): RulesState? {
+/** [usedMillis] null means it isn't known yet. */
+fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long?): RulesState? {
     val s = all.apps[app] ?: return null
     val shown = app.sections.filter(support::supports)
     val noneProven = shown.isNotEmpty() && shown.none(support::isProven)
@@ -87,7 +88,7 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
         shortVideosBlocked = shortVideosBlocked(mapOf(app to s), support),
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
-        usedTodayMinutes = if (s.dailyLimitMinutes == null) null else (usedMillis / 60_000).toInt(),
+        usedTodayMinutes = usedMillis?.takeIf { s.dailyLimitMinutes != null }?.let { (it / 60_000).toInt() },
     )
 }
 
