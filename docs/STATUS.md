@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 07:31
+Updated: 26 December 2026, 07:38
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -14,7 +14,7 @@ Updated: 26 December 2026, 07:31
 | 5 Overlays | done; review fixes 1 to 4 merged (aad6812), PC tests only. Real app end to end on 8821c4a: waits, greyscale, "Pause everything", daily limit and a killed process worked. On fdacdf5: "Only in short videos" turns grey in Shorts and back after leaving them; never grey while Shorts or TikTok's feed are blocked. After a 5-minute Shorts unlock the pause was back 0.6 to 1.4 s after the time was over, on a still screen, also when Dimmer was killed on the way. An interrupted wait starts over for another section. "Remove all data" was finished after a kill, with the service on and off | done | main |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to a28f800, with every accepted review point. On the phone: DamagedSettingsTest 4 of 4, AppPageTest 3 of 3, AccessRouteTest 3 of 3, AddAppsTest 3 of 3. Left: ScreensTest once more, Undo with a real rotation | subagent | t8-interface |
+| 8 Interface | done and merged (a28f800), with every accepted review point and all pictures. On the phone: ScreensTest 17 of 17, DamagedSettingsTest 4, AppPageTest 3, AccessRouteTest 3, AddAppsTest 3, all passed; Undo survived turning the phone. Not proven: a page restored after a real kill with a damaged file | done | main |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | last full round on all nine apps was on e61fb25. The final one (live, normal, slowed down: `D:\AndroidDev\final-round-2.sh`) starts when the agents are done with the phone | coordinator | t11-join |
