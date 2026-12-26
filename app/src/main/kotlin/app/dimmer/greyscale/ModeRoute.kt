@@ -23,6 +23,9 @@ internal class ModeRoute(private val context: Context) : GreyRoute {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val condition = Uri.Builder().scheme(Condition.SCHEME).authority(context.packageName).appendPath("greyscale").build()
 
+    /** This process turned the mode on and hasn't turned it off yet. */
+    private var sentOn = false
+
     override fun availability() = when {
         !manager.isNotificationPolicyAccessGranted -> NEEDS_ACCESS
         rule()?.value?.isEnabled == false -> NEEDS_ACCESS
@@ -33,14 +36,17 @@ internal class ModeRoute(private val context: Context) : GreyRoute {
         val existing = rule()
         // Sending "on" to a mode the user disabled would turn the screen grey the moment they enable it again.
         if (existing?.value?.isEnabled == false) return false
+        sentOn = true
         send(existing?.key ?: manager.addAutomaticZenRule(newRule()), on = true)
         return true
     }
 
     override fun turnOff(): Boolean {
-        if (!manager.isNotificationPolicyAccessGranted) return false
+        // Without access the mode is normally gone as well. If it was on, try again in case access comes back.
+        if (!manager.isNotificationPolicyAccessGranted) return !sentOn
         // Sent even if the mode looks off: the user may have stopped it by hand, which holds until we say "off".
         rule()?.let { send(it.key, on = false) }
+        sentOn = false
         return true
     }
 

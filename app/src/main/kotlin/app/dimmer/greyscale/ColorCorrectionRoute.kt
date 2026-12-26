@@ -3,6 +3,7 @@ package app.dimmer.greyscale
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.provider.Settings
 import app.dimmer.greyscale.GreyscaleAvailability.READY
@@ -27,9 +28,9 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
     }
 
     interface Memory {
-        /** Present exactly while the setting is ours to restore. */
+        /** Present while the setting is, or may still be, ours to restore. */
         val saved: Saved?
-        /** Returns once the value is on disk. */
+        /** Returns true once the value is on disk. On false, [saved] is unchanged. */
         fun save(value: Saved?): Boolean
     }
 
@@ -39,7 +40,7 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
         if (!phone.granted) return false
         // Either ours from an earlier process, which keeps its note, or the user's own, which gets none.
         if (isGrey()) return true
-        // A note without grey is left over from an interrupted change.
+        // A note without grey is left over from an earlier change.
         if (!turnOff()) return false
         if (!memory.save(Saved(phone.enabled(), phone.mode()))) return false
         if (phone.setMode(GREY) && phone.setEnabled(ON)) return true
@@ -50,7 +51,7 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
     override fun turnOff(): Boolean {
         val old = memory.saved ?: return true
         if (!phone.granted) return false
-        val restored = when {
+        return when {
             // The user picked another type meanwhile. Theirs wins.
             phone.mode() != GREY -> true
             // The user switched it off meanwhile, or we were stopped halfway. Only the type is still ours.
@@ -59,7 +60,10 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
             old.enabled == ON -> phone.setMode(old.mode) && phone.setEnabled(old.enabled)
             else -> phone.setEnabled(old.enabled) && phone.setMode(old.mode)
         }
-        return restored && memory.save(null)
+    }
+
+    override fun forget() {
+        if (memory.saved != null) memory.save(null)
     }
 
     private fun isGrey() = phone.enabled() == ON && phone.mode() == GREY
@@ -84,10 +88,16 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
 
         // commit, not apply: the note must be on disk before the setting changes.
         @SuppressLint("ApplySharedPref")
-        override fun save(value: Saved?): Boolean = preferences.edit().run {
-            if (value == null) clear()
-            else putBoolean("ours", true).putString("enabled", value.enabled).putString("mode", value.mode)
-            commit()
+        override fun save(value: Saved?): Boolean {
+            val before = saved
+            if (preferences.edit().put(value).commit()) return true
+            // A failed commit still changes what this process reads.
+            preferences.edit().put(before).apply()
+            return false
+        }
+
+        private fun SharedPreferences.Editor.put(value: Saved?) = clear().apply {
+            if (value != null) putBoolean("ours", true).putString("enabled", value.enabled).putString("mode", value.mode)
         }
     }
 
