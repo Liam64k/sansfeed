@@ -95,6 +95,8 @@ internal data class Rule(
     /** What to press to leave. The element itself or the one around it that takes the press. */
     val tap: NodeMatch? = null,
     val tapStep: TapStep = TapStep.ONLY,
+    /** Only [unless] tells this page from one to leave alone, such as a video from a message. So it doesn't match when a part of the screen is missing. */
+    val needsWhole: Boolean = false,
 ) {
     fun validate() {
         require((escape == Escape.TAP) == (tap != null)) { "a rule that taps, and no other, says what to tap" }

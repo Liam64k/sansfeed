@@ -44,6 +44,8 @@ data class ScreenSnapshot(
     val root: ScreenNode,
     /** Class of the app's last opened screen, from TYPE_WINDOW_STATE_CHANGED. Null when unknown. */
     val windowClass: String? = null,
+    /** The app counted elements that it then didn't return, so something can be on screen that isn't in here. */
+    val hasGaps: Boolean = false,
 )
 
 /** How to take the user away from a section. [TAP] presses something in the app itself, such as its Following tab. */
