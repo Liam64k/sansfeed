@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 25 December 2026, 23:54
+Updated: 25 December 2026, 23:57
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Updated: 25 December 2026, 23:54
 | 8 Interface | running | subagent | t8-interface |
 | 9 Lab apps | builds, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | first draft by Codex, final by coordinator | Codex | t11-join |
+| 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
 | 12 Adversarial review | waits for 11 | many reviewers | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -29,6 +29,15 @@ Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidD
 3. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`. It writes code only. The coordinator builds and commits. Reports land in `D:/AndroidDev/codex-out/`.
 4. Build only with `tools/gw.sh`. The virtual phone is `dimmer36`, with its files in `D:/AndroidDev/avd`.
 5. Merge order: 1, 7, 2, 6, 5, 4, 8, 10, 9. Read each diff and run the tests before merging. Push `main` after each merge.
+
+## Who does what between parts
+
+Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again when joining.
+
+- The interface alone revokes unlocks when an app is removed, before it edits the settings.
+- The watcher throws away unsaved usage for an app that was removed.
+- Greyscale is on only while the controlled app has focus, also in split screen.
+- The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
 
 ## Open decisions
 
