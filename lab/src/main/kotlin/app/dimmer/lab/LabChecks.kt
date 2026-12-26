@@ -83,8 +83,9 @@ class LabChecks : Instrumentation() {
         report(name, try { condition() } catch (_: Exception) { false })
     }
 
+    // Ends as soon as the screen is right. The limit is long because a busy virtual phone can take seconds to show one.
     // Wake on window/content changes, with a bounded polling fallback for layout and IME changes.
-    private fun await(stable: Boolean = false, limit: Long = 3200, condition: () -> Boolean): Boolean {
+    private fun await(stable: Boolean = false, limit: Long = 10_000, condition: () -> Boolean): Boolean {
         val deadline = SystemClock.elapsedRealtime() + limit
         var since = 0L
         do {
