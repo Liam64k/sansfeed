@@ -58,7 +58,7 @@ fun HomeScreen(
             color = Dimmer.colors.text,
             modifier = Modifier.padding(horizontal = DimmerSize.margin),
         )
-        Paragraph(if (state.canAdd) "Add the apps you want to change." else Words.WORKS_WITH, Modifier.padding(top = 4.dp))
+        Paragraph(if (state.canAdd) "Add the apps you want to change." else Words.WORKS_WITH)
         if (state.canAdd) {
             Spacer(Modifier.height(16.dp))
             Box(Modifier.padding(horizontal = DimmerSize.margin)) { FilledButton("Add apps", onAdd, minHeight = DimmerSize.touch) }

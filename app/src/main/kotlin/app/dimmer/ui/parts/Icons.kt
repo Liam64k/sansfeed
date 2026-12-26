@@ -81,7 +81,7 @@ fun AppFolder(faces: List<AppFace>, modifier: Modifier = Modifier, size: Dp = 40
 
 @Composable
 fun AppHeader(title: String, icon: @Composable () -> Unit) = FlowRow(
-    Modifier.padding(horizontal = DimmerSize.margin).padding(top = 8.dp, bottom = 24.dp),
+    Modifier.padding(horizontal = DimmerSize.margin).padding(top = 8.dp, bottom = SpaceUnderTitle),
     // The name goes under the icon rather than breaking in the middle of a word.
     horizontalArrangement = Arrangement.spacedBy(16.dp),
     verticalArrangement = Arrangement.spacedBy(8.dp),

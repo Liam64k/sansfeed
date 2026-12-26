@@ -116,7 +116,7 @@ fun RulesScreen(
                     else -> Words.aDay(minutes)
                 }
             } +
-                (state.usedTodayMinutes?.let { ", used ${Words.minutes(it)} today" } ?: ""),
+                (state.usedTodayMinutes?.let { ", ${Words.usedToday(it)}" } ?: ""),
             onClick = { sheet = Sheet.LIMIT },
         )
         // Below everything that can lead to a pause, and only once something does.
@@ -207,7 +207,7 @@ private fun waitBeforeOpening(state: RulesState): String = shown(state.waitBefor
     when {
         !on -> "Off"
         wait == null || unlock == null -> "On"
-        else -> "${Words.seconds(wait)}, then open for ${Words.minutes(unlock)}"
+        else -> Words.waitThenOpen(wait, unlock)
     }
 }
 
