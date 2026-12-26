@@ -1,0 +1,168 @@
+package app.dimmer.overlay
+
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+@Composable
+internal fun PauseScreen(
+    name: String,
+    unlockMinutes: Int,
+    countdown: Countdown,
+    onOpen: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val colors = overlayColors()
+    var secondsLeft by remember(countdown) {
+        mutableIntStateOf(countdown.secondsLeft(SystemClock.elapsedRealtime()))
+    }
+    LaunchedEffect(countdown) {
+        while (secondsLeft > 0) {
+            delay(countdown.millisToNextChange(SystemClock.elapsedRealtime()))
+            secondsLeft = countdown.secondsLeft(SystemClock.elapsedRealtime())
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .semantics { paneTitle = name },
+        contentAlignment = Alignment.Center,
+    ) {
+        val short = maxHeight < OverlaySize.shortWindow && maxWidth > maxHeight
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = OverlaySize.margin, vertical = OverlaySize.step * 2),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BasicText(
+                text = name,
+                style = OverlayType.title.copy(color = colors.text, textAlign = TextAlign.Center),
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(OverlaySize.step))
+            BasicText(
+                text = secondsLeft.toString(),
+                style = OverlayType.countdown.copy(color = colors.text),
+                maxLines = 1,
+                // Turns into a live region as it ends, so TalkBack says so once and doesn't
+                // read out every second.
+                modifier = Modifier.clearAndSetSemantics {
+                    contentDescription = OverlayText.countdown(secondsLeft, name)
+                    if (secondsLeft == 0) liveRegion = LiveRegionMode.Polite
+                },
+            )
+            Spacer(Modifier.height(if (short) OverlaySize.step * 2 else OverlaySize.step * 5))
+
+            val open = OverlayText.open(unlockMinutes)
+            if (short) {
+                Row(
+                    modifier = Modifier.widthIn(max = OverlaySize.buttonsMaxWidthInRow),
+                    horizontalArrangement = Arrangement.spacedBy(OverlaySize.step * 2),
+                ) {
+                    OpenButton(open, enabled = secondsLeft == 0, colors, onOpen, Modifier.weight(1f))
+                    LeaveButton(colors, onLeave, Modifier.weight(1f))
+                }
+            } else {
+                Column(
+                    modifier = Modifier.widthIn(max = OverlaySize.buttonsMaxWidth),
+                    verticalArrangement = Arrangement.spacedBy(OverlaySize.step),
+                ) {
+                    OpenButton(open, enabled = secondsLeft == 0, colors, onOpen, Modifier.fillMaxWidth())
+                    LeaveButton(colors, onLeave, Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+/** Always takes up its place, so nothing moves when it becomes available. */
+@Composable
+private fun OpenButton(
+    label: String,
+    enabled: Boolean,
+    colors: OverlayColors,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) = OverlayButton(
+    label = label,
+    onClick = onClick,
+    enabled = enabled,
+    modifier = modifier.background(if (enabled) colors.text else colors.surface, ButtonShape),
+    textColor = if (enabled) colors.background else colors.secondaryText,
+)
+
+@Composable
+private fun LeaveButton(colors: OverlayColors, onClick: () -> Unit, modifier: Modifier) = OverlayButton(
+    label = OverlayText.NOT_NOW,
+    onClick = onClick,
+    enabled = true,
+    modifier = modifier.border(OverlaySize.outline, colors.outline, ButtonShape),
+    textColor = colors.text,
+)
+
+private val ButtonShape = RoundedCornerShape(28.dp)
+
+@Composable
+private fun OverlayButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    textColor: Color,
+    modifier: Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(ButtonShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = OverlaySize.buttonHeight)
+            .padding(horizontal = OverlaySize.margin, vertical = OverlaySize.step),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text = label, style = OverlayType.label.copy(color = textColor, textAlign = TextAlign.Center))
+    }
+}
