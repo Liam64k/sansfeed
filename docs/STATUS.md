@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:08
+Updated: 26 December 2026, 00:17
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -9,13 +9,13 @@ Updated: 26 December 2026, 00:08
 | 1 Decision engine | merged, 58 tests pass | done | main |
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
-| 3 Rules, other five apps | running, also fixing findings from the rules review (`D:/AndroidDev/research/rules-review.md`) | subagent | t2-rules |
+| 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
 | 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
 | 8 Interface | running | subagent | t8-interface |
-| 9 Lab apps | builds, not run yet | Codex | t9-lab |
+| 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
 | 12 Adversarial review | waits for 11 | many reviewers | |
@@ -42,7 +42,10 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 ## Not proven, tell Liam
 
 - YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
-- All ten sections in the first four apps rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- All 17 sections with a rule rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- No rule, so the switch is hidden: X Explore, X videos, Reddit Popular, Threads home. Threads has no section to block, only wait, limit and greyscale.
+- Reddit videos is the weakest rule. Newer versions may open any tapped video in the same feed, and Back would close it.
+- Opened Snapchat stories are not detected, only the Stories page.
 - YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
 - A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.

@@ -89,7 +89,8 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.any.isEmpty() || match.any.any { fits(it) }) &&
             (match.parent == null || parent?.fits(match.parent) == true) &&
             (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
-            (match.has == null || (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(match.has) } })
+            match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
+            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
 }
 
 private fun Bounds.within(other: Bounds) = Bounds(
