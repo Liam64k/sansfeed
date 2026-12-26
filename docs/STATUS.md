@@ -1,8 +1,17 @@
 # Status
 
-Updated: 26 December 2026. Version 2 is on branch `v2`. What it does: [version-2-plan.md](version-2-plan.md). Version 1 is on `main` at 1b54c77, with its own history in this file there.
+Updated: 26 December 2026. Version 2 (0.2.0) is finished and on `main`. What it does: [version-2-plan.md](version-2-plan.md). Version 1 is commit 1b54c77, with its own history in this file there.
 
-@@RESULTS@@
+## Checks of version 2
+
+- PC: every test in `:core` and `:app` passes.
+- Virtual phone, practice apps only, all nine: the normal pass gave 250 passed, 0 failed. The live passes on the final code gave 158 passed, 3 failed: Instagram's direct Reels, TikTok's direct Live and Instagram's Following only.
+- Those three came while the virtual phone was failing. Its graphics process used a whole core, covers took 6 to 10 s, and half an hour later Android there broke down. After a restart the Instagram and TikTok live passes ran three times: 129 passed, 0 failed, covers in 1.4 to 2.4 s. The other seven apps weren't repeated after the restart, they had passed before it.
+- So on a phone that is this overloaded, a section can stay open for 10 s or longer.
+- A schedule began and ended on the second while the app was open. Use was counted per app and section.
+- The release APK installs over 0.1.0 and opens in about 1.1 s. Old settings keep their blocks, Wait becomes Allow, limits are dropped.
+- Interface: all seven test classes pass on the virtual phone, before the last fixes to the usage total.
+- Reviewed by Codex twice and by one agent. What held up is fixed, the rest is listed below.
 
 ## How to resume
 
