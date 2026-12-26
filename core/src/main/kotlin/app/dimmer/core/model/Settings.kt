@@ -2,7 +2,7 @@ package app.dimmer.core.model
 
 import kotlinx.serialization.Serializable
 
-@Serializable enum class SectionMode { ALLOW, WAIT, BLOCK }
+@Serializable enum class SectionMode { ALLOW, BLOCK }
 
 @Serializable enum class GreyscaleMode { OFF, WHOLE_APP, SHORT_VIDEOS }
 
@@ -12,28 +12,17 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class AppSettings(
     val sections: Map<Section, SectionMode> = emptyMap(),
-    val waitBeforeOpening: Boolean = false,
-    val waitSeconds: Int = DEFAULT_WAIT_SECONDS,
-    val unlockMinutes: Int = DEFAULT_UNLOCK_MINUTES,
     val greyscale: GreyscaleMode = GreyscaleMode.OFF,
-    /** Null means no limit. */
-    val dailyLimitMinutes: Int? = null,
 ) {
     fun modeOf(section: Section): SectionMode = sections[section] ?: SectionMode.ALLOW
-
-    companion object {
-        const val DEFAULT_WAIT_SECONDS = 10
-        const val DEFAULT_UNLOCK_MINUTES = 30
-        val WAIT_SECONDS_CHOICES = listOf(5, 10, 15, 20, 30, 45, 60)
-        val UNLOCK_MINUTES_CHOICES = listOf(5, 15, 30, 60)
-        val DAILY_LIMIT_CHOICES: List<Int?> = listOf(null, 15, 30, 45, 60, 90, 120, 180, 240)
-    }
+    fun blocks(section: Section): Boolean = modeOf(section) == SectionMode.BLOCK
 }
 
 /** All saved settings. Only apps in [apps] are controlled. */
 @Serializable
 data class DimmerSettings(
     val apps: Map<SocialApp, AppSettings> = emptyMap(),
+    val schedules: List<Schedule> = emptyList(),
     /** False when the user has paused Dimmer everywhere. */
     val enabled: Boolean = true,
     val onboardingDone: Boolean = false,

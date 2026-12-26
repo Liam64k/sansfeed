@@ -1,19 +1,27 @@
 package app.dimmer.core.model
 
-import kotlin.math.abs
-
 /**
- * Sections of different apps that are set together: all short videos, and otherwise those with the same name.
- * Built from the catalog, so a section added there shows up here by itself.
+ * Sections of different apps that are set together: all short videos, all suggested feeds, all buttons, and otherwise
+ * those with the same name. Built from the catalog, so a section added there shows up here by itself.
  */
-data class SectionGroup(val displayName: String, val sections: Set<Section>) {
+data class SectionGroup(val displayName: String, val kind: SectionKind, val sections: Set<Section>) {
     companion object {
         const val SHORT_VIDEOS = "Short videos"
+        const val SUGGESTED = "Suggested feeds"
+        const val BUTTONS = "Short video buttons"
 
+        /** Pages first, short videos at the top. */
         val all: List<SectionGroup> = Section.entries
-            .groupBy { if (it.isShortVideo) SHORT_VIDEOS else it.displayName }
-            .map { (name, sections) -> SectionGroup(name, sections.toSet()) }
-            .sortedBy { it.displayName != SHORT_VIDEOS }
+            .groupBy {
+                it.kind to when {
+                    it.kind == SectionKind.SUGGESTED -> SUGGESTED
+                    it.kind == SectionKind.BUTTON -> BUTTONS
+                    it.isShortVideo -> SHORT_VIDEOS
+                    else -> it.displayName
+                }
+            }
+            .map { (key, sections) -> SectionGroup(key.second, key.first, sections.toSet()) }
+            .sortedWith(compareBy({ it.kind }, { it.displayName != SHORT_VIDEOS }))
 
         fun of(section: Section): SectionGroup = all.first { section in it.sections }
     }
@@ -26,10 +34,11 @@ data class SectionGroup(val displayName: String, val sections: Set<Section>) {
  */
 object SettingsEdits {
     fun defaultsFor(app: SocialApp, supports: (Section) -> Boolean): AppSettings =
-        // Blocking TikTok's feed is close to blocking all of TikTok, so it starts with a wait instead.
-        if (app == SocialApp.TIKTOK) AppSettings(waitBeforeOpening = true)
-        else AppSettings(
-            sections = app.sections.filter { it.isShortVideo && supports(it) }.associateWith { SectionMode.BLOCK },
+        AppSettings(
+            sections = app.sections.filter {
+                // Blocking TikTok's feed is close to blocking all of TikTok, so it starts with following only.
+                supports(it) && if (app == SocialApp.TIKTOK) it.kind == SectionKind.SUGGESTED else it.isShortVideo
+            }.associateWith { SectionMode.BLOCK },
         )
 
     /** Adds [apps]. Each copies the values that all apps already in [s] share, with an exception for TikTok. Apps already there don't change. */
@@ -110,32 +119,50 @@ object SettingsEdits {
         return if (onlyVideos) GreyscaleMode.SHORT_VIDEOS else modes.values.distinct().singleOrNull()
     }
 
-    /** The value every app shares. Null when they differ or there are no apps. */
-    fun <T> common(s: DimmerSettings, selector: (AppSettings) -> T): T? =
-        s.apps.values.map(selector).distinct().singleOrNull()
+    /** An [Schedule.id] that isn't in use. */
+    fun newScheduleId(s: DimmerSettings): Int {
+        val used = s.schedules.mapTo(mutableSetOf()) { it.id }
+        return generateSequence(1) { it + 1 }.first { it !in used }
+    }
+
+    /** Adds [schedule], or replaces the one with its id. */
+    fun putSchedule(s: DimmerSettings, schedule: Schedule): DimmerSettings {
+        val new = valid(schedule)
+        return s.copy(
+            schedules = if (s.schedules.any { it.id == new.id }) s.schedules.map { if (it.id == new.id) new else it }
+            else s.schedules + new,
+        )
+    }
+
+    fun removeSchedule(s: DimmerSettings, id: Int): DimmerSettings = s.copy(schedules = s.schedules.filter { it.id != id })
+
+    /** Every section of [group], so an app added later is included as well. */
+    fun setGroup(schedule: Schedule, group: SectionGroup, blocked: Boolean): Schedule =
+        schedule.copy(sections = if (blocked) schedule.sections + group.sections else schedule.sections - group.sections)
 
     /**
-     * Moves numbers to the nearest choice on offer and drops sections that belong to another app. Setting up again
-     * ends the note about damaged settings. While all data is being removed, nothing else is kept.
+     * Drops sections that belong to another app and schedules that can't be. Setting up again ends the note about
+     * damaged settings. While all data is being removed, nothing else is kept.
      */
     fun valid(s: DimmerSettings): DimmerSettings = if (s.removingData) DimmerSettings(removingData = true) else s.copy(
         apps = s.apps.mapValues { (app, settings) -> valid(app, settings) },
+        schedules = s.schedules.distinctBy { it.id }.map(::valid),
         resetAfterDamage = s.resetAfterDamage && !s.onboardingDone,
+    )
+
+    private fun valid(schedule: Schedule) = schedule.copy(
+        start = schedule.start.coerceIn(0, Schedule.MINUTES_A_DAY - 1),
+        end = schedule.end.coerceIn(0, Schedule.MINUTES_A_DAY - 1),
     )
 
     private fun valid(app: SocialApp, a: AppSettings) = a.copy(
         // Allowed sections are left out, so equal settings always compare as equal.
         sections = a.sections.filter { (section, mode) -> section.app == app && mode != SectionMode.ALLOW },
-        waitSeconds = nearest(a.waitSeconds, AppSettings.WAIT_SECONDS_CHOICES),
-        unlockMinutes = nearest(a.unlockMinutes, AppSettings.UNLOCK_MINUTES_CHOICES),
-        // A limit of zero or less can't have been chosen, so it means no limit, not a very strict one.
-        dailyLimitMinutes = a.dailyLimitMinutes?.takeIf { it > 0 }
-            ?.let { nearest(it, AppSettings.DAILY_LIMIT_CHOICES.filterNotNull()) },
     )
 
     private fun newApp(s: DimmerSettings, app: SocialApp, supports: (Section) -> Boolean): AppSettings {
         val defaults = defaultsFor(app, supports)
-        // TikTok is mostly one feed, so what it blocks and how it opens is neither copied to it nor from it.
+        // TikTok is mostly one feed, so what it blocks is neither copied to it nor from it.
         val others = s.copy(apps = s.apps - SocialApp.TIKTOK)
         val shown = if (app == SocialApp.TIKTOK) emptyList() else app.sections.filter(supports)
         val shared = shown.mapNotNull { section ->
@@ -143,14 +170,8 @@ object SettingsEdits {
         }
         return AppSettings(
             sections = defaults.sections + shared,
-            waitBeforeOpening = defaults.waitBeforeOpening || common(others) { it.waitBeforeOpening } == true,
-            waitSeconds = common(s) { it.waitSeconds } ?: defaults.waitSeconds,
-            unlockMinutes = common(s) { it.unlockMinutes } ?: defaults.unlockMinutes,
             greyscale = commonGreyscale(s, supports)
                 ?.takeIf { it != GreyscaleMode.SHORT_VIDEOS || hasShortVideos(app, supports) } ?: defaults.greyscale,
-            dailyLimitMinutes = common(s) { it.dailyLimitMinutes } ?: defaults.dailyLimitMinutes,
         ).let { valid(app, it) }
     }
-
-    private fun nearest(value: Int, choices: List<Int>) = choices.minBy { abs(it.toLong() - value) }
 }

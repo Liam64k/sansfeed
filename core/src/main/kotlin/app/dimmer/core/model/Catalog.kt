@@ -24,28 +24,60 @@ enum class SocialApp(val displayName: String, val packages: List<String>) {
     }
 }
 
-/** A part of an app that can be allowed, delayed or blocked on its own. */
+/** What blocking a [Section] means, and how it is offered. */
+enum class SectionKind {
+    /** A page of the app: Allow or Block. */
+    PAGE,
+    /** The suggested feed where the app also has one of people you follow. Offered as "Following only". */
+    SUGGESTED,
+    /** A button in the app's own bar. Offered as hiding it. */
+    BUTTON,
+}
+
+/** A part of an app that can be blocked on its own. */
 @Serializable
-enum class Section(val app: SocialApp, val displayName: String, val isShortVideo: Boolean = false) {
+enum class Section(
+    val app: SocialApp,
+    val displayName: String,
+    val isShortVideo: Boolean = false,
+    val kind: SectionKind = SectionKind.PAGE,
+) {
     @SerialName("instagram_feed") INSTAGRAM_FEED(SocialApp.INSTAGRAM, "Home feed"),
+    @SerialName("instagram_suggested") INSTAGRAM_SUGGESTED(SocialApp.INSTAGRAM, "Suggested feed", kind = SectionKind.SUGGESTED),
     @SerialName("instagram_reels") INSTAGRAM_REELS(SocialApp.INSTAGRAM, "Reels", isShortVideo = true),
+    @SerialName("instagram_reels_button") INSTAGRAM_REELS_BUTTON(SocialApp.INSTAGRAM, "Reels button", kind = SectionKind.BUTTON),
     @SerialName("instagram_explore") INSTAGRAM_EXPLORE(SocialApp.INSTAGRAM, "Explore"),
     @SerialName("instagram_stories") INSTAGRAM_STORIES(SocialApp.INSTAGRAM, "Stories"),
+    @SerialName("instagram_live") INSTAGRAM_LIVE(SocialApp.INSTAGRAM, "Live"),
+    @SerialName("instagram_shop") INSTAGRAM_SHOP(SocialApp.INSTAGRAM, "Shop"),
     @SerialName("tiktok_feed") TIKTOK_FEED(SocialApp.TIKTOK, "Video feed", isShortVideo = true),
-    @SerialName("youtube_shorts") YOUTUBE_SHORTS(SocialApp.YOUTUBE, "Shorts", isShortVideo = true),
+    @SerialName("tiktok_suggested") TIKTOK_SUGGESTED(SocialApp.TIKTOK, "For You", kind = SectionKind.SUGGESTED),
+    @SerialName("tiktok_explore") TIKTOK_EXPLORE(SocialApp.TIKTOK, "Explore"),
+    @SerialName("tiktok_live") TIKTOK_LIVE(SocialApp.TIKTOK, "Live"),
+    @SerialName("tiktok_shop") TIKTOK_SHOP(SocialApp.TIKTOK, "Shop"),
     @SerialName("youtube_home") YOUTUBE_HOME(SocialApp.YOUTUBE, "Home feed"),
+    @SerialName("youtube_shorts") YOUTUBE_SHORTS(SocialApp.YOUTUBE, "Shorts", isShortVideo = true),
+    @SerialName("youtube_shorts_button") YOUTUBE_SHORTS_BUTTON(SocialApp.YOUTUBE, "Shorts button", kind = SectionKind.BUTTON),
     @SerialName("snapchat_spotlight") SNAPCHAT_SPOTLIGHT(SocialApp.SNAPCHAT, "Spotlight", isShortVideo = true),
+    @SerialName("snapchat_spotlight_button")
+    SNAPCHAT_SPOTLIGHT_BUTTON(SocialApp.SNAPCHAT, "Spotlight button", kind = SectionKind.BUTTON),
     @SerialName("snapchat_stories") SNAPCHAT_STORIES(SocialApp.SNAPCHAT, "Stories"),
+    @SerialName("snapchat_discover") SNAPCHAT_DISCOVER(SocialApp.SNAPCHAT, "Discover"),
+    @SerialName("snapchat_map") SNAPCHAT_MAP(SocialApp.SNAPCHAT, "Map"),
     @SerialName("x_home") X_HOME(SocialApp.X, "Home feed"),
-    @SerialName("x_for_you") X_FOR_YOU(SocialApp.X, "For You"),
+    @SerialName("x_for_you") X_FOR_YOU(SocialApp.X, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("x_explore") X_EXPLORE(SocialApp.X, "Explore"),
     @SerialName("x_videos") X_VIDEOS(SocialApp.X, "Video feed", isShortVideo = true),
     @SerialName("facebook_feed") FACEBOOK_FEED(SocialApp.FACEBOOK, "Home feed"),
     @SerialName("facebook_reels") FACEBOOK_REELS(SocialApp.FACEBOOK, "Reels", isShortVideo = true),
+    @SerialName("facebook_reels_button")
+    FACEBOOK_REELS_BUTTON(SocialApp.FACEBOOK, "Reels button", kind = SectionKind.BUTTON),
     @SerialName("facebook_stories") FACEBOOK_STORIES(SocialApp.FACEBOOK, "Stories"),
+    @SerialName("facebook_marketplace") FACEBOOK_MARKETPLACE(SocialApp.FACEBOOK, "Marketplace"),
     @SerialName("reddit_home") REDDIT_HOME(SocialApp.REDDIT, "Home feed"),
     @SerialName("reddit_popular") REDDIT_POPULAR(SocialApp.REDDIT, "Popular"),
     @SerialName("reddit_videos") REDDIT_VIDEOS(SocialApp.REDDIT, "Video feed", isShortVideo = true),
     @SerialName("threads_home") THREADS_HOME(SocialApp.THREADS, "Home feed"),
+    @SerialName("threads_suggested") THREADS_SUGGESTED(SocialApp.THREADS, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("pinterest_home") PINTEREST_HOME(SocialApp.PINTEREST, "Home feed"),
 }

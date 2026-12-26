@@ -1,11 +1,13 @@
 package app.dimmer.core.rules
 
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
+import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
 
 /** Finds sections by comparing the screen with [rules]. Each section is reported at most once. */
@@ -17,7 +19,12 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
         val screen = Screen(snapshot)
         return app.sections.mapNotNull { entry ->
             entry.rules.firstOrNull { screen.matches(it, app.unless) }
-                ?.let { Detection(entry.section, it.escape, it.region?.let(screen::region)) }
+                ?.let { rule ->
+                    val region = rule.region?.let(screen::region)
+                    // Much larger than a button, so whatever it is, hiding it would hide something else.
+                    if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
+                    Detection(entry.section, rule.escape, region, rule.tap?.let(screen::tapTarget))
+                }
         }
     }
 }
@@ -68,6 +75,14 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
     }
 
+    fun isSmall(area: Bounds): Boolean =
+        area.width.toLong() * area.height <= LARGEST_BUTTON * window.width * window.height
+
+    /** The first element that matches, or the nearest one around it that can be pressed. Never a whole page. */
+    fun tapTarget(match: NodeMatch): TapTarget? = find(match).firstNotNullOfOrNull { found ->
+        generateSequence(found) { it.parent }.firstOrNull { it.node.clickable }?.takeIf { isSmall(it.area) }
+    }?.let { TapTarget(it.node.viewId, it.node.className, it.node.bounds) }
+
     private fun find(match: NodeMatch): Sequence<Element> =
         elements.asSequence().filter { !it.area.isEmpty && it.fits(match) }
 
@@ -92,4 +107,9 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
             match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
             (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
+
+    private companion object {
+        /** Share of the window. */
+        const val LARGEST_BUTTON = 0.1
+    }
 }

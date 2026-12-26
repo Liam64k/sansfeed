@@ -46,14 +46,18 @@ data class ScreenSnapshot(
     val windowClass: String? = null,
 )
 
-/** How to take the user away from a section. */
-@Serializable enum class Escape { GO_BACK, COVER }
+/** How to take the user away from a section. [TAP] presses something in the app itself, such as its Following tab. */
+@Serializable enum class Escape { GO_BACK, COVER, TAP }
+
+/** An element to press, described well enough to find it again. */
+data class TapTarget(val viewId: String?, val className: String?, val bounds: Bounds)
 
 /**
- * A section found on screen. [region] is the area to cover when [escape] is COVER, or when going back
- * doesn't leave the section. It lies inside the app's window and leaves the app's own navigation usable.
+ * A section found on screen. [region] is the area to cover when [escape] is COVER, or when the other ways
+ * don't leave the section. It lies inside the app's window and leaves the app's own navigation usable.
+ * [tap] is what to press when [escape] is TAP, or null when that isn't on screen.
  */
-data class Detection(val section: Section, val escape: Escape, val region: Bounds? = null)
+data class Detection(val section: Section, val escape: Escape, val region: Bounds? = null, val tap: TapTarget? = null)
 
 /**
  * Finds which sections are on screen. Returns an empty list when unsure. A rule that depends on something

@@ -1,6 +1,7 @@
 package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Escape
 import kotlinx.serialization.Serializable
@@ -55,6 +56,9 @@ internal data class AppRules(
             require(entry.rules.isNotEmpty()) { "${entry.section} has no rules" }
             require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
             entry.rules.forEach { it.validate() }
+            if (entry.section.kind == SectionKind.BUTTON) {
+                require(entry.rules.all { it.escape == Escape.COVER }) { "${entry.section} is a button, so it can only be covered" }
+            }
         }
     }
 }
@@ -78,8 +82,12 @@ internal data class Rule(
     val all: List<NodeMatch>,
     val unless: List<NodeMatch> = emptyList(),
     val region: RegionRule? = null,
+    /** What to press to leave. The element itself or the one around it that takes the press. */
+    val tap: NodeMatch? = null,
 ) {
     fun validate() {
+        require((escape == Escape.TAP) == (tap != null)) { "a rule that taps, and no other, says what to tap" }
+        tap?.validate()
         require(all.isNotEmpty()) { "a rule must name something that has to be on screen" }
         require(escape != Escape.COVER || region != null) { "a rule that covers needs a region" }
         require(windowClasses.none { it.isBlank() }) { "blank window class" }
