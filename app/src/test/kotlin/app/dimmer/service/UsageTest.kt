@@ -72,6 +72,29 @@ class UsageTest {
         assertTrue("Only recent pieces are tried again", h.usage.on("2026-03-10") in 5 * MINUTE..13 * MINUTE)
     }
 
+    @Test fun `unreadable storage keeps the last known time, also after leaving and coming back`() {
+        val h = Harness(quarterHour).start()
+        h.open(); h.pass(10 * MINUTE)
+        h.usage.unreadable = true
+        h.pass(2 * MINUTE)
+        h.open(LAUNCHER); h.pass(MINUTE)
+        h.open(); h.pass(3 * MINUTE - 100)
+        assertNull(h.pause.showing)
+        h.pass(100)
+        assertNotNull("Fifteen minutes in all", h.pause.showing)
+    }
+
+    @Test fun `storage that can't be read at first is tried again, and blocking doesn't wait for it`() {
+        val h = Harness(quarterHour.copy(waitBeforeOpening = true)).start()
+        h.usage.saved.value = mapOf((SocialApp.INSTAGRAM to java.time.LocalDate.parse("2026-03-10").toEpochDay()) to 20 * MINUTE)
+        h.usage.unreadable = true
+        h.open()
+        assertEquals(PauseReason.OPENING, h.pause.showing?.reason)
+        h.usage.unreadable = false
+        h.pass(5_000)
+        assertEquals(PauseReason.DAILY_LIMIT, h.pause.showing?.reason)
+    }
+
     @Test fun `removing the app throws away unsaved time, even when it is already waiting to be saved`() {
         val h = Harness().start()
         h.usage.slow = 2_000
@@ -87,6 +110,23 @@ class UsageTest {
         h2.open(); h2.pass(30_000)
         h2.settings.value = h2.settings.value.copy(apps = emptyMap()); h2.pass(60_000)
         assertTrue(h2.usage.adds.isEmpty())
+    }
+
+    @Test fun `queued time isn't written after the service stopped and the app was removed`() {
+        val h = Harness().start()
+        h.usage.slow = 2_000
+        h.open(); h.pass(3_000)
+        h.session.stop() // Loading is still under way, so the save waits.
+        h.settings.value = h.settings.value.copy(apps = emptyMap())
+        h.pass(20_000)
+        assertTrue(h.usage.adds.isEmpty())
+    }
+
+    @Test fun `other timers don't push back the save`() {
+        val h = Harness().start()
+        h.open(); h.pass(59_000)
+        h.session.onClockOrCallChanged(); h.pass(1_000)
+        assertEquals(MINUTE, h.usage.on("2026-03-10"))
     }
 
     @Test fun `the pause, the shade, a dialog, the lock screen and picture in picture don't count`() {
@@ -293,5 +333,9 @@ class UsageTest {
         h.open(LAUNCHER); h.open(); h.pass(500); h.open(LAUNCHER)
         assertEquals("left", h.captures.log.last())
         assertTrue("capture" in h.captures.log)
+        h.open(); h.pass(500)
+        assertEquals("capture", h.captures.log.last())
+        h.windows(app("com.android.permissioncontroller", layer = 2), app(INSTAGRAM, focused = false))
+        assertEquals("A dialog hides it", "left", h.captures.log.last())
     }
 }

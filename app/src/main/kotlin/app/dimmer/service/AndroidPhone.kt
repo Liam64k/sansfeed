@@ -14,7 +14,6 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenSnapshot
 import java.util.concurrent.ConcurrentHashMap
@@ -27,12 +26,12 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
     private val reader = SnapshotReader(SystemClock::elapsedRealtime)
     private val versions = ConcurrentHashMap<String, String>()
 
-    private val createdAt = SystemClock.elapsedRealtime()
-    private var askAgainAt = 0L
     private var level = Listening.NOTHING
 
-    /** Which app a window belongs to never changes, so other apps are asked at most once, and only for their name. */
+    /** Which app a window belongs to never changes. Events usually say so. */
     private val windowOwners = mutableMapOf<Int, String>()
+    /** Windows that had to be asked, once, for the name of their app. */
+    private val asked = mutableSetOf<Int>()
 
     override fun usable(): Boolean = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
 
@@ -42,7 +41,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
     fun onWindowEvent(windowId: Int, packageName: String?, className: String?) {
         if (packageName != null) rememberOwner(windowId, packageName)
         // Other apps' screens are none of our business.
-        if (SocialApp.fromPackage(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
+        if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
 
     override fun forgetScreen(packageName: String) = screen.forget(packageName)
@@ -68,7 +67,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
             look == Look.BEFORE_ACTING -> service.serviceInfo?.let { service.serviceInfo = it }
         }
         val windows = service.windows
-        screen.onWindows(windows.map { it.id })
+        val ids = windows.map { it.id }
+        screen.onWindows(ids)
+        asked.retainAll(ids)
         return windows.map { window ->
             val kind = when (window.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APP
@@ -77,35 +78,31 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
                 AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> WindowKind.OVERLAY
                 else -> WindowKind.OTHER
             }
+            val owner = if (kind == WindowKind.APP) ownerOf(window, mayAsk = look == Look.SETTLED) else null
             WindowFacts(
                 id = window.id,
                 kind = kind,
-                packageName = if (kind == WindowKind.APP) ownerOf(window) else null,
+                packageName = owner,
                 bounds = Rect().also(window::getBoundsInScreen).toBounds(),
                 layer = window.layer,
                 focused = window.isFocused,
                 pictureInPicture = window.isInPictureInPictureMode,
+                unnamed = kind == WindowKind.APP && owner == null && window.id !in asked,
             )
         }
     }
 
-    private fun ownerOf(window: AccessibilityWindowInfo): String? {
+    private fun ownerOf(window: AccessibilityWindowInfo, mayAsk: Boolean): String? {
         windowOwners[window.id]?.let { return it }
-        val now = SystemClock.elapsedRealtime()
-        // An app that doesn't answer holds up the main thread, so it isn't asked again right away.
-        if (now < askAgainAt) return null
-        val root = when {
+        // Once is enough, because an app that doesn't answer holds up the main thread.
+        if (!mayAsk || !asked.add(window.id)) return null
+        val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Only the top element: the rest of this app is none of our business.
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
-                window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS).also { if (level != Listening.SCREEN) keepNothing() }
-            // Android 12 and older hand over what is inside as well. The event that names the app follows shortly,
-            // except for the app that was already open when the service started.
-            now - createdAt < FIRST_LOOKS_MILLIS -> window.root
-            else -> return null
+            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS).also { if (level != Listening.SCREEN) keepNothing() }
+        } else {
+            window.root
         }
-        val owner = root?.packageName?.toString()
-        if (owner == null) askAgainAt = SystemClock.elapsedRealtime() + ASK_AGAIN_MILLIS else rememberOwner(window.id, owner)
-        return owner
+        return root?.packageName?.toString()?.also { rememberOwner(window.id, it) }
     }
 
     /**
@@ -178,8 +175,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MOST_OWNERS = 64
-        private const val ASK_AGAIN_MILLIS = 2_000L
-        private const val FIRST_LOOKS_MILLIS = 5_000L
     }
 }
 

@@ -7,7 +7,7 @@ internal sealed interface Scene {
     /** Not in a controlled app. [front] is where they are instead, if known. */
     data class Away(val front: String?) : Scene
 
-    /** Android lists no app, because the notification shade covers it or the phone is turning. */
+    /** Android lists no app or a nameless one: the notification shade, the phone turning or a window just opening. */
     data object Unclear : Scene
 
     /** A dialog from Android or another app is in front. The user hasn't left, but nothing may be done. */
@@ -35,7 +35,8 @@ internal object SceneReader {
     /** [current] is the package being visited now. */
     fun read(windows: List<WindowFacts>, controlled: Set<String>, current: String?): Scene {
         val apps = windows.filter { it.kind == WindowKind.APP && !it.pictureInPicture }.sortedByDescending { it.layer }
-        if (apps.isEmpty()) return Scene.Unclear
+        // A new window is listed a moment before Android names its app. That is no reason to restart a pause.
+        if (apps.isEmpty() || current != null && apps.first().unnamed) return Scene.Unclear
         val focus = windows.firstOrNull { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }
 
         if (focus?.kind == WindowKind.APP) {
@@ -64,7 +65,7 @@ internal object SceneReader {
         }
     }
 
-    /** Android doesn't always know yet whose window it is. Until it does nothing may be done, but nobody has left. */
+    /** When even asking didn't tell whose window it is, nothing may be done, but it is no proof that they left. */
     private fun WindowFacts.mayBeDialog() = packageName == null || packageName in DIALOG_PACKAGES
 
     private fun WindowFacts.here(windows: List<WindowFacts>, standing: Standing, focused: Boolean = false) = Scene.Here(

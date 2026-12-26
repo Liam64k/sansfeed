@@ -208,6 +208,31 @@ class PauseTest {
         assertEquals(1, h.phone.homes)
     }
 
+    @Test fun `leaving between the tap on Not now and its result does nothing in the next app`() {
+        for (next in listOf(LAUNCHER, CHROME, YOUTUBE)) {
+            val h = Harness(waitToOpen).start()
+            h.open(); h.pause.startNotNow(); h.pass(50)
+            h.open(next); h.pass(200)
+            h.pause.finishNotNow(); h.pass(5_000)
+            assertEquals(next, 0, h.phone.homes + h.phone.backs)
+            assertNull(h.pause.showing)
+        }
+    }
+
+    @Test fun `events between the tap on Not now and its result don't disturb it`() {
+        val h = Harness(waiting(Section.INSTAGRAM_REELS)).start()
+        h.open(); h.pass(5_000); h.show(REELS); h.play(1_000)
+        assertNotNull(h.pause.showing)
+        h.phone.onBack = { h.show() }
+        h.pause.startNotNow(); h.session.onWindows(); h.play(300)
+        assertNotNull(h.pause.showing)
+        assertEquals(0, h.phone.backs)
+        h.pause.finishNotNow(); h.play(5_000)
+        assertEquals(1, h.phone.backs)
+        assertFalse("lost back" in h.phone.log)
+        assertNull(h.pause.showing)
+    }
+
     @Test fun `Not now on a section goes back, without calling it blocked`() {
         val h = Harness(waitForReels).start()
         h.open(); h.pass(5_000)
@@ -391,6 +416,25 @@ class PauseTest {
         // Added again, it asks again.
         h.settings.value = h.settings.value.copy(apps = mapOf(SocialApp.INSTAGRAM to waitToOpen)); h.pass(5_000)
         assertNotNull(h.pause.showing)
+    }
+
+    @Test fun `removing the app ends its pause even when Android lists no windows`() {
+        val h = Harness(waitToOpen, mapOf(SocialApp.YOUTUBE to AppSettings())).start()
+        h.open(); h.windows()
+        assertNotNull(h.pause.showing)
+        h.settings.value = h.settings.value.copy(apps = h.settings.value.apps - SocialApp.INSTAGRAM); h.pass(0)
+        assertNull(h.pause.showing)
+    }
+
+    @Test fun `an unlock still waiting to be saved is dropped when the app is removed`() {
+        val h = Harness(waitToOpen).start()
+        h.open(); h.pass(10_000)
+        h.usage.slow = 2_000
+        h.pause.tapOpen(); h.pass(0)
+        h.open(LAUNCHER); h.open(); h.pass(0)
+        h.unlocks.unlocks.value = emptyMap(); h.unlocks.log.clear()
+        h.settings.value = h.settings.value.copy(apps = emptyMap()); h.pass(20_000)
+        assertTrue(h.unlocks.log.isEmpty())
     }
 
     @Test fun `pausing Dimmer everywhere takes everything down`() {

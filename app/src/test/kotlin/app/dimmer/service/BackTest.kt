@@ -91,8 +91,33 @@ class BackTest {
         assertEquals(2, h.phone.backs)
         assertTrue("A cover that can't be checked is taken down", h.cover.areas.isEmpty())
         h.phone.readable = true
-        h.play(1_000)
+        h.play(6_000)
         assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+    }
+
+    @Test fun `an app that can't be read is left alone after a few tries`() {
+        val h = Harness(blockReels).start()
+        h.phone.readable = false
+        h.open(); h.pass(30_000)
+        val before = h.phone.reads.size
+        assertTrue("$before", before <= 7)
+        h.pass(600_000)
+        assertEquals(before, h.phone.reads.size)
+        h.phone.readable = true
+        h.show(REELS); h.play(1_000)
+        assertTrue("The next change is read again", h.phone.reads.size > before)
+        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+    }
+
+    @Test fun `a read that is waiting is dropped when no setting needs it any more`() {
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_000)
+        h.session.onContent(INSTAGRAM); h.pass(0)
+        h.session.onContent(INSTAGRAM)
+        val before = h.phone.reads.size
+        h.change { app.dimmer.core.model.AppSettings() }
+        h.pass(5_000)
+        assertEquals(before, h.phone.reads.size)
     }
 
     @Test fun `coming back to the section later gets new tries`() {
