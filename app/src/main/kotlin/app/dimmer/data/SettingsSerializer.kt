@@ -46,6 +46,7 @@ internal object SettingsSerializer : Serializer<DimmerSettings> {
                 enabled = root.booleanAt("enabled") ?: defaults.enabled,
                 onboardingDone = root.booleanAt("onboardingDone") ?: defaults.onboardingDone,
                 accessibilityConsent = root.booleanAt("accessibilityConsent") ?: defaults.accessibilityConsent,
+                pictureConsent = root.booleanAt("pictureConsent"),
                 theme = root["theme"].decodeOrNull(ThemeMode.serializer()) ?: defaults.theme,
                 resetAfterDamage = root.booleanAt("resetAfterDamage") ?: defaults.resetAfterDamage,
                 removingData = root.booleanAt("removingData") ?: defaults.removingData,

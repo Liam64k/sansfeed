@@ -1,7 +1,7 @@
 APP OVERVIEW (DRAFT)
 Name: not picked yet
-Last updated: 25 December 2026
-Status: planning, nothing built yet
+Last updated: 26 December 2026
+Status: the first plan. What is built now is in README.md and docs/STATUS.md
 
 
 WHAT IT IS
@@ -46,7 +46,10 @@ Lines marked [idea] are suggestions that haven't been agreed yet.
 2. Block
    - Completely turn off a part of an app, like Reels or Shorts
    - The rest of the app works normally
-   - [idea] Tapping a blocked part takes you back to where you were
+   - A blocked page can't be opened: its button does nothing. Reached
+     another way, Dimmer goes straight back to the app's home
+   - A blocked feed is empty, stories row included, in the app's own
+     background colour. No message on screen
    - You can unblock it in the settings whenever you want
 
 3. Mindful wait

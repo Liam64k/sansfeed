@@ -4,7 +4,9 @@ An Android app that changes how social media apps work for you. Block Reels, Sho
 
 You set each app on its own, or all of them at once:
 
-- **Allow or Block** each section. For a blocked one Dimmer goes back to where you were, or covers that part of the screen.
+- **Allow or Block** each section.
+  - A blocked page, such as Reels, can't be opened: its button does nothing. If you reach it another way, Dimmer goes straight back to the app's home.
+  - A blocked feed is empty, stories row included, in the app's own background colour. No message appears.
 - **Following only.** When the app opens on its suggested feed, Dimmer switches to the feed of people you follow.
 - **Hide buttons**, such as Reels in Instagram's bar.
 - **Greyscale** while an app is open, or only in its short videos.
@@ -56,7 +58,7 @@ These steps were seen on a virtual phone with Android 16, not on a real one. Nam
    - Go back to Dimmer and tap **Open App info**.
    - Tap the three dots in the top corner, then **Allow restricted settings**.
    - Go back to Dimmer and tap **Open settings**.
-4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission. What Dimmer does with it is under Privacy.
+4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission, and it can also list taking screenshots. What Dimmer does with it is under Privacy.
 5. For greyscale, choose it in an app's page in Dimmer. Dimmer then asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
 
 If Dimmer says "Access is off" while its switch in Android is on, turn that switch off and on again.
@@ -65,6 +67,7 @@ If Dimmer says "Access is off" while its switch in Android is on, turn that swit
 
 - Dimmer has no internet permission, so it can't send anything. There is no account, no server, no ads and no tracking.
 - With Accessibility access it sees which app is in front, and the layout of the screen in the apps you added. That is how it tells Reels from your messages. It doesn't save messages, names or anything you type.
+- To match an app's background, Dimmer takes a picture of its window and at once reduces it to one colour in memory. The picture is never kept, saved or sent. On Android 11 to 13 the picture is of the whole screen, on Android 10 there is none. You can turn this off in Settings under Accessibility. The colour may then not match.
 - It saves your settings and the time used per app and section each day. This stays on the phone and is left out of backups. "Remove all data" in Settings deletes it.
 
 ## Build
@@ -86,9 +89,12 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - Greyscale on Android 10 to 14 needs a permission that only a computer can give, and is untested.
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
-- Sound can keep playing behind a covered section.
+- Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages open for a moment before Dimmer leaves them.
+- If the app's Home button isn't on screen, Dimmer uses Back, and as a last resort goes to the phone's home screen.
+- An empty feed can have a slightly different colour for a moment, and in apps with a strongly coloured background it stays different.
+- Sound can keep playing behind an empty feed.
 - While comments are open, Dimmer doesn't recognise the section under them.
-- Following only: if you go back from Instagram's Following page, the suggested feed is covered instead of switched again. If the tab can't be found, the feed is covered too.
+- Following only: if you go back from Instagram's Following page, the suggested feed is empty instead of switched again. The same happens if the tab can't be found.
 - Time per section means Dimmer looks at the screen of the apps you added now and then, also when nothing in them is blocked.
 - "Force stop" in Android's settings also turns off Dimmer's Accessibility access. Turn it on again under Accessibility.
 

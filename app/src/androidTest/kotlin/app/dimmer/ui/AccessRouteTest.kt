@@ -62,7 +62,7 @@ class AccessRouteTest {
 
     @Test fun agreeingShowsTheStepsBeforeAndroidsList() {
         setUpUntilAgreed()
-        assertTrue(saved.value.onboardingDone && saved.value.accessibilityConsent)
+        assertTrue(saved.value.onboardingDone && saved.value.accessibilityConsent && saved.value.pictureConsent == true)
         assertTrue("Android was opened", opened.isEmpty())
         see("If Dimmer is grey there")
 
@@ -100,6 +100,35 @@ class AccessRouteTest {
         assertTrue("Android was opened", opened.isEmpty())
         comeBack(accessOn = true)
         see("Access is on")
+    }
+
+    /** Agreed under 0.2.0, which took no pictures. Access stays on whatever the answer is. */
+    private fun startAfterUpdate() {
+        saved.value = DimmerSettings(
+            apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true, accessibilityConsent = true,
+        )
+        start()
+        comeBack(accessOn = true)
+        tap("Review")
+        see("Pictures")
+    }
+
+    private fun answered(pictures: Boolean) {
+        see("Add app")
+        assertTrue(rule.onAllNodesWithText("Review").fetchSemanticsNodes().isEmpty())
+        assertEquals(true to pictures, saved.value.accessibilityConsent to saved.value.pictureConsent)
+    }
+
+    @Test fun anUpdateAsksOnceAboutPictures() {
+        startAfterUpdate()
+        tap("Agree")
+        answered(true)
+    }
+
+    @Test fun picturesCanBeDeclined() {
+        startAfterUpdate()
+        tap("Not now")
+        answered(false)
     }
 
     private fun see(text: String) =

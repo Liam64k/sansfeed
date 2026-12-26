@@ -54,6 +54,7 @@ class RemovalTest {
             override fun greyscaleAllowed() = true
             override fun messageMillis(millis: Long) = millis
             override fun clock24() = true
+            override fun takesPictures() = true
             override val now = MutableStateFlow(ZonedDateTime.now())
         }
         return DimmerViewModel(phone, dispatcher) {

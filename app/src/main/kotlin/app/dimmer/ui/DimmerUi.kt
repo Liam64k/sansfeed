@@ -218,9 +218,17 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             val onlyHome = cameFromSetup && s.onboardingDone && s.accessibilityConsent
             BackHandler(onlyHome) { if (isOn(entry.id)) home() }
             LaunchedEffect(onlyHome, facts.accessOn) { if (onlyHome && facts.accessOn && isOn(entry.id)) home() }
+            // The question stays while its page slides away.
+            var answered by remember { mutableStateOf(false) }
+            val answerPictures = { allowed: Boolean ->
+                answered = true
+                model.setPictures(allowed)
+                leave(entry.id)
+            }
             val step = when {
                 !s.accessibilityConsent -> AccessStep.ASK
                 !facts.accessOn -> AccessStep.TURN_ON
+                facts.takesPictures && s.pictureConsent == null || answered -> AccessStep.PICTURES
                 else -> AccessStep.ON
             }
             // Each step starts at its top, wherever the one before was scrolled to.
@@ -230,13 +238,23 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                         step = step,
                         mayBeRestricted = remember { phone.mayBeRestricted() },
                         accessOn = facts.accessOn,
+                        pictures = if (facts.takesPictures) s.pictureConsent == true else null,
                     ),
                     onAgree = {
-                        if (s.onboardingDone) model.agree(entry.id) else model.finishSetup(entry.id, picked, agreed = true)
+                        when {
+                            step == AccessStep.PICTURES -> answerPictures(true)
+                            s.onboardingDone -> model.agree(entry.id)
+                            else -> model.finishSetup(entry.id, picked, agreed = true)
+                        }
                     },
                     onNotNow = {
-                        if (s.onboardingDone) leave(entry.id) else model.finishSetup(entry.id, picked, agreed = false)
+                        when {
+                            step == AccessStep.PICTURES -> answerPictures(false)
+                            s.onboardingDone -> leave(entry.id)
+                            else -> model.finishSetup(entry.id, picked, agreed = false)
+                        }
                     },
+                    onPictures = model::setPictures,
                     onOpenSettings = phone::openAccessibilitySettings,
                     onOpenAppInfo = phone::openAppInfo,
                     onBack = { if (!onlyHome) leave(entry.id) else if (isOn(entry.id)) home() },
@@ -251,7 +269,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 onAdd = { chosen = emptySet(); nav.go(Route.ADD) },
                 onAdvanced = { nav.go(Route.ADVANCED) },
                 onSettings = { nav.go(Route.SETTINGS) },
-                onTurnOnAccess = { nav.go(Route.ACCESS) },
+                onAccess = { nav.go(Route.ACCESS) },
                 onResume = { model.setPaused(false) },
             )
         }
