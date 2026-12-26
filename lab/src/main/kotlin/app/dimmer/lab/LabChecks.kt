@@ -365,8 +365,13 @@ class LabChecks : Instrumentation() {
                 when (escape) {
                     Escape.GO_BACK -> await { lastOpened == page && snapshot(previous) != null && !overlay() }
                     Escape.COVER -> await { current?.page == page && overlay() }
+                    // Android can call a page hidden for as long as the keyboard is open, so there it needn't be readable.
                     null -> await(stable = true) {
-                        snapshot(page) != null && !overlay() && (page !in listOf("conversation", "keyboard") || ime())
+                        !overlay() && if (page in listOf("conversation", "keyboard")) {
+                            current?.page == page && ime()
+                        } else {
+                            snapshot(page) != null
+                        }
                     }
                 }
             }

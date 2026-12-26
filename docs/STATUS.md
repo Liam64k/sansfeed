@@ -67,6 +67,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
+- While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 
