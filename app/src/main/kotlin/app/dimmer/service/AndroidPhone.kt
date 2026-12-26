@@ -163,6 +163,8 @@ internal class AndroidPhone(
 
     override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
 
+    override fun home() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+
     override fun find(window: AppWindow, target: TapTarget): (() -> Boolean)? {
         forgetWhatWasRead()
         val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null

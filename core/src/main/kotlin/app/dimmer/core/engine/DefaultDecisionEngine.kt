@@ -13,7 +13,7 @@ class DefaultDecisionEngine : DecisionEngine {
         val blocked = input.detections.filter { settings.blocks(it.section) }.groupBy { it.section.kind }
         val pages = blocked[SectionKind.PAGE].orEmpty()
 
-        val action = pages.firstOrNull { it.escape == Escape.GO_BACK }?.let { Action.GoBack(it.section, it.region) }
+        val action = pages.firstOrNull { it.escape == Escape.GO_BACK }?.let { Action.Leave(it.section, it.tap, it.region) }
             // A suggested feed on a page that is covered anyway is no reason to press anything.
             ?: covers(pages).takeIf { it.isNotEmpty() }?.let(Action::Cover)
             ?: blocked[SectionKind.SUGGESTED].orEmpty().firstNotNullOfOrNull(::leaveSuggested)
@@ -23,7 +23,7 @@ class DefaultDecisionEngine : DecisionEngine {
             GreyscaleMode.OFF -> false
             GreyscaleMode.WHOLE_APP -> true
             // Turning grey while already leaving would only flash. Blocked videos can't be watched, also under a cover.
-            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack &&
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.Leave &&
                 (action as? Action.Cover)?.areas.orEmpty().none { it.section.kind == SectionKind.SUGGESTED } &&
                 input.detections.any { it.section.isShortVideo && !settings.blocks(it.section) }
         }
@@ -33,7 +33,7 @@ class DefaultDecisionEngine : DecisionEngine {
     private fun leaveSuggested(found: Detection): Action? {
         val tap = found.tap
         return when {
-            found.escape == Escape.GO_BACK -> Action.GoBack(found.section, found.region)
+            found.escape == Escape.GO_BACK -> Action.Leave(found.section, found.tap, found.region)
             tap != null -> Action.Tap(found.section, tap, found.region)
             else -> covers(listOf(found)).takeIf { it.isNotEmpty() }?.let(Action::Cover)
         }

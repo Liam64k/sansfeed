@@ -64,8 +64,8 @@ class DefaultDecisionEngineTest {
     // Pages
 
     @Test fun `a blocked page is left with Back, and carries what to cover if that fails`() {
-        assertAction(Action.GoBack(INSTAGRAM_REELS), blocking(INSTAGRAM_REELS), back(INSTAGRAM_REELS))
-        assertAction(Action.GoBack(INSTAGRAM_REELS, page), blocking(INSTAGRAM_REELS), back(INSTAGRAM_REELS, page))
+        assertAction(Action.Leave(INSTAGRAM_REELS), blocking(INSTAGRAM_REELS), back(INSTAGRAM_REELS))
+        assertAction(Action.Leave(INSTAGRAM_REELS, region = page), blocking(INSTAGRAM_REELS), back(INSTAGRAM_REELS, page))
     }
 
     @Test fun `every blocked page with an area is covered at once`() = assertEquals(
@@ -86,9 +86,9 @@ class DefaultDecisionEngineTest {
 
     @Test fun `going back wins over a cover and a tap`() {
         val all = blocking(INSTAGRAM_REELS, INSTAGRAM_FEED, INSTAGRAM_SUGGESTED)
-        assertAction(Action.GoBack(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), cover(INSTAGRAM_FEED))
-        assertAction(Action.GoBack(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), tap(INSTAGRAM_SUGGESTED))
-        assertAction(Action.GoBack(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), cover(INSTAGRAM_FEED), tap(INSTAGRAM_SUGGESTED))
+        assertAction(Action.Leave(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), cover(INSTAGRAM_FEED))
+        assertAction(Action.Leave(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), tap(INSTAGRAM_SUGGESTED))
+        assertAction(Action.Leave(INSTAGRAM_REELS), all, back(INSTAGRAM_REELS), cover(INSTAGRAM_FEED), tap(INSTAGRAM_SUGGESTED))
     }
 
     @Test fun `a suggested feed on a covered page is ignored`() {
@@ -119,7 +119,7 @@ class DefaultDecisionEngineTest {
 
     @Test fun `a suggested feed can also be covered or left with Back`() {
         assertAction(covered(X_FOR_YOU to page), blocking(X_FOR_YOU), cover(X_FOR_YOU))
-        assertAction(Action.GoBack(X_FOR_YOU, page), blocking(X_FOR_YOU), back(X_FOR_YOU, page))
+        assertAction(Action.Leave(X_FOR_YOU, region = page), blocking(X_FOR_YOU), back(X_FOR_YOU, page))
     }
 
     // Buttons
@@ -130,7 +130,7 @@ class DefaultDecisionEngineTest {
         val hidden = listOf(CoverArea(INSTAGRAM_REELS_BUTTON, tab))
         val actions = listOf(
             arrayOf<Detection>() to Action.None,
-            arrayOf(back(INSTAGRAM_REELS)) to Action.GoBack(INSTAGRAM_REELS),
+            arrayOf(back(INSTAGRAM_REELS)) to Action.Leave(INSTAGRAM_REELS),
             arrayOf(cover(INSTAGRAM_FEED)) to covered(INSTAGRAM_FEED to page),
             arrayOf(tap(INSTAGRAM_SUGGESTED)) to Action.Tap(INSTAGRAM_SUGGESTED, following, page),
         )
@@ -151,7 +151,7 @@ class DefaultDecisionEngineTest {
             Decision(Action.None, listOf(CoverArea(YOUTUBE_SHORTS_BUTTON, tab))),
             decide(blocking(YOUTUBE_SHORTS_BUTTON), *found),
         )
-        assertEquals(Decision(Action.GoBack(YOUTUBE_SHORTS)), decide(blocking(YOUTUBE_SHORTS), *found))
+        assertEquals(Decision(Action.Leave(YOUTUBE_SHORTS)), decide(blocking(YOUTUBE_SHORTS), *found))
     }
 
     // Greyscale

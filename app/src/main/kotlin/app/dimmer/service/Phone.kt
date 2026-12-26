@@ -23,6 +23,9 @@ internal interface Phone {
 
     fun back()
 
+    /** Leaves the app for the phone's home screen. */
+    fun home()
+
     /**
      * Finds [target] in [window] if it is still there, unchanged and in the same place. Runs away from the main
      * thread. What it gives presses it, on the main thread, and is false if the app wouldn't take the press.

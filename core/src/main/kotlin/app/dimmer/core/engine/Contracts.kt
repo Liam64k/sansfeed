@@ -15,13 +15,20 @@ data class EngineInput(
     val detections: List<Detection>,
 )
 
-data class CoverArea(val section: Section, val region: Bounds)
+enum class CoverStyle {
+    /** Empty, in the app's own background colour. */
+    BLANK,
+    /** Invisible. Only takes the touches, so that the button of a blocked page does nothing. */
+    GUARD,
+}
+
+data class CoverArea(val section: Section, val region: Bounds, val style: CoverStyle = CoverStyle.BLANK)
 
 /** What to do about the page on screen. Whatever it doesn't mention must be hidden. */
 sealed interface Action {
     data object None : Action
-    /** [fallback] is what to cover if going back doesn't leave the section. */
-    data class GoBack(val section: Section, val fallback: Bounds? = null) : Action
+    /** A page is never covered. [home] is the app's own Home button, when it is on screen. [region] is where the page is. */
+    data class Leave(val section: Section, val home: TapTarget? = null, val region: Bounds? = null) : Action
     /** [fallback] is what to cover if pressing [target] doesn't leave the section. */
     data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds? = null) : Action
     data class Cover(val areas: List<CoverArea>) : Action
@@ -29,7 +36,7 @@ sealed interface Action {
 
 data class Decision(
     val action: Action,
-    /** Buttons of the app to hide, whatever the action is. */
+    /** Buttons of the app to hide or guard, whatever the action is. */
     val buttons: List<CoverArea> = emptyList(),
     val greyscale: Boolean = false,
 ) {
