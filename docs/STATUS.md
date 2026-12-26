@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 07:38
+Updated: 26 December 2026, 07:41
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
-- Android on the virtual phone killed and restarted itself at 04:42: its window manager had hung for 61 s in its own screen capture, with all processors kept busy by the slowed-down test. No Dimmer code in the stacks that were read. The phone was restarted at 04:54.
+- Android on the virtual phone restarted its own core three times, at 02:37, 04:42 and 07:39. Each time its window manager had hung for over a minute; the stacks read at 04:42 and 07:39 show it waiting for its own picture of the app being left. No Dimmer code in them, and Dimmer used 0.7% of the processor at 07:39. The likeliest cause is the virtual phone's simulated graphics, but that isn't proven. Records: `D:\AndroidDev\research\watchdog-0739.txt`.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
 - While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
