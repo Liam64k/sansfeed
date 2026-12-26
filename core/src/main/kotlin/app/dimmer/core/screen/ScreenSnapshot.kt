@@ -1,0 +1,49 @@
+package app.dimmer.core.screen
+
+import app.dimmer.core.model.Section
+import kotlinx.serialization.Serializable
+
+/** Pixel bounds on screen. */
+@Serializable
+data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = (right - left).coerceAtLeast(0)
+    val height: Int get() = (bottom - top).coerceAtLeast(0)
+    val isEmpty: Boolean get() = width == 0 || height == 0
+}
+
+/** One element on screen. Never holds what the user reads or types: only [label], which rules may match. */
+@Serializable
+data class ScreenNode(
+    /** Resource name without the package, such as "clips_tab". */
+    val viewId: String? = null,
+    val className: String? = null,
+    /** Accessibility label. Left out of saved captures. */
+    val label: String? = null,
+    val bounds: Bounds = Bounds(0, 0, 0, 0),
+    val visible: Boolean = true,
+    val selected: Boolean = false,
+    val scrollable: Boolean = false,
+    val clickable: Boolean = false,
+    val children: List<ScreenNode> = emptyList(),
+)
+
+/** What is on screen in one app at one moment. */
+@Serializable
+data class ScreenSnapshot(
+    val packageName: String,
+    val appVersion: String? = null,
+    val screenWidth: Int,
+    val screenHeight: Int,
+    val root: ScreenNode,
+)
+
+/** How to take the user away from a section. */
+@Serializable enum class Escape { GO_BACK, COVER }
+
+/** A section found on screen. [region] is the area to cover when [escape] is COVER. */
+data class Detection(val section: Section, val escape: Escape, val region: Bounds? = null)
+
+/** Finds which sections are on screen. Returns an empty list when unsure. */
+fun interface SectionDetector {
+    fun detect(snapshot: ScreenSnapshot): List<Detection>
+}
