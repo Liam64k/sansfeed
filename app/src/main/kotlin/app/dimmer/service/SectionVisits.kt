@@ -52,36 +52,47 @@ internal class Sighting(
  * press worked, which would go on for ever.
  */
 internal class Presses {
-    private val times = ArrayDeque<Long>()
+    /** Every one that Android or the app took. */
+    private val all = ArrayDeque<Long>()
+    /** Those that aren't known to have led to another page. */
+    private val doubtful = ArrayDeque<Long>()
     private var pageSeenAt = 0L
     /** There were too many. Until it ends there is only one now and then, and never the phone's Home. */
     var resting = false
         private set
-    val restsUntil: Long get() = if (resting) times.last() + REST_MILLIS else 0L
+    val restsUntil: Long get() = if (resting) all.last() + REST_MILLIS else 0L
 
     /** A blocked page is there, and was found by every read since [foundSince]. */
     fun onPage(now: Long, foundSince: Long) {
         if (now - pageSeenAt >= AWAY_MILLIS || now - foundSince >= REST_MILLIS) {
-            times.clear()
+            all.clear()
+            doubtful.clear()
             resting = false
         }
         pageSeenAt = now
     }
 
     fun add(at: Long) {
-        times += at
-        if (times.size > MOST) times.removeFirst()
-        if (times.size == MOST && at - times.first() < WITHIN_MILLIS) resting = true
+        all += at
+        doubtful += at
+        if (all.size > MOST_IN_A_MINUTE) all.removeFirst()
+        if (doubtful.size > MOST_DOUBTFUL) doubtful.removeFirst()
+        if (doubtful.count { at - it < WITHIN_MILLIS } == MOST_DOUBTFUL || areTooMany(at)) resting = true
     }
 
-    /** The last one surely led to another page, inside the app. */
-    fun forgetLast() {
-        times.removeLastOrNull()
-        resting = false
+    /** The last one led to another page of the app that is known. People come back from there quickly, but not that quickly. */
+    fun lastWorked() {
+        doubtful.removeLastOrNull()
     }
+
+    private fun areTooMany(at: Long) =
+        all.count { at - it < WITHIN_MILLIS } >= MOST || all.size == MOST_IN_A_MINUTE && at - all.first() < 60_000L
 
     companion object {
-        private const val MOST = 6
+        private const val MOST_DOUBTFUL = 6
+        /** Coming back on purpose takes a second or more each time. */
+        private const val MOST = 12
+        private const val MOST_IN_A_MINUTE = 30
         private const val WITHIN_MILLIS = 10_000L
         const val REST_MILLIS = 10_000L
         private const val AWAY_MILLIS = 5_000L
@@ -196,7 +207,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         if (!sighting.hasGaps) missingForSure = true
         val leftFor = sighting.pages.isNotEmpty() || detection.tap?.let(sighting.isOpen) == true
         if (pressed != null && sighting.readAt >= pressedAt && (leftFor || !sighting.hasGaps)) {
-            if (pressed == Exit.HOME_BUTTON && leftFor) presses.forgetLast()
+            if (pressed == Exit.HOME_BUTTON && leftFor) presses.lastWorked()
             pressWorked()
         }
     }

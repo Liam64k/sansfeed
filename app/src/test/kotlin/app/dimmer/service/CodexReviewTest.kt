@@ -92,4 +92,40 @@ class CodexReviewTest {
         h.menu(77); h.play(5_000)
         assertEquals(listOf(MENU), h.phone.tapsTried)
     }
+
+    // Leaving a page
+
+    @Test fun `a detector that switches between two pages doesn't lead to press after press`() {
+        for (every in listOf(200L, 300L, 450L)) {
+            val h = inApp()
+            var worst = 0
+            repeat((MINUTE / every / 2).toInt()) { h.show(REELS_WITH_HOME); h.play(every); h.show(FEED); h.play(every) }
+            for (from in h.phone.tapTimes) worst = maxOf(worst, h.phone.tapTimes.count { it in from until from + 10_000 })
+            assertTrue("$every: $worst in 10 s", worst <= 12)
+            assertTrue("$every: ${h.phone.taps} in a minute", h.phone.taps <= 20)
+            assertEquals(0, h.phone.backs + h.phone.homes)
+        }
+    }
+
+    @Test fun `a page that opens takes away what was known before it, so Back waits for two reads of the new one`() {
+        for (after in listOf(50L, 100L, 140L)) {
+            val h = inApp()
+            h.show(REELS); h.play(after)
+            // They go to a profile. The video can still be seen while it slides in.
+            h.session.onWindows(fresh = true); h.play(130)
+            h.show(); h.play(3_000)
+            assertEquals("after $after ms", 0, h.phone.backs)
+        }
+    }
+
+    @Test fun `also on a page that was open for long, unless new windows are reported all the time`() {
+        val h = inApp()
+        h.phone.ringing = true
+        h.show(REELS); h.play(5_000)
+        h.phone.ringing = false
+        h.session.onWindows(fresh = true); h.play(130)
+        assertEquals(0, h.phone.backs)
+        h.play(300)
+        assertEquals(1, h.phone.backs)
+    }
 }
