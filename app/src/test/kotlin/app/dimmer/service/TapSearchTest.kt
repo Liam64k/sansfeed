@@ -100,6 +100,20 @@ class TapSearchTest {
         assertNull(find())
     }
 
+    @Test fun `one that has become another control isn't the same any more`() {
+        class Reused(val newName: String, val newPlace: Bounds = place, val answers: Boolean = true) : Node("$INSTAGRAM:id/following_tab", place) {
+            var asked = false
+            override val resourceName get() = if (asked) "$INSTAGRAM:id/$newName" else super.resourceName
+            override val bounds get() = if (asked) newPlace else super.bounds
+            override fun refresh() = answers.also { asked = true }
+        }
+        fun isStill(node: Node) = TapSearch { 0L }.isStill(node, target)
+        assertTrue(isStill(Reused("following_tab")))
+        assertFalse(isStill(Reused("send_button")))
+        assertFalse(isStill(Reused("following_tab", place.copy(top = 101))))
+        assertFalse(isStill(Reused("following_tab", answers = false)))
+    }
+
     @Test fun `what is inside something invisible can't be pressed`() {
         assertNull(find(page(tab(), visible = false)))
     }

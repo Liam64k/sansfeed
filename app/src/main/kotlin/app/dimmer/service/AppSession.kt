@@ -184,10 +184,13 @@ internal class AppSession(
         val leftByMenu = mutableSetOf<Section>()
     }
 
-    private class FoundHome(val window: AppWindow, val target: TapTarget, val button: Found.Button)
+    /** Only good for the read that follows, on the same page. */
+    private class FoundHome(val window: AppWindow, val target: TapTarget, val button: Found.Button, val page: Int, val turn: Int)
 
     /** A menu that Dimmer opened from the window [from]. */
-    private class OwnMenu(val openedAt: Long, val from: Int) {
+    private class OwnMenu(val openedAt: Long, val from: Int, val page: Int) {
+        /** The first other window that came after the press. A later one is the user's. */
+        var next: Int? = null
         /** The window it turned out to be in. */
         var window: Int? = null
         /** Another window than [from] has been read since. */
@@ -380,6 +383,7 @@ internal class AppSession(
             moved(visit)
             visit.read = null
             visit.outdated = true
+            followMenuWindow(visit, scene)
             putAwayCover(visit, before)
         }
         if (visit.captured && (scene !is Scene.Here || scene.standing == Standing.UNDER_SYSTEM)) {
@@ -515,6 +519,12 @@ internal class AppSession(
     }
 
     private suspend fun read(visit: Visit) {
+        val found = visit.foundHome
+        readNow(visit)
+        if (visit.foundHome === found) visit.foundHome = null
+    }
+
+    private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
@@ -737,6 +747,21 @@ internal class AppSession(
         return found.values.toList()
     }
 
+    private fun followMenuWindow(visit: Visit, scene: Scene) {
+        val menu = visit.menu?.takeIf { it.window == null } ?: return
+        val window = scene.window()?.id ?: return
+        if (menu.next == null && window != menu.from) menu.next = window
+        else if (menu.next != null && window != menu.next) visit.menu = null
+    }
+
+    /** It can be told no longer that a menu which opens now is the one that Dimmer asked for. */
+    private fun isMenuOverdue(visit: Visit, menu: OwnMenu, read: Read, windowId: Int, isMenu: Boolean): Boolean {
+        val waited = read.startedAt - menu.openedAt
+        if (waited >= MENU_OPENS_MILLIS) return true
+        if (windowId != menu.from) return windowId != menu.next
+        return menu.otherSeen || visit.page > menu.page + 1 || !isMenu && read.provesAbsence && waited >= MENU_COMES_MILLIS
+    }
+
     /** Only the menu that Dimmer opened may be used, not one that the user opens after it. */
     private fun followMenu(visit: Visit, read: Read, windowId: Int) {
         val menu = visit.menu ?: return
@@ -744,10 +769,15 @@ internal class AppSession(
         val offers = read.detections.any { it.tap?.step == TapStep.IN_MENU }
         // The rule for the menu names no area, unlike the one for the feed.
         val isMenu = offers || windowId != menu.from && read.detections.any { it.escape == Escape.TAP && it.region == null }
-        if (menu.window == null && isMenu) menu.window = windowId
+        if (menu.window == null) {
+            if (isMenuOverdue(visit, menu, read, windowId, isMenu)) {
+                visit.menu = null
+                return
+            }
+            if (isMenu) menu.window = windowId
+        }
         val gone = when (menu.window) {
-            // Whatever came over the page has been closed again, or nothing came.
-            null -> menu.otherSeen && windowId == menu.from || read.startedAt - menu.openedAt >= MENU_OPENS_MILLIS
+            null -> false
             windowId -> !isMenu && read.provesAbsence
             else -> true
         }
@@ -1200,11 +1230,11 @@ internal class AppSession(
         visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, landmarks: Set<String>, then: (Press) -> Unit,
     ) {
         val isHome = target.step == TapStep.ONLY && visit.sections[section]?.detection?.escape == Escape.GO_BACK
-        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target }
+        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target && it.page == visit.page && it.turn == visit.turn }
         visit.foundHome = null
         if (found != null) return then(if (attempt("Pressing a tab", false) { found.button.press() }) Press.DONE else Press.FAILED)
         act(visit, section, scene, isHome, { phone.find(scene.window, target, landmarks) }) { result, button ->
-            if (result == Press.LATER) visit.foundHome = FoundHome(scene.window, target, button as Found.Button)
+            if (result == Press.LATER) visit.foundHome = FoundHome(scene.window, target, button as Found.Button, visit.page, visit.turn)
             then(result)
         }
     }
@@ -1245,7 +1275,9 @@ internal class AppSession(
     private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
         TapStep.ONLY -> Unit
         TapStep.OPENS_MENU -> {
-            visit.menu = OwnMenu(clock.elapsed(), windowId)
+            visit.menu = OwnMenu(clock.elapsed(), windowId, visit.page)
+            // It can have opened during the press.
+            followMenuWindow(visit, visit.scene)
             visit.menusOpened++
         }
         TapStep.IN_MENU -> {
@@ -1429,6 +1461,8 @@ internal class AppSession(
         const val CONFIRM_WITHIN_MILLIS = 1_500L
         /** From pressing what opens a menu until that menu has been read. */
         const val MENU_OPENS_MILLIS = 5_000L
+        /** When the page is still there without a menu after this, none is coming. */
+        const val MENU_COMES_MILLIS = 1_500L
         /** For one visit to an app. */
         const val MOST_MENUS = 2
         /** Longer than the slowest read, and one more. */

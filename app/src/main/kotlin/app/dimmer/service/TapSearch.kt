@@ -82,6 +82,10 @@ internal class TapSearch(private val now: () -> Long) {
         return kept.firstOrNull { node -> node.isStillThere { it.isLike(target) && target.label.let { label -> label == null || it.says(label) } } }
     }
 
+    /** It was found a moment ago. The app can have made another control of it since. */
+    fun isStill(node: UiNode, target: TapTarget): Boolean =
+        node.refresh() && node.visible && node.isLike(target) && target.label.let { it == null || node.says(it) }
+
     private fun UiNode.isLike(target: TapTarget) = bounds == target.bounds && clickable && className == target.className &&
         resourceName?.substringAfter(":id/") == target.viewId
 

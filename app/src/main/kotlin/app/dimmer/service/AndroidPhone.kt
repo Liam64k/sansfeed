@@ -189,7 +189,7 @@ internal class AndroidPhone(
 
     /** It may be pressed some time after it was found. */
     private fun button(found: AndroidNode, target: TapTarget) = Found.Button {
-        found.refresh() && found.visible && found.bounds == target.bounds && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        TapSearch(SystemClock::elapsedRealtime).isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     /**
