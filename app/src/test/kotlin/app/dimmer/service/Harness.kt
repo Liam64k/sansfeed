@@ -117,6 +117,7 @@ internal class Harness(
             duringRead()
             return snapshot.takeIf { readable }
         }
+        override fun forgetScreen() { log += "forget" }
         override fun back() { log += "back"; onBack() }
         override fun home() { log += "home"; onHome() }
         override fun listen(level: Listening) { this.level = level }

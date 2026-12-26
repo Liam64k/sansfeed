@@ -209,6 +209,7 @@ internal class AppSession(
         overlays.hideNotice()
         setGrey(false)
         usage.close()
+        phone.forgetScreen()
         captures.onLeft()
     }
 

@@ -27,7 +27,7 @@ class SnapshotReaderTest {
 
     private var now = 0L
     private fun read(root: Node, reader: SnapshotReader = SnapshotReader({ now }), keepGoing: () -> Boolean = { true }) =
-        reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing)
+        reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)
 
     private fun ScreenNode.count(): Int = 1 + children.sumOf { it.count() }
     private fun ScreenNode.levels(): Int = 1 + (children.maxOfOrNull { it.levels() } ?: 0)

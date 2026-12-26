@@ -3,6 +3,7 @@ package app.dimmer.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenSnapshot
 import java.util.concurrent.ConcurrentHashMap
@@ -30,8 +32,25 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
 
     override fun usable(): Boolean = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
 
-    /** Events name the app, which saves asking. */
-    fun rememberOwner(windowId: Int, packageName: String) {
+    private val screen = ScreenName(::isActivity)
+
+    /** What an event says about its window. */
+    fun onWindowEvent(windowId: Int, packageName: String?, className: String?) {
+        if (packageName != null) rememberOwner(windowId, packageName)
+        // Other apps' screens are none of our business.
+        if (SocialApp.fromPackage(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
+    }
+
+    override fun forgetScreen() = screen.forget()
+
+    private fun isActivity(packageName: String, className: String): Boolean = try {
+        service.packageManager.getActivityInfo(ComponentName(packageName, className), 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    private fun rememberOwner(windowId: Int, packageName: String) {
         if (windowId < 0) return
         if (windowOwners.size >= MOST_OWNERS) windowOwners.clear()
         windowOwners[windowId] = packageName
@@ -87,7 +106,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         if (fresh) forgetWhatWasRead()
         val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
         if (root.packageName?.toString() != window.packageName) return null
-        return reader.read(AndroidNode(root), window.packageName, versionOf(window.packageName), window.bounds, keepGoing)
+        return reader.read(
+            AndroidNode(root), window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
+        )
     }
 
     private fun versionOf(packageName: String): String? = versions[packageName] ?: try {

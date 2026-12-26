@@ -19,6 +19,9 @@ internal interface Phone {
     /** Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. */
     fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot?
 
+    /** The visit has ended, so nothing remembered about the app's screen may be used again. */
+    fun forgetScreen()
+
     fun back()
     fun home()
     fun listen(level: Listening)

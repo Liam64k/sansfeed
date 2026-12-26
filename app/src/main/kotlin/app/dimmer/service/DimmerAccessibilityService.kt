@@ -88,7 +88,7 @@ class DimmerAccessibilityService : AccessibilityService() {
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> running.session.onWindows()
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                if (packageName != null) running.phone.rememberOwner(event.windowId, packageName)
+                running.phone.onWindowEvent(event.windowId, packageName, event.className?.toString())
                 running.session.onWindows(fresh = true)
             }
             else -> running.session.onContent(packageName)

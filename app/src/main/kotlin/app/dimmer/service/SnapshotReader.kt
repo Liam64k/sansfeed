@@ -38,6 +38,7 @@ internal class SnapshotReader(
         packageName: String,
         appVersion: String?,
         window: Bounds,
+        windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
     ): ScreenSnapshot {
         val stopAt = now() + maxMillis
@@ -74,7 +75,7 @@ internal class SnapshotReader(
             level = next
             depth++
         }
-        return ScreenSnapshot(packageName, appVersion, window, complete, top.build())
+        return ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass)
     }
 
     private class Copy(val source: UiNode) {
