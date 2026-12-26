@@ -15,4 +15,6 @@ interface Greyscale {
     val availability: StateFlow<GreyscaleAvailability>
     fun refresh()
     fun set(enabled: Boolean)
+    /** Undoes grey left behind by a crash or restart. Safe to call at any time, never touches the user's own setting. */
+    fun recover()
 }
