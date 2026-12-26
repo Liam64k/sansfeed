@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 03:19
+Updated: 26 December 2026, 03:42
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,14 +10,14 @@ Updated: 26 December 2026, 03:19
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 167809f: a page Android wrongly calls invisible is read again and never counts as empty; covers make way for a pop-up in use. In work: Android often hands out outdated copies right after a page opens, so read afresh then. Left, on the phone: how fast Reels is left | subagent | t4-service |
+| 4 Watcher service | **Known bug on `main` since 4282147, partly since 167809f:** on a slow phone a section can stay unblocked for many seconds or for good, because each fresh read starts over before the last one got to the end. Reproduced on the PC, being fixed. Last version without it: 1842e9f. Back on a still practice screen: median 327 ms, slowest 375 | subagent | t4-service |
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to 3bce597. A recording on the phone shows no empty page after choosing Dark. Left: pictures of every screen into `docs/screens/` (the run at 02:33 was lost when the virtual phone hung) | subagent | t8-interface |
+| 8 Interface | merged up to a29c498, 33 screens in light, dark and largest text in `docs/screens/`, all looked at. In work: licences page, same words for times on the pause, unused code | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`, build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. Normal pass: 8 single steps failed, 5 because the practice keyboard came back after being closed (fixed), 3 being looked at | coordinator | main |
+| 11 Join together | done. Live pass (build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. Conversation in YouTube, TikTok, Facebook, Snapchat and X is being repeated. Normal pass: every step passes in eight apps; in X, For You failed because of the check (corrected, to repeat) and Conversation because Android called the page invisible with the keyboard open. **To do at the end:** both passes once more on the final build | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -66,6 +66,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
+- On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
+- While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 

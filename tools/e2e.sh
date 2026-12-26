@@ -30,8 +30,20 @@ until mkdir "$lock" 2>/dev/null; do
     (( SECONDS < 1200 )) || fail 'shared phone busy for 20 minutes'
     sleep 0.2
 done
-trap 'rmdir "$lock"' EXIT
+# A build slows the virtual phone down so much that checks fail, so tools/gw.sh waits until this is over.
+builds=/d/AndroidDev/gradle.lock
+release() {
+    if [[ $(cat "$builds/pid" 2>/dev/null) == "$$" ]]; then rm -f "$builds/pid"; rmdir "$builds"; fi
+    rmdir "$lock"
+}
+trap release EXIT
 trap 'exit 130' INT TERM HUP
+SECONDS=0
+until mkdir "$builds" 2>/dev/null; do
+    (( SECONDS < 600 )) || fail 'a build ran for 10 minutes'
+    sleep 1
+done
+echo $$ > "$builds/pid"
 SECONDS=0
 device() {
     local budget=$((900 - SECONDS)) limit=$1
@@ -82,7 +94,7 @@ restore() {
         fi || printf 'FAIL settings were not put back\n'
         rm -f "$saved"
     fi
-    rmdir "$lock"
+    release
 }
 block_everything() {
     local blocked on try
