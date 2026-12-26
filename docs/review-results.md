@@ -85,3 +85,5 @@ Codex: `D:/AndroidDev/research/reading-final-2-review.md`. Findings 1 to 4 block
 | 6. The second try for a withheld element ignores the time limit | accepted |
 | 7. An app that answers nothing is asked again without a rest | accepted |
 | 8. On a page that never stops changing, a new section can wait about 20 s for a fresh read | known gap |
+
+Codex then checked the seven fixes (201992f): `D:/AndroidDev/research/seven-fixes-review.md`. All seven examples are fixed and nothing blocks the merge. Three rare leftovers were found and accepted: a cover whose area expired while the used time is still loading, a pause started on a read from before a page opening, and a second request for the page after the user has left.
