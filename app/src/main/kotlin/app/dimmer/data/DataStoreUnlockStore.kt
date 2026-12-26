@@ -6,64 +6,56 @@ import android.provider.Settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.dataStore
 import app.dimmer.core.engine.Target
+import app.dimmer.core.model.SocialApp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
 
 private val Context.unlockData by dataStore("unlocks.json", UnlocksSerializer, defaultsWhenCorrupted(UnlocksSerializer))
 
-/**
- * Gives out end times on the current clock, and gives out new ones when the clock changes, so comparing them with
- * `System.currentTimeMillis()` is always right. [SavedUnlock] explains why changing the clock gains no time.
- */
-@OptIn(ExperimentalCoroutinesApi::class)
+/** [SavedUnlock] explains why neither changing the clock nor restarting the phone gains any time. */
 class DataStoreUnlockStore internal constructor(
     private val data: DataStore<SavedUnlocks>,
     private val now: () -> Moment,
-    clockChanges: Flow<Unit>,
 ) : UnlockStore {
     constructor(context: Context) : this(
         context.applicationContext.unlockData,
         { currentMoment(context.applicationContext) },
-        clockChanges(context.applicationContext),
     )
 
-    override val unlocks: Flow<Map<Target, Long>> =
-        combine(data.safeData(), clockChanges.onStart { emit(Unit) }) { saved, _ -> saved }
-            .transformLatest { saved ->
-                while (true) {
-                    val moment = now()
-                    val live = saved.liveAt(moment)
-                    emit(live.mapValues { it.value.endAt(moment) })
-                    if (live.isEmpty()) break
-                    val nextEnd = live.values.minOf { it.remainingAt(moment) }
-                    val nextSave = live.values.minOf { SAVE_EVERY_MILLIS - (moment.elapsed - it.at.elapsed) }
-                    // After a restart the times since start can't be compared, so save at once.
-                    val restarted = live.values.any { it.at.boot != moment.boot }
-                    if (restarted || nextSave <= 0) {
-                        // Saving restarts this block with the new data. If it fails, carry on as before.
-                        data.safeUpdate { it.savedAt(now()) }
-                        delay(minOf(nextEnd, SAVE_EVERY_MILLIS))
-                    } else {
-                        delay(minOf(nextEnd, nextSave))
-                    }
-                }
+    /** While something is unlocked and this is watched, the time left is saved every minute in case of a restart. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val unlocks: Flow<Map<Target, Long>> = data.safeData().transformLatest { saved ->
+        while (true) {
+            val moment = now()
+            val live = saved.liveAt(moment)
+            emit(live.mapValues { it.value.endAt(moment) })
+            if (live.isEmpty()) break
+            val nextEnd = live.values.minOf { it.remainingAt(moment) }
+            val untilSave = live.values.minOf { it.untilSave(moment) }
+            if (untilSave > 0) {
+                delay(minOf(nextEnd, untilSave))
+            } else {
+                // Saving starts this block again with the new data. If saving fails, it is tried again later.
+                data.safeUpdate { it.savedAt(now()) }
+                delay(minOf(nextEnd, SAVE_EVERY_MILLIS))
             }
-            .distinctUntilChanged()
+        }
+    }.distinctUntilChanged()
 
-    override suspend fun unlock(target: Target, untilMillis: Long) {
+    override suspend fun unlock(targets: Set<Target>, durationMillis: Long) {
+        val length = durationMillis.coerceAtMost(LONGEST_UNLOCK_MILLIS)
         data.safeUpdate { saved ->
             val moment = now()
-            val others = saved.savedAt(moment).byTarget - target
-            // Compared before subtracting, so an extreme value can't overflow.
-            val until = untilMillis.coerceAtMost(moment.wall + LONGEST_UNLOCK_MILLIS)
-            if (until <= moment.wall) SavedUnlocks(others)
-            else SavedUnlocks(others + (target to SavedUnlock(until, until - moment.wall, moment)))
+            val others = saved.savedAt(moment).byTarget - targets
+            SavedUnlocks(if (length <= 0) others else others + targets.associateWith { SavedUnlock(length, moment) })
         }
+    }
+
+    override suspend fun revoke(app: SocialApp) {
+        data.safeUpdate { saved -> SavedUnlocks(saved.byTarget.filterKeys { it.app != app }) }
     }
 
     override suspend fun clear() { data.safeUpdate { SavedUnlocks() } }

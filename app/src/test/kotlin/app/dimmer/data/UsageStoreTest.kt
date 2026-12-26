@@ -1,19 +1,18 @@
 package app.dimmer.data
 
 import android.database.SQLException
-import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.SocialApp.INSTAGRAM
+import app.dimmer.core.model.SocialApp.REDDIT
 import app.dimmer.core.model.SocialApp.YOUTUBE
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -29,10 +28,8 @@ class UsageStoreTest {
     private val minute = 60_000L
     private val hour = 60 * minute
 
-    private fun at(text: String, zone: ZoneId = london) = LocalDateTime.parse(text).atZone(zone).toInstant().toEpochMilli()
-
-    /** Keeps rows in memory. The real queries run on a phone in RoomUsageStoreDeviceTest. */
-    private class FakeDao : UsageDao {
+    /** Keeps rows in memory. The real queries run on a phone in StorageDeviceTest. */
+    private open class FakeDao : UsageDao {
         val rows = MutableStateFlow(emptyMap<Pair<Long, String>, Long>())
         override fun watch(day: Long, app: String): Flow<Long?> = rows.map { it[day to app] }
         override suspend fun millis(day: Long, app: String): Long? = rows.value[day to app]
@@ -47,109 +44,97 @@ class UsageStoreTest {
         override suspend fun clear() = rows.update { emptyMap() }
     }
 
-    private class World(private val scope: TestScope, var startWall: Long, var zone: ZoneId) {
-        val dao = FakeDao()
-        val clockChanged = MutableSharedFlow<Unit>()
-        val wall get() = startWall + scope.testScheduler.currentTime
-        val store = RoomUsageStore(dao, { wall }, { zone }, clockChanged)
-        fun watch(app: SocialApp): List<Long> = mutableListOf<Long>().also { seen ->
-            scope.backgroundScope.launch { store.usedToday(app).toList(seen) }
-            scope.runCurrent()
+    private val dao = FakeDao()
+    private var zone = london
+    private val store = RoomUsageStore(dao) { zone }
+
+    private fun at(text: String) = LocalDateTime.parse(text).atZone(london).toInstant().toEpochMilli()
+    private fun day(text: String) = LocalDate.parse(text).toEpochDay()
+    private val today = day("2026-12-25")
+    private val noon = at("2026-12-25T12:00")
+
+    @Test fun `use adds up per app`() = runTest {
+        store.add(INSTAGRAM, noon, minute)
+        store.add(INSTAGRAM, noon + hour, minute)
+        store.add(YOUTUBE, noon, 5 * minute)
+        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
+        assertEquals(5 * minute, store.usedMillis(YOUTUBE, today))
+        assertEquals(0L, store.usedMillis(REDDIT, today))
+        assertEquals(0L, store.usedMillis(INSTAGRAM, today + 1))
+    }
+
+    @Test fun `use across midnight goes to both days`() = runTest {
+        store.add(INSTAGRAM, at("2026-12-26T00:20"), 50 * minute)
+        assertEquals(30 * minute, store.usedMillis(INSTAGRAM, today))
+        assertEquals(20 * minute, store.usedMillis(INSTAGRAM, today + 1))
+    }
+
+    @Test fun `a duration that makes no sense counts nothing`() = runTest {
+        for (bad in listOf(0, -1, -hour, 24 * hour + 1, Long.MAX_VALUE, Long.MIN_VALUE)) {
+            store.add(INSTAGRAM, noon, bad)
+            store.add(INSTAGRAM, Long.MIN_VALUE, bad)
+            store.add(INSTAGRAM, Long.MAX_VALUE, bad)
         }
-        suspend fun changeClock(wall: Long = this.wall, zone: ZoneId = this.zone) {
-            startWall = wall - scope.testScheduler.currentTime
-            this.zone = zone
-            clockChanged.emit(Unit)
-            scope.runCurrent()
-        }
+        assertTrue(dao.rows.value.toString(), dao.rows.value.isEmpty())
     }
 
-    private fun world(start: String, test: suspend TestScope.(World) -> Unit) = runTest { test(World(this, at(start), london)) }
-
-    @Test fun `use adds up per app`() = world("2026-12-25T12:00") { w ->
-        val t = at("2026-12-25T10:00")
-        w.store.add(INSTAGRAM, t, t + minute)
-        w.store.add(INSTAGRAM, t + hour, t + hour + minute)
-        w.store.add(YOUTUBE, t, t + 5 * minute)
-        assertEquals(2 * minute, w.store.usedTodayMillis(INSTAGRAM))
-        assertEquals(5 * minute, w.store.usedTodayMillis(YOUTUBE))
-        assertEquals(0L, w.store.usedTodayMillis(SocialApp.REDDIT))
+    @Test fun `use goes to the date in the zone the phone is in`() = runTest {
+        val end = at("2026-12-25T23:30")
+        store.add(INSTAGRAM, end, 10 * minute)
+        zone = ZoneId.of("Asia/Tokyo")
+        store.add(INSTAGRAM, end, 5 * minute)
+        assertEquals("earlier use stays on its date", 10 * minute, store.usedMillis(INSTAGRAM, today))
+        assertEquals(5 * minute, store.usedMillis(INSTAGRAM, today + 1))
     }
 
-    @Test fun `only the part after midnight counts today`() = world("2026-12-26T00:20") { w ->
-        w.store.add(INSTAGRAM, at("2026-12-25T23:30"), at("2026-12-26T00:20"))
-        assertEquals(20 * minute, w.store.usedTodayMillis(INSTAGRAM))
-    }
-
-    @Test fun `end before start counts nothing`() = world("2026-12-25T12:00") { w ->
-        w.store.add(INSTAGRAM, w.wall, w.wall - hour)
-        assertTrue(w.dao.rows.value.isEmpty())
-    }
-
-    @Test fun `someone watching sees new use, then zero at midnight`() = world("2026-12-25T23:58") { w ->
-        val seen = w.watch(INSTAGRAM)
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
+    @Test fun `someone watching sees new use for that app and day only`() = runTest {
+        val seen = mutableListOf<Long>()
+        backgroundScope.launch { store.used(INSTAGRAM, today).toList(seen) }
         runCurrent()
-        assertEquals(listOf(0L, minute), seen)
-        advanceTimeBy(2 * minute - 1); runCurrent()
-        assertEquals(listOf(0L, minute), seen)
-        advanceTimeBy(2); runCurrent()
+        store.add(INSTAGRAM, noon, minute); runCurrent()
+        store.add(YOUTUBE, noon, minute); runCurrent()
+        store.add(INSTAGRAM, noon + 24 * hour, minute); runCurrent()
+        store.clear(); runCurrent()
         assertEquals(listOf(0L, minute, 0L), seen)
     }
 
-    @Test fun `changing time zone or clock moves to that day at once`() = world("2026-12-25T23:30") { w ->
-        w.store.add(INSTAGRAM, w.wall - 10 * minute, w.wall)
-        val seen = w.watch(INSTAGRAM)
-        w.changeClock(zone = ZoneId.of("Asia/Tokyo"))
-        w.changeClock(zone = london)
-        w.changeClock(wall = at("2027-01-03T12:00"))
-        w.changeClock(wall = at("2026-12-25T12:00"))
-        assertEquals(listOf(10 * minute, 0L, 10 * minute, 0L, 10 * minute), seen)
-        assertEquals(10 * minute, w.store.usedTodayMillis(INSTAGRAM))
+    @Test fun `only the last seven days of use are kept`() = runTest {
+        for (date in 1..20) store.add(INSTAGRAM, at("2026-12-%02dT10:00".format(date)), minute)
+        assertEquals((14..20).map { day("2026-12-$it") }, dao.rows.value.keys.map { it.first }.sorted())
     }
 
-    @Test fun `a missed clock change is noticed within a minute`() = world("2026-12-25T12:00") { w ->
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
-        val seen = w.watch(INSTAGRAM)
-        w.startWall += 24 * hour
-        advanceTimeBy(minute + 1); runCurrent()
-        assertEquals(listOf(minute, 0L), seen)
+    @Test fun `a clock set wrong for a moment does not lose today's use`() = runTest {
+        store.add(INSTAGRAM, noon, minute)
+        store.add(INSTAGRAM, at("2030-06-01T10:00"), minute)
+        store.add(INSTAGRAM, at("1970-01-02T10:00"), minute)
+        store.add(INSTAGRAM, noon + hour, minute)
+        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
     }
 
-    @Test fun `only the last seven days of use are kept`() = world("2026-12-25T12:00") { w ->
-        for (day in 1..20) at("2026-12-%02dT10:00".format(day)).let { w.store.add(INSTAGRAM, it, it + minute) }
-        assertEquals((14..20).map { LocalDate.of(2026, 12, it).toEpochDay() }, w.dao.rows.value.keys.map { it.first }.sorted())
-    }
-
-    @Test fun `a clock that was wrong for a while does not lose today's use`() = world("2026-12-25T12:00") { w ->
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
-        for (day in 1..9) at("2030-06-%02dT10:00".format(day)).let { w.changeClock(it); w.store.add(INSTAGRAM, it - minute, it) }
-        w.changeClock(at("2026-12-25T13:00"))
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
-        // The first minute goes with the old days, the time used since the clock was put right does not.
-        assertEquals(minute, w.store.usedTodayMillis(INSTAGRAM))
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
-        assertEquals(2 * minute, w.store.usedTodayMillis(INSTAGRAM))
-    }
-
-    @Test fun `clear removes everything`() = world("2026-12-25T12:00") { w ->
-        w.store.add(INSTAGRAM, w.wall - minute, w.wall)
-        val seen = w.watch(INSTAGRAM)
-        w.store.clear()
-        runCurrent()
-        assertEquals(listOf(minute, 0L), seen)
+    @Test fun `days saved while the clock was years ahead do not push out today`() = runTest {
+        for (date in 1..9) store.add(INSTAGRAM, at("2030-06-%02dT10:00".format(date)), minute)
+        store.add(INSTAGRAM, noon, minute)
+        store.add(INSTAGRAM, noon + hour, minute)
+        assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
     }
 
     @Test fun `a full or broken database does not crash the service`() = runTest {
-        val broken = object : UsageDao by FakeDao() {
-            override suspend fun insertIfMissing(row: UsageRow) = throw SQLException()
-            override suspend fun record(rows: List<UsageRow>, today: Long, keep: Int) = throw SQLException()
+        val broken = object : FakeDao() {
+            override suspend fun record(rows: List<UsageRow>, keep: Int) = throw SQLException()
             override suspend fun millis(day: Long, app: String) = throw SQLException()
             override suspend fun clear() = throw SQLException()
         }
-        val store = RoomUsageStore(broken, { hour }, { london }, MutableSharedFlow())
-        store.add(INSTAGRAM, 0, minute)
+        val store = RoomUsageStore(broken) { london }
+        store.add(INSTAGRAM, noon, minute)
         store.clear()
-        assertEquals(0L, store.usedTodayMillis(INSTAGRAM))
+        assertEquals(0L, store.usedMillis(INSTAGRAM, today))
+    }
+
+    @Test fun `watching tries again after a read fails`() = runTest {
+        var tries = 0
+        val flaky = object : FakeDao() {
+            override fun watch(day: Long, app: String): Flow<Long?> = flow { if (tries++ == 0) throw SQLException() else emit(minute) }
+        }
+        assertEquals(minute, RoomUsageStore(flaky) { london }.used(INSTAGRAM, today).first())
     }
 }

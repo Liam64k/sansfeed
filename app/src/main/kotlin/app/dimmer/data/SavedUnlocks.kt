@@ -14,19 +14,18 @@ import java.io.OutputStream
 /** How often the time left is saved while something is unlocked. */
 internal const val SAVE_EVERY_MILLIS = 60_000L
 internal val LONGEST_UNLOCK_MILLIS = AppSettings.UNLOCK_MINUTES_CHOICES.max() * 60_000L
-private const val CLOCK_DRIFT_MILLIS = 2_000L
 
-/** [wall] is the clock the user sees and can change. [elapsed] is time since the phone started, which nobody can. */
+/** [wall] is the clock people can change. [elapsed] is the time since the phone started, which they can't. */
 internal data class Moment(val wall: Long, val elapsed: Long, val boot: Int)
 
 /**
  * An unlock with [remaining] milliseconds left at the moment [at].
  *
- * The time left is measured with the time since the phone started, so changing the clock neither lengthens nor
- * shortens an unlock. That count restarts with the phone, so after a restart the clock is used, with two limits:
- * a clock earlier than [at] ends the unlock, and the time the phone could have been on since [at] always counts.
+ * Until the phone restarts only [Moment.elapsed] matters, so changing the clock neither lengthens nor shortens an
+ * unlock. That count starts again with the phone, so after a restart the clock is used, with two limits: a clock
+ * earlier than [at] ends the unlock, and all the time the phone may have been on since [at] counts.
  */
-internal data class SavedUnlock(val until: Long, val remaining: Long, val at: Moment) {
+internal data class SavedUnlock(val remaining: Long, val at: Moment) {
     fun remainingAt(now: Moment): Long {
         val sinceSaved = now.elapsed - at.elapsed
         val passed = when {
@@ -38,13 +37,14 @@ internal data class SavedUnlock(val until: Long, val remaining: Long, val at: Mo
         return (remaining - passed).coerceIn(0, maxOf(0, remaining))
     }
 
-    /** When it ends on the clock as it reads [now]. Keeps [until] through tiny clock corrections. */
-    fun endAt(now: Moment): Long {
-        val end = now.wall + remainingAt(now)
-        return if (end - until in 0..CLOCK_DRIFT_MILLIS) until else end
-    }
+    /** When it ends, in time since the phone started. */
+    fun endAt(now: Moment): Long = now.elapsed + remainingAt(now)
 
-    fun savedAt(now: Moment) = SavedUnlock(endAt(now), remainingAt(now), now)
+    /** Zero or less when the time left should be saved, which is at once after a restart. */
+    fun untilSave(now: Moment): Long =
+        if (now.boot != at.boot || now.elapsed < at.elapsed) 0 else SAVE_EVERY_MILLIS - (now.elapsed - at.elapsed)
+
+    fun savedAt(now: Moment) = SavedUnlock(remainingAt(now), now)
 }
 
 internal data class SavedUnlocks(val byTarget: Map<Target, SavedUnlock> = emptyMap()) {
@@ -59,7 +59,8 @@ internal object UnlocksSerializer : Serializer<SavedUnlocks> {
     private data class Entry(
         val app: String? = null,
         val section: String? = null,
-        val until: Long,
+        /** Set with [app] for an unlock past the daily limit. */
+        val limitDay: Long? = null,
         val remaining: Long,
         val wall: Long,
         val elapsed: Long,
@@ -76,7 +77,6 @@ internal object UnlocksSerializer : Serializer<SavedUnlocks> {
             val entry = element.decodeOrNull(Entry.serializer()) ?: return@mapNotNull null
             val target = entry.target() ?: return@mapNotNull null
             target to SavedUnlock(
-                entry.until,
                 entry.remaining.coerceIn(0, LONGEST_UNLOCK_MILLIS),
                 Moment(entry.wall, entry.elapsed, entry.boot),
             )
@@ -86,9 +86,9 @@ internal object UnlocksSerializer : Serializer<SavedUnlocks> {
     override suspend fun writeTo(t: SavedUnlocks, output: OutputStream) {
         val entries = t.byTarget.map { (target, unlock) ->
             Entry(
-                app = (target as? Target.WholeApp)?.app?.savedName,
+                app = if (target is Target.Part) null else target.app.savedName,
                 section = (target as? Target.Part)?.section?.savedName,
-                until = unlock.until,
+                limitDay = (target as? Target.PastLimit)?.epochDay,
                 remaining = unlock.remaining,
                 wall = unlock.at.wall,
                 elapsed = unlock.at.elapsed,
@@ -98,7 +98,9 @@ internal object UnlocksSerializer : Serializer<SavedUnlocks> {
         output.write(storageJson.encodeToString(Saved.serializer(), Saved(entries)).encodeToByteArray())
     }
 
-    private fun Entry.target(): Target? =
-        app?.let { JsonPrimitive(it).decodeOrNull(SocialApp.serializer()) }?.let { Target.WholeApp(it) }
-            ?: section?.let { JsonPrimitive(it).decodeOrNull(Section.serializer()) }?.let { Target.Part(it) }
+    private fun Entry.target(): Target? {
+        section?.let { name -> return JsonPrimitive(name).decodeOrNull(Section.serializer())?.let { Target.Part(it) } }
+        val app = app?.let { JsonPrimitive(it).decodeOrNull(SocialApp.serializer()) } ?: return null
+        return if (limitDay != null) Target.PastLimit(app, limitDay) else Target.WholeApp(app)
+    }
 }

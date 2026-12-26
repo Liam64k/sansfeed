@@ -42,12 +42,12 @@ interface UsageDao {
     suspend fun clear()
 
     @Transaction
-    suspend fun record(rows: List<UsageRow>, today: Long, keep: Int) {
+    suspend fun record(rows: List<UsageRow>, keep: Int) {
         for (row in rows) {
             insertIfMissing(row.copy(millis = 0))
             increase(row.day, row.app, row.millis)
         }
-        prune(today, keep)
+        prune(rows.maxOf { it.day }, keep)
     }
 }
 

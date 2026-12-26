@@ -11,7 +11,7 @@ private const val LONGEST_STRETCH = 24 * 60 * 60 * 1000L
 /**
  * Splits a stretch of use at each local midnight in [zone]. Counts real time, so daylight saving changes add or
  * remove nothing. Returns nothing if the end isn't after the start, or if the stretch is over 24 hours, because
- * both mean the clock was changed in between.
+ * neither can be real use.
  */
 fun splitByDay(startMillis: Long, endMillis: Long, zone: ZoneId): List<DayUse> {
     if (endMillis <= startMillis) return emptyList()

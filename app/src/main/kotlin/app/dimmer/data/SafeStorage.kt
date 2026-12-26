@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.retryWhen
 import java.io.IOException
 
 private const val TAG = "DimmerData"
-private const val RETRY_MILLIS = 5_000L
+internal const val RETRY_MILLIS = 5_000L
 
 internal fun logStorageProblem(what: String, cause: Exception) {
     // Only the kind of problem. The message could contain saved data.
@@ -24,17 +24,20 @@ internal fun <T> defaultsWhenCorrupted(serializer: Serializer<T>) = ReplaceFileC
 
 /** Tries again if the file can't be read, instead of crashing or acting as if nothing was saved. */
 internal fun <T> DataStore<T>.safeData(): Flow<T> = data.retryWhen { cause, _ ->
-    (cause is IOException).also { if (it) { logStorageProblem("Reading failed", cause as IOException); delay(RETRY_MILLIS) } }
+    if (cause !is IOException) return@retryWhen false
+    logStorageProblem("Reading failed", cause)
+    delay(RETRY_MILLIS)
+    true
 }
 
 /**
  * Saves a change. If the disk is full the change is dropped and watchers keep the last saved value, because an
- * uncaught error here would crash the accessibility service. Returns false in that case.
+ * uncaught error here would crash the accessibility service.
  */
-internal suspend fun <T> DataStore<T>.safeUpdate(transform: (T) -> T): Boolean = try {
-    updateData { transform(it) }
-    true
-} catch (e: IOException) {
-    logStorageProblem("Saving failed", e)
-    false
+internal suspend fun <T> DataStore<T>.safeUpdate(transform: (T) -> T) {
+    try {
+        updateData { transform(it) }
+    } catch (e: IOException) {
+        logStorageProblem("Saving failed", e)
+    }
 }
