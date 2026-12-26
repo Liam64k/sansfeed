@@ -36,6 +36,7 @@ enum class Section(val app: SocialApp, val displayName: String, val isShortVideo
     @SerialName("youtube_home") YOUTUBE_HOME(SocialApp.YOUTUBE, "Home feed"),
     @SerialName("snapchat_spotlight") SNAPCHAT_SPOTLIGHT(SocialApp.SNAPCHAT, "Spotlight", isShortVideo = true),
     @SerialName("snapchat_stories") SNAPCHAT_STORIES(SocialApp.SNAPCHAT, "Stories"),
+    @SerialName("x_home") X_HOME(SocialApp.X, "Home feed"),
     @SerialName("x_for_you") X_FOR_YOU(SocialApp.X, "For You"),
     @SerialName("x_explore") X_EXPLORE(SocialApp.X, "Explore"),
     @SerialName("x_videos") X_VIDEOS(SocialApp.X, "Video feed", isShortVideo = true),
@@ -45,6 +46,6 @@ enum class Section(val app: SocialApp, val displayName: String, val isShortVideo
     @SerialName("reddit_home") REDDIT_HOME(SocialApp.REDDIT, "Home feed"),
     @SerialName("reddit_popular") REDDIT_POPULAR(SocialApp.REDDIT, "Popular"),
     @SerialName("reddit_videos") REDDIT_VIDEOS(SocialApp.REDDIT, "Video feed", isShortVideo = true),
-    @SerialName("threads_for_you") THREADS_FOR_YOU(SocialApp.THREADS, "For You"),
+    @SerialName("threads_home") THREADS_HOME(SocialApp.THREADS, "Home feed"),
     @SerialName("pinterest_home") PINTEREST_HOME(SocialApp.PINTEREST, "Home feed"),
 }
