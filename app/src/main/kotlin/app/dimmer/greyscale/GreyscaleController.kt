@@ -20,6 +20,12 @@ internal interface GreyRoute {
 
     /** Called a while after [turnOff] worked, when Android has surely written the result to disk. */
     fun forget() = Unit
+
+    /** See [Greyscale.connect]. */
+    fun connect(press: (() -> Boolean)?) = Unit
+
+    /** A setting of the phone that has to do with greyscale was changed, by anyone. */
+    fun settingsChanged() = Unit
 }
 
 /** Runs one task at a time, in order. */
@@ -86,6 +92,16 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
     /** Like [refresh], and also undoes older grey that was out of reach until now. */
     fun accessChanged() {
         worker.execute { phone.withLock { if (applied == false) applied = null } }
+        refresh()
+    }
+
+    override fun connect(press: (() -> Boolean)?) {
+        worker.execute { phone.withLock { routes.forEach { it.connect(press) } } }
+        refresh()
+    }
+
+    fun settingsChanged() {
+        worker.execute { phone.withLock { routes.forEach { it.settingsChanged() } } }
         refresh()
     }
 

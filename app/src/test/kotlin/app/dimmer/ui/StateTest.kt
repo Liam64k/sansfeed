@@ -383,6 +383,7 @@ class StateTest {
             GreyStatus.READY to "Greyscale",
             GreyStatus.NEEDS_ACCESS to "Greyscale needs access",
             GreyStatus.MODE_OFF to "Greyscale is off in Android",
+            GreyStatus.NEEDS_SETUP to "Greyscale needs setup",
             GreyStatus.NEEDS_COMPUTER to "Greyscale needs a computer",
             GreyStatus.UNSUPPORTED to null,
         )

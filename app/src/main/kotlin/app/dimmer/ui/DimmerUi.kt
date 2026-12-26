@@ -294,7 +294,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 // As they were on Home.
                 allFaces = homeState(s, facts, support).apps.map { it.face },
                 onEdit = { model.edit(null, it) },
-                onOpenGreyscaleAccess = phone::openGreyscaleAccess,
+                onOpenGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onRemove = {},
                 onBack = { leave(entry.id) },
             )
@@ -314,7 +314,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 state = state,
                 allFaces = emptyList(),
                 onEdit = { model.edit(app, it) },
-                onOpenGreyscaleAccess = phone::openGreyscaleAccess,
+                onOpenGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onRemove = { model.remove(entry.id, app) },
                 onBack = { leave(entry.id) },
             )
@@ -330,7 +330,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 ),
                 onPause = model::setPaused,
                 onAccess = { nav.go(Route.ACCESS) },
-                onGreyscaleAccess = phone::openGreyscaleAccess,
+                onGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onTheme = model::setTheme,
                 onRemoveData = { model.removeData(entry.id) },
                 onLicences = { nav.go(Route.LICENCES) },
@@ -365,7 +365,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 facts = ScheduleFacts({ groupsFor(it, s, support) }, s.addedApps(), facts.clock24, facts.greyscale),
                 onSave = { model.saveSchedule(entry.id, it) },
                 onDelete = { model.removeSchedule(entry.id, id) },
-                onOpenGreyscaleAccess = phone::openGreyscaleAccess,
+                onOpenGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onBack = { leave(entry.id) },
             )
         }

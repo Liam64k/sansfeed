@@ -38,7 +38,7 @@ Greyscale, schedules and usage work for all nine. Instagram's Live and Shop, Tik
 
 ## Install
 
-You need Android 10 or newer. Greyscale needs a computer once on Samsung phones and on Android 10 to 14, see [Greyscale](#greyscale).
+You need Android 10 or newer. Greyscale needs a one-time setup on Samsung phones and on Android 12 to 14, and a computer once on Android 10 and 11. See [Greyscale](#greyscale).
 
 These steps were seen on a virtual phone with Android 16, not on a real one. Names and order can differ on your phone.
 
@@ -59,16 +59,29 @@ These steps were seen on a virtual phone with Android 16, not on a real one. Nam
    - Tap the three dots in the top corner, then **Allow restricted settings**.
    - Go back to Dimmer and tap **Open settings**.
 4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission, and it can also list taking screenshots. What Dimmer does with it is under Privacy.
-5. For greyscale, choose it in an app's page in Dimmer. On a Samsung phone or Android 10 to 14, follow [Greyscale](#greyscale). On other phones Dimmer asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
+5. For greyscale, choose it in an app's page in Dimmer. On a Samsung phone or Android 10 to 14, follow [Greyscale](#greyscale) instead. On other phones Dimmer asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
 
 If Dimmer says "Access is off" while its switch in Android is on, turn that switch off and on again.
 
 ## Greyscale
 
-Dimmer can turn the screen grey in two ways:
+Dimmer can turn the screen grey in three ways, and uses the first one that is allowed:
 
-- **Android's colour correction.** Works from Android 10, after one command from a computer. Dimmer uses this whenever it is allowed.
+- **Android's colour correction.** Works from Android 10, after one command from a computer.
 - **An Android mode.** Needs no computer, but only exists from Android 15. Samsung phones accept it and then stay in colour, so Dimmer doesn't use it there.
+- **Android's accessibility shortcut.** Needs no computer, but a one-time setup on the phone, from Android 12. Dimmer presses the shortcut for you when you open or leave a grey app. This works on a virtual phone with standard Android. On a Samsung it hasn't been tried yet.
+
+### Setting up the shortcut
+
+1. Open Color correction. On Samsung: **Settings**, **Accessibility**, **Vision enhancements**, **Color correction**. On other phones "Open settings" in Dimmer leads there.
+2. Choose **Grayscale**. If that only works with Color correction on, turn it on first and off again afterwards.
+3. Give the shortcut with both volume keys to Color correction. On Samsung: **Accessibility**, **Accessibility shortcuts** (or **Advanced settings**), **Volume up and down buttons**. On other phones: **Color correction shortcut** on the same page, **Volume keys**.
+4. Make sure nothing else uses that shortcut, also not Dimmer itself.
+5. Go back to Dimmer. "Needs a one-time setup" is gone.
+
+Dimmer never presses the shortcut when it is set to anything else. If you use it for something like TalkBack, use a computer instead. If the screen ever stays grey, hold both volume keys.
+
+### Using a computer
 
 To allow colour correction from Windows:
 
@@ -110,7 +123,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 ## Known limits
 
 - Only tested on a virtual phone with Android 16. Real phones, and brands that stop background apps, are untested.
-- Greyscale through colour correction, for Samsung and Android 10 to 14, is untested on a real phone.
+- Greyscale on Samsung and on Android 10 to 14 is untested on a real phone.
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages open for a moment before Dimmer leaves them.

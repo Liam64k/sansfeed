@@ -394,6 +394,8 @@ class DimmerViewModelTest {
         allowed = true
         model.refresh()
         assertEquals(GreyStatus.MODE_OFF, model.snapshot.value!!.phone.greyscale)
+        greyscale.availability.value = GreyscaleAvailability.NEEDS_SETUP
+        assertEquals(GreyStatus.NEEDS_SETUP, model.snapshot.value!!.phone.greyscale)
         greyscale.availability.value = GreyscaleAvailability.NEEDS_COMPUTER
         assertEquals(GreyStatus.NEEDS_COMPUTER, model.snapshot.value!!.phone.greyscale)
         greyscale.availability.value = GreyscaleAvailability.READY

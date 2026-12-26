@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -12,9 +13,11 @@ import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** The ways to turn this phone grey, the best first. [mode] is null where Android has none. */
-internal fun greyRoutes(colorCorrection: GreyRoute, mode: GreyRoute?, manufacturer: String): List<GreyRoute> =
-    listOfNotNull(colorCorrection, if (mode != null && manufacturer.equals("samsung", ignoreCase = true)) OffOnly(mode) else mode)
+/** The ways to turn this phone grey, the best first. [mode] and [shortcut] are null where Android has none. */
+internal fun greyRoutes(colorCorrection: GreyRoute, mode: GreyRoute?, shortcut: GreyRoute?, manufacturer: String): List<GreyRoute> {
+    val ignoresMode = manufacturer.equals("samsung", ignoreCase = true)
+    return listOfNotNull(colorCorrection, if (mode != null && ignoresMode) OffOnly(mode) else mode, shortcut)
+}
 
 /** Samsung accepts the mode but leaves the screen in colour. Version 0.2.0 may have left it on, so it can still be ended. */
 private class OffOnly(private val route: GreyRoute) : GreyRoute by route {
@@ -23,9 +26,10 @@ private class OffOnly(private val route: GreyRoute) : GreyRoute by route {
 }
 
 /**
- * Turns the whole screen grey, with colour correction where a computer allowed it and otherwise with an Android mode.
+ * Turns the whole screen grey: with colour correction where a computer allowed it, otherwise with an Android mode, and
+ * where that doesn't work with the accessibility shortcut.
  *
- * Both outlive our process, so grey is undone in several places: before a crash or shutdown ends the process, and
+ * All of them outlive our process, so grey is undone in several places: before a crash or shutdown ends the process, and
  * by [recover] when it starts again, which [GreyscaleLifeline] and [GreyscaleRecoveryReceiver] make happen.
  * Every instance shares one state, so none of them can undo what another one wants.
  */
@@ -46,7 +50,8 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
                 }
             }
             val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) ModeRoute(context) else null
-            return GreyscaleController(greyRoutes(ColorCorrectionRoute(context), mode, Build.MANUFACTURER), worker).also {
+            val shortcut = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ShortcutRoute(context) else null
+            return GreyscaleController(greyRoutes(ColorCorrectionRoute(context), mode, shortcut, Build.MANUFACTURER), worker).also {
                 endBeforeCrash(it)
                 watch(context, it)
             }
@@ -78,6 +83,10 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
                 addAction(Intent.ACTION_USER_FOREGROUND)
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            val observer = object : ContentObserver(null) {
+                override fun onChange(selfChange: Boolean) = controller.settingsChanged()
+            }
+            ShortcutRoute.settings.forEach { context.contentResolver.registerContentObserver(it, false, observer) }
         }
 
         /** Android's screen for allowing greyscale: access for Dimmer, or its mode if the user disabled that. */

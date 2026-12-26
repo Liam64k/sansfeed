@@ -24,6 +24,7 @@ import app.dimmer.core.model.SocialApp
 import app.dimmer.service.AppPackages
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.greyscale.ModeGreyscale
+import app.dimmer.ui.state.GreyStatus
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -137,9 +138,10 @@ class Phone(private val context: Context) : PhoneInfo {
     fun openAppInfo() =
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
 
-    /** Dimmer's own access page, or its mode if that was turned off. */
-    fun openGreyscaleAccess() =
-        open(ModeGreyscale.accessIntent(context), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+    /** Color correction where greyscale has to be set up. Otherwise Dimmer's own access page, or its mode if that was turned off. */
+    fun openGreyscaleAccess(status: GreyStatus) =
+        if (status == GreyStatus.NEEDS_SETUP) open(Intent(COLOR_CORRECTION_SETTINGS), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        else open(ModeGreyscale.accessIntent(context), Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
 
     /**
      * Android 12 and newer remember the choice for the whole app, so the launch screen and the covers drawn by
@@ -174,6 +176,9 @@ class Phone(private val context: Context) : PhoneInfo {
     }
 
     private companion object {
+        /** In Android's own Settings app since before Android 10, but not a documented constant. */
+        const val COLOR_CORRECTION_SETTINGS = "com.android.settings.ACCESSIBILITY_COLOR_SPACE_SETTINGS"
+
         /** The package name differs in debug builds, the class name doesn't. */
         const val SERVICE_CLASS = "app.dimmer.service.DimmerAccessibilityService"
     }

@@ -203,6 +203,26 @@ class ScreensTest {
         assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
     }
 
+    @Test fun greyscaleIsSetUpInAndroidsSettings() {
+        var status by mutableStateOf(GreyStatus.NEEDS_SETUP)
+        show { RulesScreen(samples.app(SocialApp.YOUTUBE, status), emptyList(), { calls += it }, { calls += "open access" }, {}, {}) }
+        pick("Greyscale", "Whole app")
+        rule.onNodeWithText("Open settings").performClick()
+        assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
+        // The steps are still there on the way back, until it works.
+        rule.onNodeWithText("Set up greyscale").assertExists()
+        status = GreyStatus.READY
+        rule.waitForIdle()
+        rule.onNodeWithText("Set up greyscale").assertDoesNotExist()
+    }
+
+    @Test fun greyscaleCanStillBeAllowedFromAComputer() {
+        showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_SETUP)
+        pick("Greyscale", "Whole app")
+        rule.onNodeWithText("Use a computer instead").performScrollTo().performClick()
+        copyCommand()
+    }
+
     @Test fun greyscaleShowsTheCommandForAComputer() {
         showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_COMPUTER)
         pick("Greyscale", "Whole app")

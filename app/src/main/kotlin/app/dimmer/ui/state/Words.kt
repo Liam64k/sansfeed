@@ -127,6 +127,7 @@ object Words {
     fun greyscaleAccess(sdk: Int = Build.VERSION.SDK_INT): String =
         if (sdk >= Build.VERSION_CODES.BAKLAVA) "Modes access" else "Do Not Disturb access"
 
+    const val NEEDS_SETUP = "Needs a one-time setup"
     const val NEEDS_COMPUTER = "Needs a computer once"
 
     /** What allows greyscale from a computer. [packageName] differs in debug builds. */
@@ -190,6 +191,7 @@ object Words {
         mode == GreyscaleMode.OFF || status == GreyStatus.UNSUPPORTED -> null
         status == GreyStatus.NEEDS_ACCESS -> "greyscale needs access"
         status == GreyStatus.MODE_OFF -> "greyscale is off in Android"
+        status == GreyStatus.NEEDS_SETUP -> "greyscale needs setup"
         status == GreyStatus.NEEDS_COMPUTER -> "greyscale needs a computer"
         mode == GreyscaleMode.WHOLE_APP -> "greyscale"
         else -> "greyscale in short videos"
