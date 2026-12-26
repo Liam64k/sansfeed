@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:04
+Updated: 26 December 2026, 00:08
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -9,11 +9,11 @@ Updated: 26 December 2026, 00:04
 | 1 Decision engine | merged, 58 tests pass | done | main |
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
-| 3 Rules, other five apps | running, test screens by Codex are ready | subagent | t2-rules |
+| 3 Rules, other five apps | running, also fixing findings from the rules review (`D:/AndroidDev/research/rules-review.md`) | subagent | t2-rules |
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
-| 7 Storage and edits | running, a frozen test is being fixed | subagent | t7-storage |
+| 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
 | 8 Interface | running | subagent | t8-interface |
 | 9 Lab apps | builds, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
