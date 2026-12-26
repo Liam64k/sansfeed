@@ -1,0 +1,146 @@
+package app.dimmer.core.rules
+
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Escape
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** The screen rules for every app. They live in `rules.json`, so an app update means new data and not new code. */
+class RuleSet private constructor(internal val apps: Map<SocialApp, AppRules>) {
+
+    private val sections: Map<Section, SectionRules> =
+        apps.values.flatMap { it.sections }.associateBy { it.section }
+
+    /** True when there is a rule that can find [section]. */
+    fun supports(section: Section): Boolean = section in sections
+
+    /** True only when the rules for [section] were checked against the real app. */
+    fun isProven(section: Section): Boolean = sections[section]?.proven == true
+
+    companion object {
+        private val json = Json
+
+        /** The rules that ship with the app. */
+        fun bundled(): RuleSet {
+            val stream = checkNotNull(RuleSet::class.java.getResourceAsStream("/rules.json")) { "rules.json is missing" }
+            return parse(stream.use { it.readBytes().decodeToString() })
+        }
+
+        /** Throws [IllegalArgumentException] when [json] isn't a valid rule file, including on unknown keys. */
+        fun parse(json: String): RuleSet {
+            val file = this.json.decodeFromString(RuleFile.serializer(), json)
+            require(file.apps.map { it.app }.let { it.size == it.toSet().size }) { "an app is listed twice" }
+            file.apps.forEach { it.validate() }
+            return RuleSet(file.apps.associateBy { it.app })
+        }
+    }
+}
+
+@Serializable
+internal data class RuleFile(val apps: List<AppRules>)
+
+@Serializable
+internal data class AppRules(
+    val app: SocialApp,
+    /** Added to the "unless" part of every rule for this app. */
+    val unless: List<NodeMatch> = emptyList(),
+    val sections: List<SectionRules>,
+) {
+    fun validate() {
+        unless.forEach { it.validate() }
+        require(sections.map { it.section }.let { it.size == it.toSet().size }) { "$app lists a section twice" }
+        sections.forEach { entry ->
+            require(entry.section.app == app) { "${entry.section} doesn't belong to $app" }
+            require(entry.rules.isNotEmpty()) { "${entry.section} has no rules" }
+            require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
+            entry.rules.forEach { it.validate() }
+        }
+    }
+}
+
+@Serializable
+internal data class SectionRules(
+    val section: Section,
+    val proven: Boolean = false,
+    /** Where the element names come from. */
+    val evidence: List<String>,
+    /** The section is on screen when any of these matches. */
+    val rules: List<Rule>,
+)
+
+/** Matches when every entry of [all] is found on screen and no entry of [unless] is. */
+@Serializable
+internal data class Rule(
+    val escape: Escape,
+    /** The last opened screen is one of these. It can be out of date, so [all] still has to match what is shown now. */
+    val windowClasses: List<String> = emptyList(),
+    val all: List<NodeMatch>,
+    val unless: List<NodeMatch> = emptyList(),
+    val region: RegionRule? = null,
+) {
+    fun validate() {
+        require(all.isNotEmpty()) { "a rule must name something that has to be on screen" }
+        require(escape != Escape.COVER || region != null) { "a rule that covers needs a region" }
+        require(windowClasses.none { it.isBlank() }) { "blank window class" }
+        (all + unless).forEach { it.validate() }
+        region?.validate()
+    }
+}
+
+/**
+ * The area to cover: the largest element matching [of], cut off below and above other elements so that they
+ * stay usable. There is no region when a [below] or [above] element is missing. The "IfShown" ones may be missing.
+ */
+@Serializable
+internal data class RegionRule(
+    val of: NodeMatch,
+    val below: List<NodeMatch> = emptyList(),
+    val above: List<NodeMatch> = emptyList(),
+    val belowIfShown: List<NodeMatch> = emptyList(),
+    val aboveIfShown: List<NodeMatch> = emptyList(),
+) {
+    fun validate() = (below + above + belowIfShown + aboveIfShown + of).forEach { it.validate() }
+}
+
+/**
+ * Describes one visible element. Every condition given has to hold. Sizes and positions are shares, from 0 to 1,
+ * of the app's own window, and only the part of the element inside the window counts.
+ */
+@Serializable
+internal data class NodeMatch(
+    /** The element's name is one of these. */
+    val ids: List<String> = emptyList(),
+    val idContains: String? = null,
+    val className: String? = null,
+    /** The accessibility label starts with one of these. Depends on the phone's language, so a last resort. */
+    val labelPrefixes: List<String> = emptyList(),
+    val selected: Boolean? = null,
+    val scrollable: Boolean? = null,
+    /** Position among its siblings, starting at 0. */
+    val index: Int? = null,
+    val minChildren: Int? = null,
+    val minWidth: Double? = null,
+    val maxWidth: Double? = null,
+    val minHeight: Double? = null,
+    val maxHeight: Double? = null,
+    val maxLeft: Double? = null,
+    val minTop: Double? = null,
+    val maxBottom: Double? = null,
+    val parent: NodeMatch? = null,
+    /** Some element around it matches. */
+    val inside: NodeMatch? = null,
+    /** Some element within it matches. */
+    val has: NodeMatch? = null,
+    /** The element itself also matches at least one of these. */
+    val any: List<NodeMatch> = emptyList(),
+) {
+    fun validate() {
+        require(this != EMPTY) { "a matcher without conditions would match everything" }
+        require((ids + labelPrefixes + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
+        require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
+        (any + listOfNotNull(parent, inside, has)).forEach { it.validate() }
+    }
+
+    private companion object { val EMPTY = NodeMatch() }
+}

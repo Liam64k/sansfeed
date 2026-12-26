@@ -1,15 +1,15 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 25 December 2026, 23:54
+Updated: 26 December 2026, 00:04
 
 | Task | State | Who | Branch |
 |---|---|---|---|
 | Base project and contracts | done, builds and tests pass | coordinator | main |
 | 1 Decision engine | merged, 58 tests pass | done | main |
 | 1b Independent decision tests | merged | done | main |
-| 2 Rules, first four apps | running | subagent | t2-rules |
-| 3 Rules, other five apps | research done, Codex is preparing test screens, rules wait for 2 | Codex | t3-rules |
+| 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
+| 3 Rules, other five apps | running, test screens by Codex are ready | subagent | t2-rules |
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
@@ -17,7 +17,7 @@ Updated: 25 December 2026, 23:54
 | 8 Interface | running | subagent | t8-interface |
 | 9 Lab apps | builds, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | first draft by Codex, final by coordinator | Codex | t11-join |
+| 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
 | 12 Adversarial review | waits for 11 | many reviewers | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -29,6 +29,23 @@ Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidD
 3. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`. It writes code only. The coordinator builds and commits. Reports land in `D:/AndroidDev/codex-out/`.
 4. Build only with `tools/gw.sh`. The virtual phone is `dimmer36`, with its files in `D:/AndroidDev/avd`.
 5. Merge order: 1, 7, 2, 6, 5, 4, 8, 10, 9. Read each diff and run the tests before merging. Push `main` after each merge.
+
+## Who does what between parts
+
+Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again when joining.
+
+- The interface alone revokes unlocks when an app is removed, before it edits the settings.
+- The watcher throws away unsaved usage for an app that was removed.
+- Greyscale is on only while the controlled app has focus, also in split screen.
+- The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
+
+## Not proven, tell Liam
+
+- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
+- All ten sections in the first four apps rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
+- A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
+- With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
 ## Open decisions
 
