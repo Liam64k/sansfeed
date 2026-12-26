@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:48
+Updated: 26 December 2026, 00:52
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,14 +10,14 @@ Updated: 26 December 2026, 00:48
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | 11fd52e merged into t11-join, not tried on the phone yet | subagent | t4-service |
-| 5 Overlays | 4b721f6 merged into t11-join, 15 tests pass. Audio, calls, TalkBack and window leaks still to check on the phone | subagent | t5-overlays |
+| 4 Watcher service | merged, blocks Reels in the practice Instagram | subagent, phone timing checks | t4-service |
+| 5 Overlays | merged, cover and pause work. Review points and audio, calls, TalkBack still open | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | first version in t11-join, fixing the interface review, screenshots to come | subagent | t8-interface |
-| 9 Lab apps | build, merged into t11-join, not run yet. The debug app needs the package names from `lab/README.md` (task 4) | done | t11-join |
+| 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | 4c360cc has every part and opens on the phone. Setup and Home look right. Blocking check running with `/d/AndroidDev/smoke.sh` | coordinator | t11-join |
+| 11 Join together | merged. Setup, settings and the Reels cover work on the phone. Full check of all nine practice apps next (`tools/e2e.sh`, then `DIMMER_LIVE=1`) | coordinator | main |
 | 12 Adversarial review | rules, storage, privacy and battery, interface done by Codex. Still to do: several Claude reviewers on the finished app | coordinator | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
