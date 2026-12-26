@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** At merge: `(application as DimmerApp).appGraph.uiServices()`. Runs in the background. */
-    private suspend fun services(): UiServices = StandIns.services
+    private suspend fun services(): UiServices = StandIns.services(applicationContext)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

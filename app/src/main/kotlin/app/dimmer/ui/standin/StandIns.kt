@@ -1,47 +1,29 @@
 package app.dimmer.ui.standin
 
-import app.dimmer.core.engine.Target
-import app.dimmer.core.model.DimmerSettings
-import app.dimmer.core.model.SocialApp
+import android.content.Context
 import app.dimmer.core.rules.RuleSet
-import app.dimmer.data.SettingsStore
-import app.dimmer.data.UnlockStore
-import app.dimmer.data.UsageStore
+import app.dimmer.data.DataStoreSettingsStore
+import app.dimmer.data.DataStoreUnlockStore
+import app.dimmer.data.RoomUsageStore
 import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.UiServices
 import app.dimmer.ui.asSupport
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.update
 
 /**
- * Stand-ins until Tasks 6 and 7 are merged. The rules are already the real ones. Everything is lost when the app stops. Delete this package at
- * merge and build [UiServices] from the real `AppGraph` in `MainActivity`.
+ * Real storage and rules, but a stand-in for greyscale until Task 6 is merged. Delete this package at merge and
+ * take the services from the app graph in `MainActivity`.
  */
 object StandIns {
-    val services = UiServices(MemorySettings, NoUsage, NoUnlocks, IdleGreyscale, RuleSet.bundled().asSupport())
-
-    private object MemorySettings : SettingsStore {
-        override val settings = MutableStateFlow(DimmerSettings())
-        override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) = settings.update(transform)
-    }
-
-    private object NoUsage : UsageStore {
-        override fun used(app: SocialApp, epochDay: Long): Flow<Long> = flowOf(0L)
-        override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long = 0L
-        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) = Unit
-        override suspend fun clear() = Unit
-    }
-
-    private object NoUnlocks : UnlockStore {
-        override val unlocks: Flow<Map<Target, Long>> = flowOf(emptyMap())
-        override suspend fun unlock(targets: Set<Target>, durationMillis: Long) = Unit
-        override suspend fun revoke(app: SocialApp) = Unit
-        override suspend fun clear() = Unit
-    }
+    fun services(context: Context) = UiServices(
+        settings = DataStoreSettingsStore(context),
+        usage = RoomUsageStore(context),
+        unlocks = DataStoreUnlockStore(context),
+        greyscale = IdleGreyscale,
+        support = RuleSet.bundled().asSupport(),
+    )
 
     private object IdleGreyscale : Greyscale {
         override val availability: StateFlow<GreyscaleAvailability> = MutableStateFlow(GreyscaleAvailability.READY)

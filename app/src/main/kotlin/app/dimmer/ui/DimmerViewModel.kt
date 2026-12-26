@@ -4,9 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
-import app.dimmer.ui.standin.SettingsEdits
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.applyEdit

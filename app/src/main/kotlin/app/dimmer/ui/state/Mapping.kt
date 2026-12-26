@@ -4,10 +4,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.SectionSupport
-import app.dimmer.ui.standin.SettingsEdits
 
 /** What the phone knows, apart from the user's settings. */
 data class PhoneFacts(
