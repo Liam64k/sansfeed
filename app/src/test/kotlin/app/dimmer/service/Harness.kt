@@ -118,7 +118,7 @@ internal class Harness(
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
             if (held != null) { held!! += { dispatch(context, block) }; return }
-            if (phone.page == null && phone.tapTakes == 0L && waiting.isEmpty()) return dispatcher.dispatch(context, block)
+            if (phone.page == null && phone.tapTakes == 0L && phone.readTakes == 0L && waiting.isEmpty()) return dispatcher.dispatch(context, block)
             val new = Turn()
             thread(isDaemon = true) {
                 new.mine.acquire()
@@ -136,6 +136,9 @@ internal class Harness(
             waiting.removeFirst()
             waiting.firstOrNull()?.let { alarms.launch { run(it) } }
         }
+
+        /** A read that was asked for before the page got slow has no thread of its own. */
+        val isOwnThread get() = turn.get() != null
 
         fun sleep(millis: Long) {
             val mine = turn.get()!!
@@ -195,6 +198,8 @@ internal class Harness(
         val reads = mutableListOf<Long>()
         /** The reads that didn't use what Android remembers. */
         val freshReads = mutableListOf<Long>()
+        /** How long a fresh read of [screen] takes. */
+        var readTakes = 0L
         /** Android has no way to throw away what it remembers. */
         var neverFresh = false
         var duringRead: () -> Unit = {}
@@ -242,6 +247,7 @@ internal class Harness(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
                 )
             }
+            if (fresh && readTakes > 0 && this@Harness.reader.isOwnThread) reader.sleep(readTakes)
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections

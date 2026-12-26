@@ -115,6 +115,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         private set
     var landmarks = emptySet<String>()
         private set
+    /** All that were ever there with it. */
+    val everyLandmark = mutableSetOf<String>()
     /** How often its landmarks were gone when something should be pressed. */
     var pageGone = 0
     /** The last thing that was pressed to leave, and when. Null again once that has worked. */
@@ -172,6 +174,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
             regionAt = sighting.endedAt
             pages = sighting.pages
             landmarks = sighting.landmarks
+            everyLandmark += landmarks
         }
         missingSince = null
         missingForSure = false

@@ -98,6 +98,8 @@ internal class AppSession(
         /** When the last change was reported, and when the changes began after a quiet time. */
         var changedAt = 0L
         var stirredAt = 0L
+        /** When the changes began after a short pause, as they do when a tab is pressed. */
+        var movedAt = 0L
         /** Counts the windows, pages and keyboards that opened. */
         var page = 0
         /** Counts how often the phone was turned or resized. */
@@ -162,6 +164,8 @@ internal class AppSession(
         val putAway = mutableMapOf<AppWindow, Set<Section>>()
         /** Shown again before the page has been read, and since when. The first read that lacks them takes them away. */
         val unproven = mutableMapOf<Section, Long>()
+        /** The landmarks of pages without the section. */
+        val landmarksElsewhere = mutableMapOf<Section, MutableSet<String>>()
         /** What has been covered before, and in which window. */
         val known = mutableSetOf<Pair<Int, Section>>()
         /** Whether the next read has to be fresh or may not be, because it decides if something is pressed. Null when it doesn't. */
@@ -278,6 +282,7 @@ internal class AppSession(
                 visit.outdated = true
             }
         }
+        if (now - visit.changedAt >= PAUSE_MILLIS) visit.movedAt = now
         visit.changedAt = now
         visit.change++
         requestRead(visit)
@@ -417,7 +422,11 @@ internal class AppSession(
         visit.confirming?.let { return it }
         if (visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
         if (now < visit.settledAt + FRESH_AFTER_BACK_MILLIS) return true
-        return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + FRESH_EVERY_MILLIS)
+        // An empty area must not stay because Android still remembers what was under it.
+        val hides = visit.covered.isNotEmpty() && visit.freshTook <= QUICK_READ_MILLIS
+        if (hides && visit.movedAt >= visit.freshAt) return true
+        val every = if (hides) FRESH_EVERY_COVERED_MILLIS else FRESH_EVERY_MILLIS
+        return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + every)
     }
 
     private fun nextFreshAt(visit: Visit): Long {
@@ -605,6 +614,7 @@ internal class AppSession(
                 ),
             ) { section -> arrival(visit, section, read.startedAt) }
             check(visit, read)
+            learnLandmarks(visit, read)
             if (isRealScreen(visit, read)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
@@ -641,23 +651,37 @@ internal class AppSession(
         visit.unproven -= gone
         visit.shown -= gone
         visit.covered -= gone
-        if (visit.freshTook <= QUICK_READ_MILLIS && lost.any { it !in gone && !isSamePage(visit, read, it) }) {
-            visit.confirming = true
+        val isQuick = visit.freshTook <= QUICK_READ_MILLIS
+        // One of the two has to be fresh, and a slow page needn't be asked twice.
+        if ((isQuick || read.fresh) && lost.any { it !in gone && !isSamePage(visit, read, it) }) {
+            visit.confirming = isQuick
             requestRead(visit, clock.elapsed() + READ_EVERY_MILLIS, atOnce = true)
         }
     }
 
-    /** The area of [section] isn't only lost for a moment: there is another page now, or a second, fresh read lacks it too. */
+    /** The area of [section] isn't only lost for a moment: there is another page now, or two reads lack it, one of them fresh. */
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
         val pages = visit.sections[section]?.pages.orEmpty()
         if (read.detections.any { it.section.kind == SectionKind.PAGE && it.section !in pages }) return true
-        return read.fresh && visit.readBefore.lacks(section) && !isSamePage(visit, read, section)
+        return (read.fresh || visit.readBefore?.fresh == true) && visit.readBefore.lacks(section) && !isSamePage(visit, read, section)
     }
 
     /** A feed can look like something unknown while it scrolls, although it is still there. */
     private fun isSamePage(visit: Visit, read: Read, section: Section): Boolean {
-        val landmarks = visit.sections[section]?.landmarks.orEmpty()
-        return section.kind != SectionKind.BUTTON && landmarks.isNotEmpty() && read.landmarks.containsAll(landmarks)
+        val stay = visit.sections[section] ?: return false
+        val own = stay.landmarks - visit.landmarksElsewhere[section].orEmpty()
+        return section.kind != SectionKind.BUTTON && own.isNotEmpty() && read.landmarks.containsAll(own) &&
+            stay.everyLandmark.containsAll(read.landmarks)
+    }
+
+    /** What is there without a section, such as the frame around all tabs, says nothing about being on its page. */
+    private fun learnLandmarks(visit: Visit, read: Read) {
+        if (!read.provesAbsence) return
+        for (section in visit.app.sections) {
+            if (read.detections.any { it.section == section }) continue
+            val isAway = visit.sections[section]?.isOver(read.startedAt) != false || section !in visit.shown
+            if (isAway) visit.landmarksElsewhere.getOrPut(section, ::mutableSetOf) += read.landmarks
+        }
     }
 
     /** Something to go back to, not a start screen, an app that is still loading, or the section on its way. */
@@ -1393,6 +1417,8 @@ internal class AppSession(
         const val PAGE_SETTLES_MILLIS = 600L
         const val FRESH_AFTER_OPENING_MILLIS = 1_000L
         const val FRESH_EVERY_MILLIS = 5_000L
+        const val FRESH_EVERY_COVERED_MILLIS = 1_500L
+        const val PAUSE_MILLIS = 500L
         /** Reading afresh may take up about a tenth of the time. */
         const val FRESH_REST = 10
         const val LONGEST_FRESH_REST_MILLIS = 30_000L
