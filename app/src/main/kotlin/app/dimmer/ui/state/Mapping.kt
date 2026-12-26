@@ -62,9 +62,9 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
         waitBeforeOpening = Shared.Same(s.waitBeforeOpening),
         waitSeconds = Shared.Same(s.waitSeconds),
         unlockMinutes = Shared.Same(s.unlockMinutes),
-        greyscale = Shared.Same(s.greyscale),
+        greyscale = Shared.Same(effectiveGreyscale(app, s, support)),
         greyscaleChoices = GreyscaleMode.entries.filter {
-            it != GreyscaleMode.SHORT_VIDEOS || hasShortVideos(app, support) || s.greyscale == it
+            it != GreyscaleMode.SHORT_VIDEOS || hasShortVideos(app, support)
         },
         greyscaleAvailability = phone.greyscale,
         dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
@@ -92,7 +92,11 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
         waitBeforeOpening = shared { it.waitBeforeOpening },
         waitSeconds = shared { it.waitSeconds },
         unlockMinutes = shared { it.unlockMinutes },
-        greyscale = shared { it.greyscale },
+        greyscale = Shared.of(
+            // "Only in short videos" does nothing in an app without them, so that app has no say in it.
+            all.apps.filterNot { (app, s) -> effectiveGreyscale(app, s, support) != s.greyscale }
+                .values.map { it.greyscale }.ifEmpty { listOf(GreyscaleMode.OFF) },
+        ),
         greyscaleChoices = GreyscaleMode.entries.filter {
             it != GreyscaleMode.SHORT_VIDEOS || all.apps.keys.any { app -> hasShortVideos(app, support) }
         },

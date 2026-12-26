@@ -28,6 +28,7 @@ import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
@@ -131,6 +132,17 @@ class ScreensTest {
         showApp(SocialApp.YOUTUBE, GreyscaleAvailability.UNSUPPORTED)
         rule.onNodeWithText("Greyscale").assertHasNoClickAction()
         rule.onNodeWithText("Needs Android 15 or newer").assertExists()
+    }
+
+    @Test fun anAppWithoutSectionsShowsOnlyItsOtherSettings() {
+        val rules = RuleSet.bundled().asSupport()
+        show { RulesScreen(samples.app(SocialApp.THREADS, rules = rules), emptyList(), {}, {}, {}, {}) }
+        assertTrue(rule.onAllNodesWithText("Wait shows", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodesWithText("tested", substring = true).fetchSemanticsNodes().isEmpty())
+        listOf("Wait before opening", "Wait length", "Unlock for", "Daily limit").forEach { rule.onNodeWithText(it).assertExists() }
+        rule.onNodeWithText("Greyscale").performScrollTo().performClick()
+        rule.onNodeWithText("Whole app").assertExists()
+        assertTrue(rule.onAllNodesWithText("Only in short videos").fetchSemanticsNodes().isEmpty())
     }
 
     @Test fun mixedTurnsOnWithTheFirstTap() {

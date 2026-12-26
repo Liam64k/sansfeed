@@ -6,6 +6,7 @@ import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.state.Edit
@@ -21,6 +22,7 @@ import app.dimmer.ui.state.applyEdit
 import app.dimmer.ui.state.faceOf
 import app.dimmer.ui.state.homeState
 import app.dimmer.ui.state.pickLines
+import app.dimmer.ui.state.valueOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -136,6 +138,72 @@ class StateTest {
         val s = settings(SocialApp.THREADS to AppSettings(), SocialApp.YOUTUBE to AppSettings())
         assertFalse(GreyscaleMode.SHORT_VIDEOS in appState(SocialApp.THREADS, s, phone, all, 0)!!.greyscaleChoices)
         assertTrue(GreyscaleMode.SHORT_VIDEOS in appState(SocialApp.YOUTUBE, s, phone, all, 0)!!.greyscaleChoices)
+    }
+
+    // Nothing is offered that would do nothing
+
+    private val rules = RuleSet.bundled().asSupport()
+
+    @Test fun `sections without a rule are never shown`() {
+        SocialApp.entries.forEach { app ->
+            val shown = appState(app, settings(app to AppSettings()), phone, rules, 0)!!.parts.map { (it.key as PartKey.One).section }
+            assertEquals(app.sections.filter(rules::supports), shown)
+        }
+        listOf(Section.X_EXPLORE, Section.X_VIDEOS, Section.REDDIT_POPULAR, Section.THREADS_HOME).forEach {
+            assertFalse(it.name, rules.supports(it))
+        }
+    }
+
+    @Test fun `an app without sections keeps its other settings and says nothing about sections`() {
+        val page = appState(SocialApp.THREADS, settings(SocialApp.THREADS to AppSettings(dailyLimitMinutes = 30)), phone, rules, 0)!!
+        assertTrue(page.parts.isEmpty())
+        assertFalse(page.noneProven)
+        assertEquals(Shared.Same(30), page.dailyLimitMinutes)
+        assertEquals(listOf(GreyscaleMode.OFF, GreyscaleMode.WHOLE_APP), page.greyscaleChoices)
+    }
+
+    @Test fun `short video greyscale is hidden for every app without a short video rule`() {
+        SocialApp.entries.forEach { app ->
+            val s = settings(app to AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS))
+            val page = appState(app, s, phone, rules, 0)!!
+            val has = app.sections.any { it.isShortVideo && rules.supports(it) }
+            assertEquals(app.name, has, GreyscaleMode.SHORT_VIDEOS in page.greyscaleChoices)
+            // Set through All apps, it does nothing here, so the page says Off.
+            assertEquals(app.name, if (has) GreyscaleMode.SHORT_VIDEOS else GreyscaleMode.OFF, page.greyscale.valueOrNull)
+        }
+    }
+
+    @Test fun `all apps offers only what does something for the apps chosen`() {
+        val threads = allAppsState(settings(SocialApp.THREADS to AppSettings()), phone, rules)
+        assertTrue(threads.parts.isEmpty())
+        assertFalse(GreyscaleMode.SHORT_VIDEOS in threads.greyscaleChoices)
+
+        // Neither of these has a short video rule.
+        val none = allAppsState(settings(SocialApp.X to AppSettings(), SocialApp.PINTEREST to AppSettings()), phone, rules)
+        assertFalse(none.parts.any { it.name == SectionGroup.SHORT_VIDEOS || it.name == "Explore" })
+        assertFalse(GreyscaleMode.SHORT_VIDEOS in none.greyscaleChoices)
+
+        // Whatever apps are chosen, each line covers at least one section that works.
+        SocialApp.entries.forEach { first ->
+            SocialApp.entries.forEach { second ->
+                val apps = setOf(first, second)
+                val page = allAppsState(settings(*apps.map { it to AppSettings() }.toTypedArray()), phone, rules)
+                page.parts.forEach { line ->
+                    assertTrue(line.name, (line.key as PartKey.Group).group.sections.any { it.app in apps && rules.supports(it) })
+                }
+            }
+        }
+    }
+
+    @Test fun `an app without short videos doesn't make short video greyscale mixed`() {
+        val videos = AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)
+        val both = settings(SocialApp.INSTAGRAM to videos, SocialApp.THREADS to videos)
+        assertEquals(Shared.Same(GreyscaleMode.SHORT_VIDEOS), allAppsState(both, phone, rules).greyscale)
+        val whole = settings(
+            SocialApp.INSTAGRAM to videos, SocialApp.THREADS to AppSettings(greyscale = GreyscaleMode.WHOLE_APP),
+        )
+        assertEquals(Shared.Mixed, allAppsState(whole, phone, rules).greyscale)
+        assertEquals(Shared.Same(GreyscaleMode.OFF), allAppsState(settings(SocialApp.THREADS to videos), phone, rules).greyscale)
     }
 
     // Icon

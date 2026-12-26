@@ -11,6 +11,7 @@ import androidx.compose.ui.test.swipeUp
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
@@ -60,7 +61,7 @@ fun shots(s: Samples, withIcon: Set<SocialApp>): List<Shot> {
         Shot("app") { Rules(s, SocialApp.INSTAGRAM) },
         Shot("app-bottom", bottom) { Rules(s, SocialApp.INSTAGRAM) },
         Shot("app-untested") { RulesScreen(s.app(SocialApp.INSTAGRAM, rules = s.earlySupport), emptyList(), {}, {}, {}, {}) },
-        Shot("app-no-parts") { RulesScreen(s.app(SocialApp.REDDIT, rules = s.earlySupport), emptyList(), {}, {}, {}, {}) },
+        Shot("app-no-parts") { RulesScreen(s.app(SocialApp.THREADS, rules = RuleSet.bundled().asSupport()), emptyList(), {}, {}, {}, {}) },
         Shot("app-one-part") { Rules(s, SocialApp.TIKTOK) },
         Shot("app-greyscale-needs-access", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.NEEDS_ACCESS) },
         Shot("app-greyscale-unsupported", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.UNSUPPORTED) },

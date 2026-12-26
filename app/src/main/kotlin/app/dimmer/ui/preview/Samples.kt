@@ -67,5 +67,5 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
         app: SocialApp,
         greyscale: GreyscaleAvailability = GreyscaleAvailability.READY,
         rules: SectionSupport = support,
-    ) = appState(app, settings, phone.copy(greyscale = greyscale), rules, usedMillis = 24 * 60_000L)!!
+    ) = appState(app, settings.copy(apps = mapOf(app to AppSettings()) + settings.apps), phone.copy(greyscale = greyscale), rules, usedMillis = 24 * 60_000L)!!
 }
