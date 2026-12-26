@@ -60,6 +60,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Ringing calls were tested with a made-up caller on the virtual phone. Answering one, a full-screen call and a real phone were not.
 - A hardware keyboard or screen reader can still reach what is under a cover.
 - While another app's small floating window is in use over the controlled app, nothing is pressed and no pause appears, and a cover that would lie over it is left out. Under a window over more than half of it, the app counts as behind.
+- A small window of another app that opens under a pause without taking the focus can't be used until "Not now" or the end of the wait. Making way would bring the pause straight back.
+- Android 10 and 11 start on a white page in light mode, even with Dimmer set to Dark, until the settings are read. Android draws it before Dimmer runs.
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.

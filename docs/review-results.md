@@ -18,3 +18,13 @@ Four reviewers and Codex attacked the finished app on 26 December 2026, and Code
 | Greyscale asks the phone nothing while starting | Rejected: a small cost once at start |
 | Back on a read that changed meanwhile (fixes) | Accepted risk, or playing videos would never be left |
 | An unlock returning after the service stops, removal and Undo (fixes) | Rejected: needs three rare things at once |
+
+## The two changes merged after that
+
+Codex read 110ed36 (small windows of other apps) and 3bce597 (change of theme) afterwards and found three things.
+
+| Finding | Verdict |
+|---|---|
+| A cover can take taps meant for a small window that overlaps it a little | Accepted, being fixed: a fixed tolerance instead of 2% of the cover |
+| A pause doesn't make way for a small window that opens without focus | Rejected: the pause would come straight back and flicker. "Not now" works |
+| White start on Android 10 and 11 with Dark chosen | Known gap: Android draws it before Dimmer runs |
