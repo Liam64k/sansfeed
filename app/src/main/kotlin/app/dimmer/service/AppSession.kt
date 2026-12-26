@@ -77,6 +77,8 @@ internal class AppSession(
         /** The capture hook has something of this visit. */
         var captured = false
         var call = CallState.NONE
+        /** Since when Android can't say what is in front, or null. */
+        var unclearSince: Long? = if (scene == Scene.Unclear) clock.elapsed() else null
         /** What the cover hides now. */
         var covered = emptySet<Section>()
         /** When a screen without this section was first seen, so there is something to go back to. */
@@ -107,6 +109,7 @@ internal class AppSession(
     private var grey = false
     private var lastReadAt = Long.MIN_VALUE / 2
     private var secondLook: Job? = null
+    private var stopped = false
 
     fun start() {
         listen(Listening.NOTHING)
@@ -121,6 +124,7 @@ internal class AppSession(
 
     /** Leaves nothing behind. The session can't be started again. */
     fun stop() {
+        stopped = true
         endVisit()
         listen(Listening.NOTHING)
         graph.greyscale.set(false)
@@ -131,6 +135,7 @@ internal class AppSession(
 
     /** A window opened, closed, moved or got the focus, or the screen went on or off. Never delayed. */
     fun onWindows(fresh: Boolean = false) {
+        if (stopped) return
         look(if (fresh) Look.FRESH else Look.QUICK)
         // Android sometimes updates its list of windows only after it reports the change.
         if (controlled().isEmpty()) return
@@ -148,6 +153,7 @@ internal class AppSession(
 
     /** The phone was turned, folded or resized. Areas read before this are in the wrong place. */
     fun onScreenChanged() {
+        if (stopped) return
         visit?.let {
             it.read = null
             hideCover(it)
@@ -226,6 +232,7 @@ internal class AppSession(
         val pauseGone = visit.pauseUp && overlays.pause.showing == null
         if (before == scene && !pauseGone && visit.call == phone.call()) return
         visit.scene = scene
+        visit.unclearSince = if (scene == Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
         if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
             visit.read = null
             visit.failedReads = 0
@@ -439,7 +446,8 @@ internal class AppSession(
         val decision = graph.engine.decide(
             EngineInput(visit.app, appSettings, detections(visit), unlocks, used, usage.epochDay, clock.elapsed()),
         )
-        val scene = visit.scene
+        // An unknown list of windows usually lasts a moment. After that, another app may well be in front.
+        val scene = if (unclearFor(visit) >= UNCLEAR_LASTS_MILLIS) Scene.Behind else visit.scene
         val call = phone.call()
         val wanted = wanted(visit, decision.action, call)
 
@@ -467,6 +475,8 @@ internal class AppSession(
         wakeAt(visit, decision.recheckAtMillis, call)
     }
 
+    private fun unclearFor(visit: Visit): Long = visit.unclearSince?.let { clock.elapsed() - it } ?: 0L
+
     /** Only time when the app can really be seen and used counts. */
     private fun count(visit: Visit) {
         val here = visit.scene as? Scene.Here
@@ -477,6 +487,8 @@ internal class AppSession(
         when (wanted) {
             Wanted.Nothing -> hideOverlays(visit)
             is Wanted.Pause -> {
+                // This can run long after the last window event, such as when storage has answered.
+                if (overlays.pause.showing == null && scene(Look.FRESH) != scene) return look(Look.FRESH)
                 hideCover(visit)
                 showPause(visit, wanted.request)
             }
@@ -607,7 +619,7 @@ internal class AppSession(
         if (!scene.focused) return requestRead(visit)
         if (scene(Look.BEFORE_ACTING) != scene) {
             requestRead(visit)
-            return look()
+            return look(Look.BEFORE_ACTING)
         }
         val stay = visit.sections[back.section] ?: return
         stay.backTries++
@@ -645,10 +657,31 @@ internal class AppSession(
         val out = stay?.let { waysOut(visit, it.detection.section, it.detection.region, announce = false) }
         val goHome = stay == null || out == null
         // Before looking, or the same pause would come straight back.
-        if (goHome) visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS else stay.leavingSince = clock.elapsed()
+        if (goHome) {
+            visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS
+            goHome(visit, clock.elapsed() + FOCUS_WAIT_MILLIS)
+        } else {
+            stay.leavingSince = clock.elapsed()
+            look(Look.BEFORE_ACTING)
+            apply(visit)
+        }
+    }
+
+    /** Only when the app is surely in front, or another app would be closed. Android can report its focus a bit late. */
+    private fun goHome(visit: Visit, lastTry: Long) {
         look(Look.BEFORE_ACTING)
         if (visit !== this.visit) return
-        if (goHome) phone.home()
+        val here = visit.scene as? Scene.Here
+        if (here?.standing == Standing.IN_FRONT && here.focused) {
+            phone.home()
+        } else if (here == null || here.standing == Standing.BESIDE || clock.elapsed() >= lastTry) {
+            visit.goingHomeUntil = 0L
+        } else {
+            visit.scope.launch {
+                delay(FOCUS_CHECK_MILLIS)
+                goHome(visit, lastTry)
+            }
+        }
         apply(visit)
     }
 
@@ -664,12 +697,15 @@ internal class AppSession(
             (visit.goingHomeUntil - now).takeIf { it > 0 },
             // Android 11 and older don't say when a call starts or ends, and a pause could hide the answer button.
             CALL_CHECK_MILLIS.takeIf { call != CallState.NONE || visit.pauseUp },
+            visit.unclearSince?.let { it + UNCLEAR_LASTS_MILLIS - now }?.takeIf { it > 0 },
             visit.covered.mapNotNull { visit.sections[it]?.regionAt }.minOrNull()?.let { it + COVER_LASTS_MILLIS - now },
             STUCK_MILLIS.takeIf { isLeaving(visit, now) },
         ).min().coerceAtLeast(if (usage.counting) SHORTEST_WAKE_MILLIS else SHORTEST_IDLE_WAKE_MILLIS)
         visit.wake?.cancel()
         visit.wake = visit.scope.launch {
             delay(wait)
+            // An app can come to the front without any event.
+            look(Look.SETTLED)
             apply(visit)
         }
     }
@@ -686,6 +722,9 @@ internal class AppSession(
         const val STEADY_AFTER_READS = 10
         val AFTER_FAILED_READS_MILLIS = listOf(500L, 1_000L, 2_000L, 5_000L)
         val FIRST_READS_MILLIS = listOf(300L, 1_000L)
+        const val UNCLEAR_LASTS_MILLIS = 2_000L
+        const val FOCUS_WAIT_MILLIS = 1_000L
+        const val FOCUS_CHECK_MILLIS = 100L
         const val FOCUS_RETURNS_MILLIS = 100L
         const val SECOND_LOOK_MILLIS = 250L
         /** How long a screen change after Back may take before the result is judged. */

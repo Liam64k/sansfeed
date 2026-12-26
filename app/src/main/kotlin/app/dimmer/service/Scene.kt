@@ -16,7 +16,7 @@ internal sealed interface Scene {
     data class Here(
         val window: AppWindow,
         val standing: Standing,
-        /** Back goes to whatever has the focus, so it is only safe when this is true. */
+        /** The app surely receives Back. Neither Back nor Home may be pressed when this is false. */
         val focused: Boolean,
         val keyboard: Bounds?,
     ) : Scene
@@ -37,10 +37,14 @@ internal object SceneReader {
         val apps = windows.filter { it.kind == WindowKind.APP && !it.pictureInPicture }.sortedByDescending { it.layer }
         // A new window is listed a moment before Android names its app. That is no reason to restart a pause.
         if (apps.isEmpty() || current != null && apps.first().unnamed) return Scene.Unclear
-        val focus = windows.firstOrNull { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }
+        // Android can report two focused windows during a switch. The one on top is what the user sees.
+        val focus = windows.filter { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }.maxByOrNull { it.layer }
 
         if (focus?.kind == WindowKind.APP) {
-            if (focus.packageName in controlled) return focus.here(windows, Standing.IN_FRONT, focused = true)
+            if (focus.packageName in controlled) {
+                val covered = apps.any { it.layer > focus.layer && it.packageName != focus.packageName && focus.isUnder(it) }
+                return focus.here(windows, Standing.IN_FRONT, focused = !covered)
+            }
             val behind = apps.firstOrNull { it.packageName == current && current in controlled }
                 ?: apps.firstOrNull { it.packageName in controlled }
             return when {

@@ -136,12 +136,20 @@ internal class Harness(
         private var callbacks: Pair<() -> Unit, () -> Unit>? = null
         var countdownStart = 0L
         var shown = 0
+        /** The pause that was interrupted by [hide], and how much of its wait had passed. */
+        private var interrupted: Action.ShowPause? = null
+        private var waited = 0L
+        private fun Action.ShowPause.sameWait(other: Action.ShowPause) =
+            target.app == other.target.app && waitSeconds == other.waitSeconds
         override fun show(request: Action.ShowPause, onUnlock: () -> Unit, onLeave: () -> Unit) {
             val before = showing
-            if (before == null || before.target.app != request.target.app || before.waitSeconds != request.waitSeconds) {
-                countdownStart = scheduler.currentTime
+            if (before == null && interrupted?.sameWait(request) == true && now() - goneAt!! <= 60_000) {
+                countdownStart = now() - waited
+            } else if (before == null || !before.sameWait(request)) {
+                countdownStart = now()
                 shown++
             }
+            interrupted = null
             showing = request
             callbacks = onUnlock to onLeave
         }
@@ -149,7 +157,11 @@ internal class Harness(
         /** "Not now" was tapped. The real one gives up the focus and calls back a moment later. */
         var leaving = false
         override fun hide() {
-            if (showing != null) goneAt = now()
+            if (showing != null) {
+                goneAt = now()
+                interrupted = showing
+                waited = now() - countdownStart
+            }
             showing = null
             leaving = false
         }
@@ -161,6 +173,7 @@ internal class Harness(
         private fun tap(which: (Pair<() -> Unit, () -> Unit>) -> () -> Unit) {
             check(showing != null) { "No pause to tap" }
             hide()
+            interrupted = null
             which(callbacks!!)()
         }
         /** A tap that was already on its way when the overlay was hidden. */

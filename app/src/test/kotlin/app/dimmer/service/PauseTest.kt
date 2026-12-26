@@ -68,7 +68,18 @@ class PauseTest {
         late()
         assertEquals(0, h.phone.homes)
         h.open()
-        assertEquals("Counts from the start", 2, h.pause.shown)
+        assertNotNull(h.pause.showing)
+    }
+
+    @Test fun `the wait carries on after less than a minute away, without counting that time`() {
+        val h = Harness(waitToOpen).start()
+        h.open(); h.pass(4_000)
+        h.open(LAUNCHER); h.pass(30_000)
+        h.open()
+        assertEquals(4_000, h.now() - h.pause.countdownStart)
+        h.open(LAUNCHER); h.pass(61_000)
+        h.open()
+        assertEquals("Longer away starts a new one", h.now(), h.pause.countdownStart)
     }
 
     @Test fun `a call that opens under the pause while the pause has the focus`() {
