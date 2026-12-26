@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 00:38
+Updated: 26 December 2026, 00:48
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -12,12 +12,12 @@ Updated: 26 December 2026, 00:38
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | 11fd52e merged into t11-join, not tried on the phone yet | subagent | t4-service |
 | 5 Overlays | 4b721f6 merged into t11-join, 15 tests pass. Audio, calls, TalkBack and window leaks still to check on the phone | subagent | t5-overlays |
-| 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
+| 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | first version in t11-join, fixing the interface review, screenshots to come | subagent | t8-interface |
 | 9 Lab apps | build, merged into t11-join, not run yet. The debug app needs the package names from `lab/README.md` (task 4) | done | t11-join |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | cf75111 has every part. 455 tests pass, debug, release and lab builds work. First phone run queued with `/d/AndroidDev/smoke.sh` | coordinator | t11-join |
+| 11 Join together | 4c360cc has every part and opens on the phone. Setup and Home look right. Blocking check running with `/d/AndroidDev/smoke.sh` | coordinator | t11-join |
 | 12 Adversarial review | rules, storage, privacy and battery, interface done by Codex. Still to do: several Claude reviewers on the finished app | coordinator | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -53,6 +53,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
 - A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
+
+- Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
 
 ## Open decisions
 
