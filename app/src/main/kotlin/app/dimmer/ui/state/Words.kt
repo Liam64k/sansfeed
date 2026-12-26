@@ -11,6 +11,7 @@ import app.dimmer.ui.SectionSupport
 object Words {
     const val MIXED = "Mixed"
     const val NOTHING_SET = "Everything allowed"
+    const val ALL_APPS = "Change every app at once"
 
     fun mode(mode: SectionMode): String = when (mode) {
         SectionMode.ALLOW -> "Allow"
@@ -63,19 +64,17 @@ object Words {
         ) ?: NOTHING_SET
     }
 
-    /** What every app has in common. */
+    /** What every app has in common. Sections that only some apps have are left out, so it is true of all of them. */
     fun summary(all: RulesState): String {
-        fun named(mode: SectionMode) = all.parts.filter { it.mode.valueOrNull == mode }.map { it.name }
-        val shared = phrases(
+        val videos = all.parts.filter { it.name == SectionGroup.SHORT_VIDEOS }
+        fun named(mode: SectionMode) = videos.filter { it.mode.valueOrNull == mode }.map { it.name }
+        return phrases(
             blocked = named(SectionMode.BLOCK),
             waits = named(SectionMode.WAIT),
             waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
             greyscale = all.greyscale.valueOrNull ?: GreyscaleMode.OFF,
             limitMinutes = all.dailyLimitMinutes.valueOrNull,
-        )
-        val mixed = all.parts.any { it.mode == Shared.Mixed } ||
-            listOf(all.waitBeforeOpening, all.greyscale, all.dailyLimitMinutes).any { it == Shared.Mixed }
-        return shared ?: if (mixed) MIXED else NOTHING_SET
+        ) ?: ALL_APPS
     }
 
     private fun phrases(
@@ -86,7 +85,7 @@ object Words {
         limitMinutes: Int?,
     ): String? = listOfNotNull(
         blocked.takeIf { it.isNotEmpty() }?.let { "${list(it)} blocked" },
-        waits.takeIf { it.isNotEmpty() }?.let { "wait on ${list(it)}" },
+        waits.takeIf { it.isNotEmpty() }?.let { "wait before ${list(it)}" },
         "wait before opening".takeIf { waitBeforeOpening },
         when (greyscale) {
             GreyscaleMode.OFF -> null
@@ -94,7 +93,10 @@ object Words {
             GreyscaleMode.SHORT_VIDEOS -> "greyscale in short videos"
         },
         limitMinutes?.let { "${minutes(it)} a day" },
-    ).takeIf { it.isNotEmpty() }?.joinToString(", ")?.replaceFirstChar { it.uppercase() }
+    ).takeIf { it.isNotEmpty() }
+        // Lines break between phrases, never inside a short one.
+        ?.joinToString(", ") { if (it.length <= 24) it.replace(' ', '\u00A0') else it }
+        ?.replaceFirstChar { it.uppercase() }
 }
 
 /** Off for "only in short videos" in an app that has none. */

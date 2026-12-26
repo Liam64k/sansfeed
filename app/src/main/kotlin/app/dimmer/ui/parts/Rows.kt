@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,7 +74,8 @@ fun RowFrame(
         .heightIn(min = if (twoLines) DimmerSize.twoLineRow else DimmerSize.oneLineRow)
         .padding(horizontal = DimmerSize.margin, vertical = 12.dp),
     horizontalArrangement = Arrangement.spacedBy(gap),
-    verticalAlignment = Alignment.CenterVertically,
+    // Large text wraps to many lines. The icon then stays with the name instead of floating halfway down.
+    verticalAlignment = if (LocalDensity.current.fontScale > 1.3f && twoLines) Alignment.Top else Alignment.CenterVertically,
     content = content,
 )
 

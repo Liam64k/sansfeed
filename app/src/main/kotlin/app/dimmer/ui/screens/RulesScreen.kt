@@ -85,7 +85,7 @@ fun RulesScreen(
         }
         SwitchRow(
             label = "Wait before opening",
-            value = shown(state.waitBeforeOpening) { if (it) "On" else "Off" },
+            value = waitBeforeOpening(state),
             state = when (state.waitBeforeOpening.valueOrNull) {
                 true -> ToggleableState.On
                 false -> ToggleableState.Off
@@ -152,6 +152,17 @@ fun RulesScreen(
             onDismiss = close,
         )
         null -> {}
+    }
+}
+
+/** Says what happens, when that can be said in one line. */
+private fun waitBeforeOpening(state: RulesState): String = shown(state.waitBeforeOpening) { on ->
+    val wait = state.waitSeconds.valueOrNull
+    val unlock = state.unlockMinutes.valueOrNull
+    when {
+        !on -> "Off"
+        wait == null || unlock == null -> "On"
+        else -> "${Words.seconds(wait)}, then open for ${Words.minutes(unlock)}"
     }
 }
 

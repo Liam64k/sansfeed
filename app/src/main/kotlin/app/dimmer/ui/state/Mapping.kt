@@ -79,7 +79,8 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
             PartLine(
                 key = PartKey.Group(group),
                 name = group.displayName,
-                note = null,
+                // Clearer than leaving people to wonder which app "Popular" is in.
+                note = here.map { it.app }.distinct().singleOrNull()?.displayName,
                 mode = Shared.of(here.map { all.apps.getValue(it.app).modeOf(it) }),
             )
         },

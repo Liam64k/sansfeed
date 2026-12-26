@@ -40,10 +40,7 @@ import app.dimmer.ui.theme.DimmerType
 fun WelcomeScreen(installed: List<AppFace>, onStart: () -> Unit) = Page(
     title = "Dimmer",
     header = {
-        Column(Modifier.padding(horizontal = DimmerSize.margin)) {
-            Spacer(Modifier.height(24.dp))
-            Text("Dimmer", style = DimmerType.bodyMedium, color = Dimmer.colors.text)
-            Spacer(Modifier.height(96.dp))
+        Column(Modifier.padding(horizontal = DimmerSize.margin).padding(top = 24.dp, bottom = 16.dp)) {
             if (installed.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -60,6 +57,7 @@ fun WelcomeScreen(installed: List<AppFace>, onStart: () -> Unit) = Page(
         }
     },
     bottom = { FilledButton("Get started", onStart, Modifier.fillMaxWidth()) },
+    anchorBottom = true,
 ) {}
 
 /** Used while setting up, and later to add more apps. */
@@ -93,7 +91,7 @@ fun PickAppsScreen(
         )
         return@Page
     }
-    Paragraph("Under each app is what it starts with. You can change all of it later.")
+    Paragraph("Each app starts with the setting shown under it. You can change everything later.")
     Spacer(Modifier.height(8.dp))
     apps.forEach { line ->
         val on = line.face.app in picked

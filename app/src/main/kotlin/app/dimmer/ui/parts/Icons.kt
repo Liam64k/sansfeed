@@ -66,7 +66,13 @@ fun AppFolder(faces: List<AppFace>, modifier: Modifier = Modifier, size: Dp = 40
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             faces.take(4).chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) { pair.forEach { AppIcon(it, size = small) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    pair.forEach {
+                        // A letter would be too small to read here.
+                        if (it.icon != null) AppIcon(it, size = small)
+                        else Box(Modifier.size(small).clip(CircleShape).background(Dimmer.colors.outline))
+                    }
+                }
             }
         }
     }

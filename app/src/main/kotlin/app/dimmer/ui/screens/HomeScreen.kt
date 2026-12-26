@@ -57,9 +57,9 @@ fun HomeScreen(
             color = Dimmer.colors.text,
             modifier = Modifier.padding(horizontal = DimmerSize.margin),
         )
-        Paragraph("Add the ones you want to change.")
+        Paragraph("Add the apps you want to change.")
         Spacer(Modifier.height(16.dp))
-        Box(Modifier.padding(horizontal = DimmerSize.margin)) { FilledButton("Add apps", onAdd) }
+        Box(Modifier.padding(horizontal = DimmerSize.margin)) { FilledButton("Add apps", onAdd, minHeight = DimmerSize.touch) }
         return@Page
     }
     RowFrame(twoLines = true, modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAll)) {
@@ -91,5 +91,5 @@ private fun Notice(title: String, text: String, button: String, onClick: () -> U
         Text(title, style = DimmerType.bodyMedium, color = Dimmer.colors.text)
         Text(text, style = DimmerType.secondary, color = Dimmer.colors.secondaryText)
         Spacer(Modifier.height(16.dp))
-        FilledButton(button, onClick)
+        FilledButton(button, onClick, minHeight = DimmerSize.touch)
     }

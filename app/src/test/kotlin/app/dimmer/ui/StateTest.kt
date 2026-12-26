@@ -39,6 +39,9 @@ class StateTest {
     private val phone = PhoneFacts(installed = SocialApp.entries.toSet(), accessOn = true)
     private val samples = Samples()
 
+    /** Phrases are held together with non-breaking spaces. */
+    private fun plain(text: String) = text.replace('\u00A0', ' ')
+
     private fun settings(vararg apps: Pair<SocialApp, AppSettings>) =
         DimmerSettings(apps = mapOf(*apps), onboardingDone = true, accessibilityConsent = true)
 
@@ -56,14 +59,14 @@ class StateTest {
         assertEquals("Everything allowed", Words.summary(SocialApp.INSTAGRAM, AppSettings(), all))
         assertEquals(
             "Reels blocked, greyscale",
-            Words.summary(
+            plain(Words.summary(
                 SocialApp.INSTAGRAM,
                 AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK), greyscale = GreyscaleMode.WHOLE_APP), all,
-            ),
+            )),
         )
         assertEquals(
-            "Reels and Explore blocked, wait on Stories, 1 hour a day",
-            Words.summary(
+            "Reels and Explore blocked, wait before Stories, 1 hour a day",
+            plain(Words.summary(
                 SocialApp.INSTAGRAM,
                 AppSettings(
                     mapOf(
@@ -73,9 +76,9 @@ class StateTest {
                     dailyLimitMinutes = 60,
                 ),
                 all,
-            ),
+            )),
         )
-        assertEquals("Wait before opening", Words.summary(SocialApp.TIKTOK, AppSettings(waitBeforeOpening = true), all))
+        assertEquals("Wait before opening", plain(Words.summary(SocialApp.TIKTOK, AppSettings(waitBeforeOpening = true), all)))
     }
 
     @Test fun `summary never mentions a hidden section`() {
@@ -167,7 +170,15 @@ class StateTest {
         assertEquals(Shared.Same(SectionMode.BLOCK), state.parts.first { it.name == SectionGroup.SHORT_VIDEOS }.mode)
         assertEquals(Shared.Mixed, state.dailyLimitMinutes)
         assertEquals(Shared.Same(10), state.waitSeconds)
-        assertEquals("Short videos blocked", Words.summary(state))
+        assertEquals("Short videos blocked", plain(Words.summary(state)))
+        assertEquals("Change every app at once", Words.summary(samples.all()))
+    }
+
+    @Test fun `a section only one app has says which app`() {
+        val s = settings(SocialApp.REDDIT to AppSettings(), SocialApp.INSTAGRAM to AppSettings())
+        val notes = allAppsState(s, phone, all).parts.associate { it.name to it.note }
+        assertEquals("Reddit", notes["Popular"])
+        assertNull(notes["Home feed"])
     }
 
     @Test fun `no limit on every app is not mixed`() {
@@ -232,7 +243,7 @@ class StateTest {
     }
 
     @Test fun `each app says what it starts with`() {
-        val lines = pickLines(DimmerSettings(), phone, all).associate { it.face.app to it.startsWith }
+        val lines = pickLines(DimmerSettings(), phone, all).associate { it.face.app to plain(it.startsWith) }
         assertEquals("Reels blocked", lines[SocialApp.INSTAGRAM])
         assertEquals("Wait before opening", lines[SocialApp.TIKTOK])
         assertEquals("Everything allowed", lines[SocialApp.PINTEREST])

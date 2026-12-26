@@ -1,0 +1,82 @@
+package app.dimmer.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.model.ThemeMode
+import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.ui.preview.Samples
+import app.dimmer.ui.screens.AccessScreen
+import app.dimmer.ui.screens.HomeScreen
+import app.dimmer.ui.screens.PickAppsScreen
+import app.dimmer.ui.screens.RulesScreen
+import app.dimmer.ui.screens.SettingsScreen
+import app.dimmer.ui.screens.WelcomeScreen
+import app.dimmer.ui.state.AccessState
+import app.dimmer.ui.state.AccessStep
+import app.dimmer.ui.state.SettingsState
+import app.dimmer.ui.state.addedApps
+import app.dimmer.ui.state.faceOf
+import app.dimmer.ui.state.pickLines
+
+/** One screen in one state. [before] scrolls or taps to reach it. */
+class Shot(
+    val name: String,
+    val before: SemanticsNodeInteractionsProvider.() -> Unit = {},
+    val content: @Composable () -> Unit,
+)
+
+/** Every screen in every state. */
+fun shots(s: Samples, withIcon: Set<SocialApp>): List<Shot> {
+    val faces = s.settings.addedApps().map { faceOf(it, s.settings.apps[it], s.phone, s.support) }
+
+    fun up(text: String): SemanticsNodeInteractionsProvider.() -> Unit = { onNode(hasText(text)).performScrollTo() }
+    fun open(text: String): SemanticsNodeInteractionsProvider.() -> Unit =
+        { onNode(hasText(text)).performScrollTo().performClick() }
+    val bottom: SemanticsNodeInteractionsProvider.() -> Unit =
+        { repeat(4) { onNode(hasScrollAction()).performTouchInput { swipeUp() } } }
+
+    return listOf(
+        Shot("welcome") { WelcomeScreen(SocialApp.entries.filter { it in withIcon }.map { faceOf(it, null, s.phone, s.support) }) {} },
+        Shot("choose-apps") {
+            PickAppsScreen(pickLines(DimmerSettings(), s.phone, s.support), setOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE), true, {}, {}, {})
+        },
+        Shot("choose-apps-none") { PickAppsScreen(emptyList(), emptySet(), true, {}, {}, {}) },
+        Shot("add-apps") { PickAppsScreen(pickLines(s.settings, s.phone, s.support), emptySet(), false, {}, {}, {}) },
+        Shot("access-ask") { AccessScreen(AccessState(AccessStep.ASK, true), {}, {}, {}, {}, {}) },
+        Shot("access-turn-on") { AccessScreen(AccessState(AccessStep.TURN_ON, true), {}, {}, {}, {}, {}) },
+        Shot("access-on") { AccessScreen(AccessState(AccessStep.ON, true), {}, {}, {}, {}, {}) },
+        Shot("home") { HomeScreen(s.home(), {}, {}, {}, {}, {}, {}) },
+        Shot("home-access-off") { HomeScreen(s.home(facts = s.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, {}) },
+        Shot("home-paused") { HomeScreen(s.home(s.settings.copy(enabled = false)), {}, {}, {}, {}, {}, {}) },
+        Shot("home-empty") { HomeScreen(s.home(s.settings.copy(apps = emptyMap())), {}, {}, {}, {}, {}, {}) },
+        Shot("app") { Rules(s, SocialApp.INSTAGRAM) },
+        Shot("app-bottom", bottom) { Rules(s, SocialApp.INSTAGRAM) },
+        Shot("app-one-part") { Rules(s, SocialApp.TIKTOK) },
+        Shot("app-greyscale-needs-access", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.NEEDS_ACCESS) },
+        Shot("app-greyscale-unsupported", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.UNSUPPORTED) },
+        Shot("app-sheet-greyscale", open("Greyscale")) { Rules(s, SocialApp.INSTAGRAM) },
+        Shot("app-sheet-limit", open("Daily limit")) { Rules(s, SocialApp.INSTAGRAM) },
+        Shot("all-apps-mixed") { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
+        Shot("all-apps-mixed-bottom", bottom) { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
+        Shot("all-apps-same") { RulesScreen(s.all(s.even), faces, {}, {}, {}, {}) },
+        Shot("settings") { Settings() },
+        Shot("settings-remove-data", open("Remove all data")) { Settings() },
+    )
+}
+
+@Composable
+private fun Rules(s: Samples, app: SocialApp, greyscale: GreyscaleAvailability = GreyscaleAvailability.READY) =
+    RulesScreen(s.app(app, greyscale), emptyList(), {}, {}, {}, {})
+
+@Composable
+private fun Settings() = SettingsScreen(
+    SettingsState(false, true, GreyscaleAvailability.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {},
+)

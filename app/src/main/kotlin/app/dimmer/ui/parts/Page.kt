@@ -3,10 +3,12 @@ package app.dimmer.ui.parts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -64,6 +66,8 @@ fun Page(
     header: @Composable (() -> Unit)? = null,
     action: @Composable (() -> Unit)? = null,
     bottom: @Composable (ColumnScope.() -> Unit)? = null,
+    /** Lets a short page rest on its buttons instead of hanging from the top. */
+    anchorBottom: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -85,11 +89,18 @@ fun Page(
         val pinned = bottom != null && maxHeight >= ShortWindow
         Column(Modifier.widthIn(max = DimmerSize.maxWidth).fillMaxSize()) {
             if (onBack != null || action != null) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp),
+                // With nothing on its left, the large title shares the line with the action and stays there.
+                if (onBack == null) Row(
+                    Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (onBack != null) BarButton(Symbols.Back, "Back", onBack)
+                    PageTitle(title, Modifier.weight(1f), PaddingValues(0.dp))
+                    action?.invoke()
+                } else Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BarButton(Symbols.Back, "Back", onBack)
                     Text(
                         text = title,
                         style = DimmerType.bodyMedium,
@@ -106,14 +117,22 @@ fun Page(
                     action?.invoke()
                 }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
-                Box(Modifier.onSizeChanged { headerHeight = it.height }) {
-                    if (header != null) header() else PageTitle(title)
+            BoxWithConstraints(Modifier.weight(1f)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scroll)
+                        .heightIn(min = if (anchorBottom) maxHeight else 0.dp),
+                    verticalArrangement = if (anchorBottom) Arrangement.Bottom else Arrangement.Top,
+                ) {
+                    Box(Modifier.onSizeChanged { headerHeight = it.height }) {
+                        if (header != null) header() else if (onBack != null) PageTitle(title)
+                    }
+                    content()
+                    if (bottom != null && !pinned) BottomButtons(bottom)
+                    Spacer(Modifier.heightIn(min = 24.dp))
+                    if (!pinned) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
-                content()
-                if (bottom != null && !pinned) BottomButtons(bottom)
-                Spacer(Modifier.heightIn(min = 24.dp))
-                if (!pinned) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
             if (bottom != null && pinned) {
                 BottomButtons(bottom)
@@ -126,19 +145,23 @@ fun Page(
 @Composable
 private fun BottomButtons(buttons: @Composable ColumnScope.() -> Unit) = Column(
     Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin, vertical = 16.dp),
-    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
     content = buttons,
 )
 
 @Composable
-fun PageTitle(title: String, modifier: Modifier = Modifier) = Text(
+fun PageTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    around: PaddingValues = PaddingValues(top = 8.dp, bottom = 24.dp),
+) = Text(
     text = title,
     style = DimmerType.title,
     color = Dimmer.colors.text,
     modifier = modifier
         .fillMaxWidth()
         .padding(horizontal = DimmerSize.margin)
-        .padding(top = 8.dp, bottom = 24.dp)
+        .padding(around)
         .semantics { heading() },
 )
 

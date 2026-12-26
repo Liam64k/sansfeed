@@ -1,7 +1,6 @@
 package app.dimmer.ui.screens
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +13,7 @@ import app.dimmer.core.model.ThemeMode
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.parts.Ask
 import app.dimmer.ui.parts.ChoiceSheet
+import app.dimmer.ui.parts.Heading
 import app.dimmer.ui.parts.Page
 import app.dimmer.ui.parts.SwitchRow
 import app.dimmer.ui.parts.ValueRow
@@ -36,18 +36,19 @@ fun SettingsScreen(
     Page(title = "Settings", onBack = onBack) {
         SwitchRow(
             label = "Pause everything",
-            value = if (state.paused) "Every app works as normal" else "Off",
+            value = if (state.paused) "Every app works as normal" else "Turns off blocking, waits, greyscale and limits",
             state = ToggleableState(state.paused),
             onChange = onPause,
         )
-        ValueRow("Accessibility access", if (state.accessOn) "On" else "Off", onAccess)
+        ValueRow("Theme", Words.theme(state.theme), { choosingTheme = true })
+        Heading("Access", Modifier.padding(top = 24.dp, bottom = 4.dp))
+        ValueRow("Accessibility", if (state.accessOn) "On" else "Off", onAccess)
         when (state.greyscaleAvailability) {
             GreyscaleAvailability.NEEDS_ACCESS ->
-                ValueRow("Do Not Disturb access", "Off. Greyscale needs it", onGreyscaleAccess)
+                ValueRow("Do Not Disturb", "Off, greyscale needs it", onGreyscaleAccess)
             GreyscaleAvailability.READY, GreyscaleAvailability.UNSUPPORTED -> {}
         }
-        ValueRow("Theme", Words.theme(state.theme), { choosingTheme = true })
-        Spacer(Modifier.height(16.dp))
+        Heading("Dimmer", Modifier.padding(top = 24.dp, bottom = 4.dp))
         ValueRow("Remove all data", "Deletes your settings and usage times", { asking = true })
         ValueRow("Version", state.version, null)
     }

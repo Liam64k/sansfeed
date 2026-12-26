@@ -128,8 +128,15 @@ fun DimmerSwitch(state: ToggleableState, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun FilledButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = PillButton(
-    label, onClick, enabled,
+fun FilledButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    /** Lower for a button inside a page than for the main one at its foot. */
+    minHeight: Dp = DimmerSize.oneLineRow,
+) = PillButton(
+    label, onClick, enabled, minHeight,
     textColor = if (enabled) Dimmer.colors.background else Dimmer.colors.secondaryText,
     modifier = modifier,
     look = Modifier.background(if (enabled) Dimmer.colors.text else Dimmer.colors.surface, Pill),
@@ -137,7 +144,7 @@ fun FilledButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun OutlinedButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) = PillButton(
-    label, onClick, enabled = true,
+    label, onClick, enabled = true, DimmerSize.oneLineRow,
     textColor = Dimmer.colors.text,
     modifier = modifier,
     look = Modifier.border(1.dp, Dimmer.colors.outline, Pill),
@@ -148,6 +155,7 @@ private fun PillButton(
     label: String,
     onClick: () -> Unit,
     enabled: Boolean,
+    minHeight: Dp,
     textColor: Color,
     modifier: Modifier,
     look: Modifier,
@@ -156,7 +164,7 @@ private fun PillButton(
         .then(look)
         .clip(Pill)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = DimmerSize.oneLineRow)
+        .heightIn(min = minHeight)
         .padding(horizontal = 24.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center,
 ) {
