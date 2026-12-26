@@ -32,18 +32,28 @@ data class ScreenNode(
 data class ScreenSnapshot(
     val packageName: String,
     val appVersion: String? = null,
-    val screenWidth: Int,
-    val screenHeight: Int,
+    /** The app's own window, which is smaller than the screen in split screen. */
+    val window: Bounds,
+    /** False when the read stopped early. A missing element then proves nothing. */
+    val complete: Boolean = true,
     val root: ScreenNode,
+    /** Class of the app's last opened screen, from TYPE_WINDOW_STATE_CHANGED. Null when unknown. */
+    val windowClass: String? = null,
 )
 
 /** How to take the user away from a section. */
 @Serializable enum class Escape { GO_BACK, COVER }
 
-/** A section found on screen. [region] is the area to cover when [escape] is COVER. */
+/**
+ * A section found on screen. [region] is the area to cover when [escape] is COVER, or when going back
+ * doesn't leave the section. It lies inside the app's window and leaves the app's own navigation usable.
+ */
 data class Detection(val section: Section, val escape: Escape, val region: Bounds? = null)
 
-/** Finds which sections are on screen. Returns an empty list when unsure. */
+/**
+ * Finds which sections are on screen. Returns an empty list when unsure. A rule that depends on something
+ * being absent must not match an incomplete snapshot.
+ */
 fun interface SectionDetector {
     fun detect(snapshot: ScreenSnapshot): List<Detection>
 }

@@ -1,9 +1,63 @@
 # Status
 
-Coordinator: the main chat. Update this after every merge.
-Updated: 25 December 2026, 23:31
+Coordinator: the main chat. Updated after every merge.
+Updated: 26 December 2026, 00:17
 
-| Task | State | Who |
-|---|---|---|
-| Base project and contracts | done, builds and tests pass | coordinator |
-| 1 to 12 | not started | see `docs/superpowers/plans/2026-12-25-dimmer-app.md` |
+| Task | State | Who | Branch |
+|---|---|---|---|
+| Base project and contracts | done, builds and tests pass | coordinator | main |
+| 1 Decision engine | merged, 58 tests pass | done | main |
+| 1b Independent decision tests | merged | done | main |
+| 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
+| 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
+| 4 Watcher service | running | subagent | t4-service |
+| 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
+| 6 Greyscale | running | subagent | t6-greyscale |
+| 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
+| 8 Interface | running | subagent | t8-interface |
+| 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
+| 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
+| 11 Join together | draft written, not compiled, needs 2, 4, 5, 6, 7, 8 | coordinator | t11-join |
+| 12 Adversarial review | waits for 11 | many reviewers | |
+
+Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
+
+## How to resume
+
+1. Read this file, the plan in `docs/superpowers/plans/`, and `git log --all --oneline`.
+2. Subagent and Codex worktrees are in `D:/AndroidDev/wt/`. The four chats started at 23:34 failed before doing anything, so subagents took over their tasks. New chats can only be started in direct reply to Liam.
+3. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`. It writes code only. The coordinator builds and commits. Reports land in `D:/AndroidDev/codex-out/`.
+4. Build only with `tools/gw.sh`. The virtual phone is `dimmer36`, with its files in `D:/AndroidDev/avd`.
+5. Merge order: 1, 7, 2, 6, 5, 4, 8, 10, 9. Read each diff and run the tests before merging. Push `main` after each merge.
+
+## Who does what between parts
+
+Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again when joining.
+
+- The interface alone revokes unlocks when an app is removed, before it edits the settings.
+- The watcher throws away unsaved usage for an app that was removed.
+- Greyscale is on only while the controlled app has focus, also in split screen.
+- The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
+
+## Not proven, tell Liam
+
+- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
+- All 17 sections with a rule rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- No rule, so the switch is hidden: X Explore, X videos, Reddit Popular, Threads home. Threads has no section to block, only wait, limit and greyscale.
+- Reddit videos is the weakest rule. Newer versions may open any tapped video in the same feed, and Back would close it.
+- Opened Snapchat stories are not detected, only the Stories page.
+- YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
+- A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
+- With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
+
+## Open decisions
+
+- Finishing the opening wait seconds before the daily limit gives a second pause soon after. Consider counting the opening pause as the limit pause when under a minute is left.
+
+## Liam's instructions
+
+- Core first: blocking, greyscale, wait, limits. Every app customizable, and all at once.
+- Clean, plain, high-end interface. No slop. Take the time needed.
+- Don't trim features to satisfy Play Store rules.
+- Keep many agents working, check every 30 minutes, continue at 4AM by itself.
+- Finish with an adversarial review of everything.

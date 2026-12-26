@@ -37,6 +37,16 @@
 4. Clock, time zone or midnight changes: usage and unlocks stay sensible.
 5. Back does not leave the section: stop after two tries and cover it. Never loop or close the app.
 
+## Lifetime rules (after the design review)
+
+- An action belongs to one visit to one app window. When the visit ends, its timers, callbacks, overlays and Back presses are void at once. Leaving is never throttled, only screen reads are.
+- A decision is the whole wanted state. Anything it doesn't mention is hidden.
+- A settings change is applied immediately, including while a pause or cover is showing.
+- Time spent looking at Dimmer's pause, or with the screen off, is not counted as use. Use is saved at least once a minute.
+- Decide again at local midnight and after clock or time zone changes.
+- Showing our own overlay is not the user leaving the app.
+- Removing an app also revokes its unlocks. Its usage for today stays.
+
 ## Tasks
 
 ### Task 1: Decision engine
@@ -44,12 +54,14 @@
 **Produces:** `class DefaultDecisionEngine : DecisionEngine`.
 **Rules, in order:**
 1. `settings == null` gives `Decision.NOTHING`.
-2. Limit reached (`usedTodayMillis >= limit`) and no live `WholeApp` unlock: `ShowPause(WholeApp, DAILY_LIMIT)`.
-3. `waitBeforeOpening` and no live `WholeApp` unlock: `ShowPause(WholeApp, OPENING)`.
-4. First detection whose mode is BLOCK: `GoBack`, or `Cover` when its escape is COVER and it has a region. COVER without a region gives `None`.
+2. Limit reached (`usedTodayMillis >= limit`) and no live `PastLimit(app, epochDay)` unlock: `ShowPause(PastLimit, DAILY_LIMIT)`. An opening unlock does not lift the limit.
+3. `waitBeforeOpening` and no live `WholeApp` or `PastLimit(app, epochDay)` unlock: `ShowPause(WholeApp, OPENING)`.
+4. First detection whose mode is BLOCK and escape is GO_BACK: `GoBack(section, region)`.
 5. First detection whose mode is WAIT with no live `Part` unlock: `ShowPause(Part, SECTION)`.
-6. Otherwise `None`.
-Greyscale: WHOLE_APP is always true, SHORT_VIDEOS is true when a detected section `isShortVideo`. It is false when the app is not controlled.
+6. Every detection whose mode is BLOCK, escape is COVER and region is not empty: one `Cover` with all of them. COVER without a region is skipped.
+7. Otherwise `None`.
+`grants`: the pause's own target, `WholeApp` as well when the target is `PastLimit`, and `Part` for every WAIT section on screen. Never a blocked section.
+Greyscale: WHOLE_APP is always true, SHORT_VIDEOS is true when a detected section `isShortVideo` and the action is not `GoBack`. It is false when the app is not controlled.
 `recheckAtMillis`: the earliest of the live unlock ends that matter, and the moment the daily limit would be reached.
 **Tests:** one per rule, each rule pair that can conflict, unlock ending exactly now counts as ended, a blocked section stays blocked during a `WholeApp` unlock.
 
@@ -60,6 +72,8 @@ Matchers must be able to express: view id exact or contained, class name, select
 
 ### Task 3: Rules for Snapchat, X, Reddit, Threads, Pinterest
 Starts after Task 2 merges. Only add a rule with evidence for its element names. Unproven rules are marked `proven: false`. No evidence means no rule, and the interface hides that switch.
+
+Evidence is in `docs/section-evidence.md`. X has both "Home feed" (any language) and "For You" (English label only, unproven). Threads has only "Home feed", because For You can't be told apart. Reddit Popular has no evidence, so it gets no rule. A marker that also appears on a screen we must not block (`opera_viewer`, `VideoTab`, `MainFeedScreen`, Pinterest's Home tab) needs a second condition, or no rule.
 
 ### Task 4: Watcher service
 **Files:** `app/.../service/*`, `app/src/main/res/xml/accessibility_service.xml`, service entry in the manifest.
