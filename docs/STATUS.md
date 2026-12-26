@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 06:41
+Updated: 26 December 2026, 06:51
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Updated: 26 December 2026, 06:41
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged (fdacdf5): 188 core and 480 app tests pass. A withheld element or a page of up to 3,000 elements no longer stops all blocking; three more rounds of Codex findings are fixed (`docs/review-results.md`). Live on the virtual phone, normal pass: Instagram 16 of 16, YouTube 11 of 11, TikTok 9 of 9. From the feed Back came in every round where the feed had really opened and no build ran alongside (6 of 6). A cover was visible over a conversation for at most 1.0 s. Measured on real pages: 14 to 92 elements, nothing withheld, but only small pages; public dumps of Instagram and TikTok have at most 347. Left: the first cover or pause after Dimmer starts takes 3 to 3.5 s to draw in the debug build; being measured in a shrunk build and fixed if it is slow there | subagent | t4-service |
-| 5 Overlays | done; review fixes 1 to 4 merged (aad6812), PC tests only. Real app end to end on 8821c4a: waits, greyscale, "Pause everything", daily limit and a killed process worked. Left: 5-minute Shorts unlock running out and "Only in short videos", both on the version with the reading fixes | waiting | t5-overlays |
+| 4 Watcher service | merged (fdacdf5): 188 core and 480 app tests pass. A withheld element or a page of up to 3,000 elements no longer stops all blocking; three more rounds of Codex findings are fixed (`docs/review-results.md`). Live on the virtual phone, normal pass: Instagram 16 of 16, YouTube 11 of 11, TikTok 9 of 9. From the feed Back came in every round where the feed had really opened and no build ran alongside (6 of 6). A cover was visible over a conversation for at most 1.0 s. Measured on real pages: 14 to 92 elements, nothing withheld, but only small pages; public dumps of Instagram and TikTok have at most 347. After the phone's restart, from the tap until a cover or pause was drawn, in a build shrunk like the release: 1.1 to 1.3 s the first time after Dimmer starts, 0.5 to 1.5 s later. In work: 827ce2e draws one pause unseen after the start, so the first real one comes sooner; being measured | subagent | t4-service |
+| 5 Overlays | done; review fixes 1 to 4 merged (aad6812), PC tests only. Real app end to end on 8821c4a: waits, greyscale, "Pause everything", daily limit and a killed process worked. On fdacdf5: "Only in short videos" turns grey in Shorts and back after leaving them; never grey while Shorts or TikTok's feed are blocked. Running: the 5-minute Shorts unlock | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | merged up to f5349f3 with review fixes 6, 8, 9 and 10. In work: four small points from the check of the newest changes. Then on the phone: AppPageTest (new), AccessRouteTest, AddAppsTest, ScreensTest, Undo while turning the phone, the welcome line after damaged settings | subagent | t8-interface |
