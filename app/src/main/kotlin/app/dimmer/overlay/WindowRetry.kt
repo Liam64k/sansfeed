@@ -1,18 +1,10 @@
 package app.dimmer.overlay
 
-import android.os.Handler
-import android.os.Looper
-
 /**
  * Tries once more, about a second later, when Android refuses a window. It can refuse one while the
  * service is still being connected, and then nothing else would bring the cover back.
  */
 internal class WindowRetry(private val later: Later = HandlerLater()) {
-
-    interface Later {
-        fun run(delayMillis: Long, action: () -> Unit)
-        fun cancel()
-    }
 
     var waiting = false
         private set
@@ -32,14 +24,6 @@ internal class WindowRetry(private val later: Later = HandlerLater()) {
     fun cancel() {
         waiting = false
         later.cancel()
-    }
-
-    private class HandlerLater : Later {
-        private val handler = Handler(Looper.getMainLooper())
-        override fun run(delayMillis: Long, action: () -> Unit) {
-            handler.postDelayed(action, delayMillis)
-        }
-        override fun cancel() = handler.removeCallbacksAndMessages(null)
     }
 
     private companion object {

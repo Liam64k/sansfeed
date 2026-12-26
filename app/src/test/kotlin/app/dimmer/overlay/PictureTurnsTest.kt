@@ -50,4 +50,25 @@ class PictureTurnsTest {
         assertFalse(turns.take(10_900))
         assertTrue(turns.take(11_000))
     }
+
+    @Test fun `two refusals in a row are free, and again after a picture`() {
+        turns.coverAppeared()
+        val taken = (0L until 100_000L step 1000).filter { now ->
+            turns.take(now).also { if (it) { if (now == 2000L) turns.unclear() else turns.refused() } }
+        }
+        // Refused twice for free, one unclear, refused twice for free, then three that count.
+        assertEquals(8, taken.size)
+    }
+
+    @Test fun `it says when the next picture is due`() {
+        assertEquals(null, turns.nextIn(0))
+        turns.coverAppeared()
+        assertEquals(0L, turns.nextIn(0))
+        turns.take(0)
+        assertEquals(700L, turns.nextIn(300))
+        turns.succeeded()
+        assertEquals(null, turns.nextIn(300))
+        turns.coverAppeared()
+        assertEquals(3700L, turns.nextIn(300))
+    }
 }

@@ -2,6 +2,7 @@ package app.dimmer.overlay
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
+import android.content.res.Resources
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
@@ -95,15 +96,14 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
          */
         @SuppressLint("NewApi")
         fun usableScreen(service: AccessibilityService): Bounds? = attempt("Measuring the screen") {
-            service.getSystemService(WindowManager::class.java)?.let(::usableScreen)
+            service.getSystemService(WindowManager::class.java)?.let { usableScreen(it, service.resources) }
         }
 
         @SuppressLint("NewApi")
-        private fun usableScreen(windowManager: WindowManager): Bounds {
+        private fun usableScreen(windowManager: WindowManager, resources: Resources): Bounds {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                val size = android.graphics.Point()
-                @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(size)
-                return Bounds(0, 0, size.x, size.y)
+                @Suppress("DEPRECATION")
+                return OldScreen.of(windowManager.defaultDisplay, resources).usable()
             }
             val metrics = windowManager.currentWindowMetrics
             val bars = metrics.windowInsets

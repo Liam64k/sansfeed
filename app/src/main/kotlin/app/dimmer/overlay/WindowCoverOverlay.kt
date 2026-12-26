@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager.LayoutParams
@@ -54,7 +55,7 @@ class WindowCoverOverlay(
         spare.forEach { it.close() }
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
-        lookAtColours(screen, over)
+        lookAtColours()
     }
 
     /** Only for covers that Android really put on screen. */
@@ -65,6 +66,7 @@ class WindowCoverOverlay(
         covers = emptyList()
         over = null
         old.forEach { it.close() }
+        colours.stopLooking()
         media.stop()
     }
 
@@ -80,21 +82,26 @@ class WindowCoverOverlay(
         this.dark = dark
     }
 
-    private fun lookAtColours(screen: Bounds, over: CoveredApp) {
-        val window = over.bounds.within(screen)
+    /** Runs again by itself until the colours are known, or the tries are used up. */
+    private fun lookAtColours() {
+        val over = over
+        val window = OverlayWindow.usableScreen(service)?.let { over?.bounds?.within(it) }
         val blank = covers.map { it.area }.filter { it.isBlank }
-        if (blank.isEmpty() || window.isEmpty) return
+        if (over == null || window == null || window.isEmpty || blank.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return colours.stopLooking()
+        }
         val areas = blank.groupBy { it.place }.mapValues { (place, blanks) ->
             if (place == Place.PAGE) barsOf(window) else blanks.flatMap { besides(it.region, window) }
         }
         val dark = dark
         colours.look(
             over.app, dark, Look(over.windowId, over.bounds, areas, blank.map { it.region }),
-            now = SystemClock.elapsedRealtime(),
+            now = SystemClock::elapsedRealtime,
             take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
             stillShown = { this.over == over && this.dark == dark },
             learned = { covers.forEach { it.paint() } },
+            again = ::lookAtColours,
         )
     }
 
