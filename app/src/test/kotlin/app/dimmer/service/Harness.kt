@@ -274,14 +274,14 @@ internal class Harness(
             if (unreadable) throw java.io.IOException("damaged")
             return saved.value[app to epochDay] ?: 0L
         }
-        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) {
+        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId) {
             delay(slow)
             if (failing) throw java.io.IOException("disk full")
             adds += durationMillis
             var at = endMillis - durationMillis
             while (at < endMillis) {
-                val day = Instant.ofEpochMilli(at).atZone(clock.zone()).toLocalDate()
-                val next = minOf(endMillis, day.plusDays(1).atStartOfDay(clock.zone()).toInstant().toEpochMilli())
+                val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+                val next = minOf(endMillis, day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
                 val key = app to day.toEpochDay()
                 val piece = next - at
                 saved.update { it + (key to (it[key] ?: 0L) + piece) }

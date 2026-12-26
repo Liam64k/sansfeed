@@ -46,8 +46,8 @@ Codex, on 928d836: `D:/AndroidDev/research/limits-late-review.md`. All five find
 
 | Finding | State |
 |---|---|
-| Android 10 to 14: greyscale the user turns on within 10 s of leaving an app is turned off again later | being fixed |
-| A ringing call over a grey app leaves the call screen grey | being fixed |
-| A time zone change can move up to a minute of use to another day | being fixed |
-| While the phone rings, used time isn't saved every minute | being fixed |
+| Android 10 to 14: greyscale the user turns on within 10 s of leaving an app is turned off again later | fixed in d2cddc5. After a killed process Dimmer still undoes it, so that a phone is never left grey |
+| A ringing call over a grey app leaves the call screen grey | fixed in 2f45461 |
+| A time zone change can move up to a minute of use to another day | fixed in 15448eb |
+| While the phone rings, used time isn't saved every minute | fixed in 0cf83a9 |
 | Add apps shows old starting settings after an Undo | being fixed |

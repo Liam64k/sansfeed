@@ -14,11 +14,8 @@ import java.time.ZoneId
  * Time is stored under the local date it was used on, in the zone the phone was in. Changing the time zone or
  * clock later doesn't move it to another date.
  */
-class RoomUsageStore internal constructor(
-    private val dao: UsageDao,
-    private val zone: () -> ZoneId,
-) : UsageStore {
-    constructor(context: Context) : this(UsageDatabase.get(context).usage(), ZoneId::systemDefault)
+class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStore {
+    constructor(context: Context) : this(UsageDatabase.get(context).usage())
 
     override fun used(app: SocialApp, epochDay: Long): Flow<Long> = dao.watch(epochDay, app.savedName)
         .map { it ?: 0L }
@@ -35,8 +32,8 @@ class RoomUsageStore internal constructor(
         orIoException { dao.millis(epochDay, app.savedName) } ?: 0L
 
     /** Saves all or nothing, so after a failure the same stretch can safely be added again. */
-    override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) {
-        val rows = splitByDay(endMillis - durationMillis, endMillis, zone())
+    override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId) {
+        val rows = splitByDay(endMillis - durationMillis, endMillis, zone)
             .map { UsageRow(it.epochDay, app.savedName, it.millis) }
         if (rows.isNotEmpty()) orIoException { dao.record(rows, KEEP_DAYS) }
     }

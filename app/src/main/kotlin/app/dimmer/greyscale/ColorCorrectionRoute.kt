@@ -34,15 +34,25 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
         fun save(value: Saved?): Boolean
     }
 
+    /**
+     * This process gave the user their setting back and hasn't changed it since, so whatever it is now is their choice.
+     * The note is kept a while longer, but only for a later process.
+     */
+    private var restored = false
+
     override fun availability() = if (phone.granted) READY else UNSUPPORTED
 
     override fun turnOn(): Boolean {
         if (!phone.granted) return false
         // Either ours from an earlier process, which keeps its note, or the user's own, which gets none.
-        if (isGrey()) return true
+        if (isGrey()) {
+            if (restored) forget()
+            return true
+        }
         // A note without grey is left over from an earlier change.
         if (!turnOff()) return false
         if (!memory.save(Saved(phone.enabled(), phone.mode()))) return false
+        restored = false
         if (phone.setMode(GREY) && phone.setEnabled(ON)) return true
         turnOff()
         return false
@@ -50,8 +60,9 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
 
     override fun turnOff(): Boolean {
         val old = memory.saved ?: return true
+        if (restored) return true
         if (!phone.granted) return false
-        return when {
+        restored = when {
             // The user picked another type meanwhile. Theirs wins.
             phone.mode() != GREY -> true
             // The user switched it off meanwhile, or we were stopped halfway. Only the type is still ours.
@@ -60,6 +71,7 @@ internal class ColorCorrectionRoute(private val phone: Phone, private val memory
             old.enabled == ON -> phone.setMode(old.mode) && phone.setEnabled(old.enabled)
             else -> phone.setEnabled(old.enabled) && phone.setMode(old.mode)
         }
+        return restored
     }
 
     override fun forget() {

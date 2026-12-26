@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Run this class on its own, so its calls are the first ones and open every file. */
@@ -39,7 +40,7 @@ class StorageMainThreadTest {
                     val usage = RoomUsageStore(context)
                     usage.usedMillis(SocialApp.X, 1)
                     usage.used(SocialApp.X, 1).first()
-                    usage.add(SocialApp.X, 1_000_000, 1_000)
+                    usage.add(SocialApp.X, 1_000_000, 1_000, ZoneOffset.UTC)
                     usage.clear()
                     val settings = DataStoreSettingsStore(context)
                     settings.settings.first()

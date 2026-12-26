@@ -191,6 +191,51 @@ class PauseTest {
         assertFalse(h.grey.on)
     }
 
+    private val wholeAppGrey = AppSettings(greyscale = GreyscaleMode.WHOLE_APP)
+
+    @Test fun `a call screen over the app isn't grey`() {
+        val h = Harness(wholeAppGrey).start()
+        h.open(); h.pass(10_000)
+        assertTrue(h.grey.on)
+        h.phone.call = CallState.RINGING
+        h.windows(app(DIALER, layer = 2), app(INSTAGRAM, focused = false))
+        assertFalse(h.grey.on)
+        h.phone.call = CallState.NONE
+        h.open(); h.pass(1_000)
+        assertTrue(h.grey.on)
+    }
+
+    @Test fun `a call that rings as a banner leaves the app grey until something else is in front`() {
+        val h = Harness(wholeAppGrey).start()
+        h.open(); h.pass(10_000)
+        val changes = h.grey.log.size
+        h.phone.call = CallState.RINGING
+        h.session.onClockOrCallChanged(); h.pass(5_000)
+        h.windows(shade(), app(INSTAGRAM, focused = false)); h.pass(5_000)
+        h.open(); h.pass(5_000)
+        assertEquals(changes, h.grey.log.size)
+        assertTrue(h.grey.on)
+        h.windows(app(DIALER, layer = 2), app(INSTAGRAM, focused = false))
+        assertFalse(h.grey.on)
+    }
+
+    @Test fun `while the phone rings, grey also ends beside another app and when nothing is known to be in front`() {
+        val h = Harness(wholeAppGrey).start()
+        h.open(); h.pass(5_000)
+        h.phone.call = CallState.RINGING
+        h.session.onClockOrCallChanged()
+        h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
+        assertFalse(h.grey.on)
+
+        val unclear = Harness(wholeAppGrey).start()
+        unclear.open(); unclear.pass(5_000)
+        unclear.phone.call = CallState.RINGING
+        unclear.windows(); unclear.pass(1_900)
+        assertTrue("The phone may only be turning", unclear.grey.on)
+        unclear.pass(200)
+        assertFalse(unclear.grey.on)
+    }
+
     @Test fun `split screen is only paused while that half is used`() {
         val h = Harness(waitToOpen).start()
         h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2)); h.pass(5_000)
