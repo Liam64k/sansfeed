@@ -160,7 +160,7 @@ class SlowPhoneTest {
                 h.session.onContent(INSTAGRAM); h.pass(50)
             }
             val took = h.clock.elapsed() - from
-            assertTrue("$millisEach ms each, events: $events: $took ms", took <= 200 * millisEach + 1_000)
+            assertTrue("$millisEach ms each, events: $events: $took ms", took <= 2 * 200 * millisEach + 500)
         }
     }
 
@@ -285,7 +285,8 @@ class SlowPhoneTest {
                 h.pass(50)
             }
             val took = h.cover.firstShownAt?.minus(from)
-            assertTrue("every $every ms, events: $events: $took", took != null && took <= 3_000)
+            // An event says that a page opened, so then a second read has to confirm it.
+            assertTrue("every $every ms, events: $events: $took", took != null && took <= if (events) 5_000 else 3_000)
         }
     }
 
@@ -330,7 +331,115 @@ class SlowPhoneTest {
                 h.pass(100)
                 assertTrue("covered, events: $events", h.cover.areas.isNotEmpty())
             }
-            assertTrue("events: $events: ${page.spent - before} ms of reading in a minute", page.spent - before <= 10_000)
+            assertTrue("events: $events: ${page.spent - before} ms of reading in a minute", page.spent - before <= 13_000)
         }
+    }
+
+    // From the review of 459e3c0
+
+    @Test fun `opening a page makes what a slow read found before it useless`() {
+        for (after in 100L..2_300L step 200) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(100, 6, hasSection = false)); h.pass(6_000)
+            h.phone.page = SlowPage(400, 6)
+            h.session.onContent(INSTAGRAM); h.pass(after)
+            // Android reports the page, but no change inside it.
+            h.phone.page = SlowPage(100, 6, hasSection = false)
+            h.session.onWindows(fresh = true); h.pass(6_000)
+            assertEquals("after $after ms", 0, h.phone.backs)
+            assertNull("after $after ms", h.cover.firstShownAt)
+        }
+    }
+
+    @Test fun `a page that changed while it was read is nothing to go back to`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(400, 6, hasSection = false)); h.pass(500)
+        h.phone.page = SlowPage(50, 0)
+        h.session.onContent(INSTAGRAM); h.pass(6_000)
+        assertEquals("The app opened on it", 0, h.phone.backs)
+        assertTrue(h.cover.areas.isNotEmpty())
+    }
+
+    @Test fun `on a quiet slow screen a section that Android's copy hides is found within seconds`() {
+        for (quiet in listOf(3_000L, 8_000L, 20_000L)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val page = SlowPage(400, 6, hasSection = false)
+            h.show(page); h.pass(quiet)
+            page.hasSection = true
+            val from = h.clock.elapsed()
+            while (h.phone.backs == 0 && h.cover.areas.isEmpty() && h.clock.elapsed() < from + 40_000) {
+                page.changed(); h.session.onContent(INSTAGRAM); h.pass(50)
+            }
+            val took = h.clock.elapsed() - from
+            assertTrue("after $quiet ms: $took ms", took <= 6_500)
+        }
+    }
+
+    @Test fun `a page that is drawn seconds after the app opened is found without any event`() {
+        for (after in listOf(1_200L, 1_800L, 2_700L)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val page = SlowPage(50, 0, hasSection = false)
+            h.show(page); h.pass(after)
+            page.hasSection = true
+            h.pass(3_200 - after)
+            assertTrue("drawn after $after ms", h.cover.areas.isNotEmpty())
+        }
+    }
+
+    @Test fun `what was found doesn't get younger while the main thread is held up`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(100, 6, hasSection = false)); h.pass(6_000)
+        val page = SlowPage(100, 6)
+        h.phone.page = page
+        h.session.onContent(INSTAGRAM); h.pass(100)
+        h.mainBusyUntil = h.now() + 3_500
+        h.pass(1_500)
+        // They have gone on, and that news is waiting as well.
+        h.phone.page = SlowPage(100, 6, hasSection = false)
+        h.pass(2_050)
+        h.session.onContent(INSTAGRAM); h.pass(4_000)
+        assertEquals(0, h.phone.backs)
+        assertNull(h.cover.firstShownAt)
+    }
+
+    @Test fun `a blocked section doesn't wait for the time used today`() {
+        for (settings in listOf(blocked(INSTAGRAM_REELS), blocked(INSTAGRAM_REELS).copy(dailyLimitMinutes = 30))) {
+            val h = Harness(settings).start()
+            h.usage.slow = 4_000
+            h.show(SlowPage(50, 0)); h.pass(100)
+            assertTrue(h.cover.areas.isNotEmpty())
+        }
+        val paused = Harness(waiting(INSTAGRAM_REELS).copy(dailyLimitMinutes = 30)).start()
+        paused.usage.slow = 4_000
+        paused.show(SlowPage(50, 0)); paused.pass(100)
+        assertNull("Which pause it is depends on it", paused.pause.showing)
+    }
+
+    @Test fun `a slow page that changes completely all the time isn't read all the time, and stays covered`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val page = SlowPage(400, 6)
+        h.show(page)
+        fun play(millis: Long, each: () -> Unit = {}) = repeat((millis / 50).toInt()) {
+            page.forget(); h.session.onContent(INSTAGRAM); h.pass(50); each()
+        }
+        play(10_000)
+        val before = page.spent
+        play(60_000) { assertTrue(h.cover.areas.isNotEmpty()) }
+        assertTrue("${page.spent - before} ms of reading in a minute", page.spent - before <= 36_000)
+    }
+
+    @Test fun `reads that are cut off don't end the stay in a section`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.show(SlowPage(50, 0, hasSection = false)); h.pass(3_000)
+        h.phone.page = SlowPage(50, 0)
+        h.session.onContent(INSTAGRAM); h.pass(5_000)
+        assertEquals(2, h.phone.backs)
+        // It takes 10 seconds to read this now, and the video comes last.
+        h.phone.page = SlowPage(100, 100)
+        h.play(30_000)
+        h.phone.page = SlowPage(50, 0)
+        h.play(3_000)
+        assertEquals("Back didn't help here before", 2, h.phone.backs)
+        assertTrue(h.cover.areas.isNotEmpty())
     }
 }

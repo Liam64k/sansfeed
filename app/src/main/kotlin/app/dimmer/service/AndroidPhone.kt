@@ -9,6 +9,8 @@ import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -33,7 +35,11 @@ internal class AndroidPhone(
 
     private var level = Listening.NOTHING
 
-    private val owners = WindowOwners({ background.execute(it) }, { service.mainExecutor.execute(it) }) {
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val owners = WindowOwners(
+        { background.execute(it) }, { service.mainExecutor.execute(it) }, { millis, ask -> handler.postDelayed(ask, millis) },
+    ) {
         // Asking can make Android keep a copy again.
         if (level != Listening.SCREEN) attempt("Forgetting a window") { keepNothing() }
         onOwnerFound()

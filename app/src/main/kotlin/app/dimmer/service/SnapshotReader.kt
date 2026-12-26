@@ -55,9 +55,11 @@ internal class SnapshotReader(
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
     ): Reading? {
+        // The call that is running can't be stopped, but no other starts after this.
+        val stopAt = now() + maxMillis
         val first = top(fresh) ?: return null
-        val root = if (fresh || first.visible) first else top(true) ?: return null
-        return read(root, packageName, appVersion, window, windowClass, keepGoing)
+        val root = if (fresh || first.visible || now() >= stopAt) first else top(true) ?: return null
+        return read(root, packageName, appVersion, window, windowClass, keepGoing, stopAt)
     }
 
     fun read(
@@ -67,8 +69,8 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
+        stopAt: Long = now() + maxMillis,
     ): Reading {
-        val stopAt = now() + maxMillis
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)

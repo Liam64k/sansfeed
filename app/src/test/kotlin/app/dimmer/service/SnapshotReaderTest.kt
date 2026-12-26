@@ -169,6 +169,21 @@ class SnapshotReaderTest {
         assertTrue(now - again <= 1_200)
     }
 
+    @Test fun `asking for the window counts towards the 5 seconds as well`() {
+        var children = 0
+        val slow = object : UiNode by Node("root") {
+            override val childCount = 5
+            override fun child(index: Int): UiNode { children++; now += 4_000; return Node() }
+        }
+        val start = now
+        SnapshotReader({ now }).readWindow(true, { now += 4_000; slow }, INSTAGRAM, null, SCREEN)
+        assertEquals("One call can't be stopped halfway", 8_000L, now - start)
+        assertEquals(1, children)
+        var roots = 0
+        SnapshotReader({ now }).readWindow(false, { roots++; now += 6_000; Node(visible = false) }, INSTAGRAM, null, SCREEN)
+        assertEquals(1, roots)
+    }
+
     @Test fun `a page with too many elements isn't read twice`() {
         val asked = mutableListOf<Boolean>()
         val huge = Node("root", List(3_500) { Node() })

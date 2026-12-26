@@ -28,13 +28,17 @@ import app.dimmer.overlay.PauseOverlay
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.Assert.assertEquals
@@ -111,6 +115,19 @@ internal class Harness(
         }
     }
     private val reader = Reader()
+
+    /** Until then the main thread is held up by something else, and what other threads send it has to wait. */
+    var mainBusyUntil = 0L
+
+    @OptIn(InternalCoroutinesApi::class)
+    private inner class Main : CoroutineDispatcher(), Delay by dispatcher as Delay {
+        private val alarms = newScope()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val wait = mainBusyUntil - scheduler.currentTime
+            if (wait <= 0) dispatcher.dispatch(context, block) else alarms.launch { kotlinx.coroutines.delay(wait); block.run() }
+        }
+    }
+    private val main = Main()
 
     inner class Clock : SessionClock {
         var zoneNow = zone
@@ -375,7 +392,7 @@ internal class Harness(
     var session = newSession()
 
     private fun newSession() = AppSession(
-        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, reader,
+        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope() + main, saves, reader,
     )
 
     fun now() = scheduler.currentTime
