@@ -13,9 +13,11 @@ import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.GreyStatus
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -33,11 +35,15 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DimmerViewModelTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(10)
+
     private val dispatcher = UnconfinedTestDispatcher()
     private val log = mutableListOf<String>()
     private var failing = false
@@ -93,12 +99,23 @@ class DimmerViewModelTest {
     }
 
     private fun model(load: suspend () -> UiServices = { UiServices(store, usage, unlocks, greyscale, support) }) =
-        DimmerViewModel(phone, dispatcher, load).also { it.refresh() }
+        DimmerViewModel(phone, dispatcher, load).also { it.refresh(); models += it }
+
+    private val models = mutableListOf<DimmerViewModel>()
+
+    /** Ends every model before `runTest` waits for what is left, because a model that keeps retrying never ends. */
+    private fun test(body: suspend TestScope.() -> Unit) = runTest(dispatcher) {
+        try {
+            body()
+        } finally {
+            models.forEach { it.viewModelScope.cancel() }
+        }
+    }
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    @Test fun `nothing is shown until the services have loaded`() = runTest {
+    @Test fun `nothing is shown until the services have loaded`() = test {
         val gate = CompletableDeferred<Unit>()
         val model = model { gate.await(); UiServices(store, usage, unlocks, greyscale, support) }
         assertNull(model.snapshot.value)
@@ -109,7 +126,7 @@ class DimmerViewModelTest {
     private fun <T> TestScope.collected(flow: Flow<T>): List<T> =
         mutableListOf<T>().also { seen -> backgroundScope.launch(dispatcher) { flow.toList(seen) } }
 
-    @Test fun `loading that fails says so after three seconds and can be retried`() = runTest(dispatcher) {
+    @Test fun `loading that fails says so after three seconds and can be retried`() = test {
         var tries = 0
         val model = model { if (++tries < 4) throw IOException("unreadable") else UiServices(store, usage, unlocks, greyscale, support) }
         advanceTimeBy(2_900)
@@ -123,7 +140,17 @@ class DimmerViewModelTest {
         assertEquals(start, model.snapshot.value!!.settings)
     }
 
-    @Test fun `a retry that doesn't help offers itself again`() = runTest(dispatcher) {
+    @Test fun `a store that keeps failing is asked less and less often`() = test {
+        var tries = 0
+        model { tries++; throw IOException("unreadable") }
+        advanceTimeBy(60_000)
+        assertTrue("$tries in the first minute", tries <= 8)
+        val before = tries
+        advanceTimeBy(600_000)
+        assertTrue("${tries - before} in ten more minutes", tries - before <= 11)
+    }
+
+    @Test fun `a retry that doesn't help offers itself again`() = test {
         val model = model { throw IOException("unreadable") }
         advanceTimeBy(3_100)
         model.retryLoading()
@@ -132,7 +159,7 @@ class DimmerViewModelTest {
         assertEquals(Loading.FAILED, model.loading.value)
     }
 
-    @Test fun `removing an app revokes its unlocks before and after`() = runTest {
+    @Test fun `removing an app revokes its unlocks before and after`() = test {
         val model = model()
         val done = collected(model.done)
         model.remove("page", SocialApp.INSTAGRAM)
@@ -141,7 +168,7 @@ class DimmerViewModelTest {
         assertTrue(model.snapshot.value!!.settings.apps.isEmpty())
     }
 
-    @Test fun `an app whose unlocks can't be revoked stays`() = runTest {
+    @Test fun `an app whose unlocks can't be revoked stays`() = test {
         val model = model()
         val done = collected(model.done)
         val problems = collected(model.problem)
@@ -152,7 +179,7 @@ class DimmerViewModelTest {
         assertTrue(done.isEmpty())
     }
 
-    @Test fun `undo after adding the app again changes nothing`() = runTest {
+    @Test fun `undo after adding the app again changes nothing`() = test {
         val model = model()
         model.edit(SocialApp.INSTAGRAM, Edit.WaitSeconds(45))
         val newer = model.snapshot.value!!.settings
@@ -160,7 +187,7 @@ class DimmerViewModelTest {
         assertEquals(newer, model.snapshot.value!!.settings)
     }
 
-    @Test fun `a second tap during a slow save does nothing`() = runTest {
+    @Test fun `a second tap during a slow save does nothing`() = test {
         val model = model()
         val done = collected(model.done)
         slow = CompletableDeferred()
@@ -174,13 +201,13 @@ class DimmerViewModelTest {
         assertEquals(2, done.size)
     }
 
-    @Test fun `what finished while no screen was there is told to the next one`() = runTest {
+    @Test fun `what finished while no screen was there is told to the next one`() = test {
         val model = model()
         model.addApps("page", setOf(SocialApp.YOUTUBE))
         assertEquals(listOf<Done>(Done.Added("page")), collected(model.done))
     }
 
-    @Test fun `a failed save says so and shows what is really saved`() = runTest {
+    @Test fun `a failed save says so and shows what is really saved`() = test {
         val model = model()
         val problems = collected(model.problem)
         val done = collected(model.done)
@@ -197,7 +224,7 @@ class DimmerViewModelTest {
         assertEquals(2, problems.size)
     }
 
-    @Test fun `a mode turned off in Android is not mistaken for missing access`() = runTest {
+    @Test fun `a mode turned off in Android is not mistaken for missing access`() = test {
         greyscale.availability.value = GreyscaleAvailability.NEEDS_ACCESS
         val model = model()
         assertEquals(GreyStatus.NEEDS_ACCESS, model.snapshot.value!!.phone.greyscale)
@@ -208,7 +235,7 @@ class DimmerViewModelTest {
         assertEquals(GreyStatus.READY, model.snapshot.value!!.phone.greyscale)
     }
 
-    @Test fun `used today follows the calendar day`() = runTest {
+    @Test fun `used today follows the calendar day`() = test {
         val model = model()
         val seen = mutableListOf<Long>()
         backgroundScope.launch(dispatcher) { model.usedToday(SocialApp.INSTAGRAM).toList(seen) }
@@ -216,7 +243,7 @@ class DimmerViewModelTest {
         assertEquals(listOf(100_000L, 101_000L), seen)
     }
 
-    @Test fun `removing data clears the settings first, then everything else`() = runTest {
+    @Test fun `removing data clears the settings first, then everything else`() = test {
         val model = model()
         val done = collected(model.done)
         model.removeData("page")
@@ -225,7 +252,7 @@ class DimmerViewModelTest {
         assertEquals(listOf<Done>(Done.DataRemoved("page")), done)
     }
 
-    @Test fun `data that couldn't all be removed says so and can be removed again`() = runTest {
+    @Test fun `data that couldn't all be removed says so and can be removed again`() = test {
         val model = model()
         val problems = collected(model.problem)
         val done = collected(model.done)

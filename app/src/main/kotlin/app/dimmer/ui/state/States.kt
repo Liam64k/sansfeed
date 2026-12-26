@@ -39,7 +39,8 @@ enum class GreyStatus {
 
 enum class HomeNotice { ACCESS_OFF, PAUSED }
 
-data class HomeState(val notice: HomeNotice?, val allApps: String, val apps: List<AppLine>, val canAdd: Boolean)
+/** [allApps] is null while there are fewer than two apps to set together. */
+data class HomeState(val notice: HomeNotice?, val allApps: String?, val apps: List<AppLine>, val canAdd: Boolean)
 
 sealed interface PartKey {
     data class One(val section: Section) : PartKey

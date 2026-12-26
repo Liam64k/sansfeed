@@ -65,11 +65,13 @@ fun HomeScreen(
         }
         return@Page
     }
-    RowFrame(twoLines = true, modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAll)) {
-        AppFolder(state.apps.map { it.face })
-        RowText("All apps", state.allApps, null)
+    if (state.allApps != null) {
+        RowFrame(twoLines = true, modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAll)) {
+            AppFolder(state.apps.map { it.face })
+            RowText("All apps", state.allApps, null)
+        }
+        Spacer(Modifier.height(16.dp))
     }
-    Spacer(Modifier.height(16.dp))
     state.apps.forEach { line ->
         RowFrame(
             twoLines = true,

@@ -28,9 +28,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 
 class StateTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(10)
+
     private val all = object : SectionSupport {
         override fun supports(section: Section) = true
         override fun isProven(section: Section) = true
@@ -270,7 +274,9 @@ class StateTest {
         expected.forEach { (status, words) ->
             val home = homeState(s, phone.copy(greyscale = status), rules)
             assertEquals(words ?: "Everything allowed", home.apps.single().summary)
-            assertEquals(words ?: Words.ALL_APPS, home.allApps)
+            assertNull("one app needs no All apps", home.allApps)
+            val two = homeState(applyEdit(SettingsEdits.addApps(s, listOf(SocialApp.THREADS)), null, Edit.Mode(PartKey.Group(SectionGroup.all.first()), SectionMode.ALLOW)), phone.copy(greyscale = status), rules)
+            assertEquals(words ?: Words.ALL_APPS, two.allApps)
             assertEquals(status == GreyStatus.READY, home.apps.single().face.grey)
         }
     }

@@ -38,7 +38,7 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
         !s.enabled -> HomeNotice.PAUSED
         else -> null
     },
-    allApps = Words.summary(allAppsState(s, phone, support)),
+    allApps = if (s.apps.size < 2) null else Words.summary(allAppsState(s, phone, support)),
     apps = s.addedApps().map { app ->
         AppLine(
             face = faceOf(app, s.apps[app], phone, support),

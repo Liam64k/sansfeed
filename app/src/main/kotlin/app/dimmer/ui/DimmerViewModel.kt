@@ -92,7 +92,11 @@ class DimmerViewModel(
                     Snapshot(settings, known.copy(greyscale = statusOf(greyscale, allowed)), s.support)
                 },
             )
-        }.retryWhen { _, _ -> delay(LOADING_MILLIS).let { true } }
+        }.retryWhen { _, failures ->
+            // Waits twice as long each time, up to a minute. The Retry button starts over at once.
+            delay((LOADING_MILLIS shl failures.coerceAtMost(5).toInt()).coerceAtMost(LONGEST_RETRY_MILLIS))
+            true
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _loading = MutableStateFlow(Loading.QUIET)
@@ -237,6 +241,7 @@ class DimmerViewModel(
 
     private companion object {
         const val LOADING_MILLIS = 3_000L
+        const val LONGEST_RETRY_MILLIS = 60_000L
 
         fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
             GreyscaleAvailability.READY -> GreyStatus.READY
