@@ -20,19 +20,20 @@ import app.dimmer.core.screen.within
  * moved and used again when the areas change, so the app underneath doesn't show through in between.
  *
  * A blank cover has the background colour of the app: remembered or from a table at first, then as
- * seen in a picture of the app's bars.
+ * seen in a picture of the app's bars if the user agreed to pictures.
  *
  * The status bar and navigation buttons are never covered. Only touches are taken: a hardware
  * keyboard or a screen reader can still reach what is underneath.
  */
-class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverlay {
+class WindowCoverOverlay(
+    private val service: AccessibilityService,
+    private val colours: AppColours,
+) : CoverOverlay {
     private var covers = emptyList<Cover>()
     private var over: CoveredApp? = null
     private var dark = false
     private val media = MediaPause(service)
-    private val colours = KnownColours()
     private val picture = ColourPicture(service)
-    private val turns = PictureTurns()
 
     override fun show(areas: List<CoverArea>, over: CoveredApp) {
         // Without a screen to measure there is nothing to put a window on either.
@@ -73,27 +74,28 @@ class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverl
         val sameApp = over.app == this.over?.app
         this.over = over
         val before = covers.filter { it.area.isBlank }.map { it.section }
-        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) turns.coverAppeared()
+        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) colours.coverAppeared()
         val dark = isDark()
-        if (dark != this.dark && sameApp) turns.coloursChange(SystemClock.elapsedRealtime())
+        if (dark != this.dark && sameApp) colours.coloursChange(SystemClock.elapsedRealtime())
         this.dark = dark
     }
 
     private fun lookAtColours(screen: Bounds, over: CoveredApp) {
         val window = over.bounds.within(screen)
         val blank = covers.map { it.area }.filter { it.isBlank }
-        if (blank.isEmpty() || window.isEmpty || !turns.take(SystemClock.elapsedRealtime())) return
+        if (blank.isEmpty() || window.isEmpty) return
         val areas = blank.groupBy { it.place }.mapValues { (place, blanks) ->
             if (place == Place.PAGE) barsOf(window) else blanks.flatMap { besides(it.region, window) }
         }
         val dark = dark
-        picture.take(Look(over.windowId, over.bounds, areas, blank.map { it.region })) { found ->
+        colours.look(
+            over.app, dark, Look(over.windowId, over.bounds, areas, blank.map { it.region }),
+            now = SystemClock.elapsedRealtime(),
+            take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
-            if (this.over != over || this.dark != dark) return@take
-            found.forEach { (place, colour) -> colours.learn(Surroundings(over.app, dark, place), colour) }
-            if (found.keys == areas.keys) turns.succeeded()
-            covers.forEach { it.paint() }
-        }
+            stillShown = { this.over == over && this.dark == dark },
+            learned = { covers.forEach { it.paint() } },
+        )
     }
 
     private fun colourOf(area: CoverArea): Int {

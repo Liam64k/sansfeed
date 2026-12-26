@@ -14,6 +14,8 @@ internal data class Surroundings(val app: SocialApp, val dark: Boolean, val plac
 internal class KnownColours {
     private val seen = mutableMapOf<Surroundings, Int>()
 
+    fun forget() = seen.clear()
+
     fun learn(where: Surroundings, colour: Int) { seen[where] = colour }
 
     /** What was seen elsewhere in the app beats the table: the app may be dark while the phone is light. */

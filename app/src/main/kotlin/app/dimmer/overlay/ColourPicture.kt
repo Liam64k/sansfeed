@@ -27,16 +27,16 @@ internal class Look(
  * memory and only until its colours are counted. It is never kept, saved or logged.
  */
 internal class ColourPicture(private val service: AccessibilityService) {
-    /** [found] gets the places with a clear colour, on the main thread. It isn't called if Android refuses the picture. */
-    fun take(look: Look, found: (Map<Place, Int>) -> Unit) {
+    /** [found] gets the places with a clear colour, on the main thread. [stillWanted] is asked before the picture is read. It isn't called if Android refuses the picture. */
+    fun take(look: Look, stillWanted: () -> Boolean, found: (Map<Place, Int>) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         attempt("Asking for a picture") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                service.takeScreenshotOfWindow(look.windowId, background, Reader(look, look.window, found))
+                service.takeScreenshotOfWindow(look.windowId, background, Reader(look, look.window, stillWanted, found))
             } else {
                 val screen = service.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
                 val whole = Bounds(screen.left, screen.top, screen.right, screen.bottom)
-                service.takeScreenshot(Display.DEFAULT_DISPLAY, background, Reader(look, whole, found))
+                service.takeScreenshot(Display.DEFAULT_DISPLAY, background, Reader(look, whole, stillWanted, found))
             }
         }
     }
@@ -46,9 +46,11 @@ internal class ColourPicture(private val service: AccessibilityService) {
     private inner class Reader(
         private val look: Look,
         private val pictured: Bounds,
+        private val stillWanted: () -> Boolean,
         private val found: (Map<Place, Int>) -> Unit,
     ) : TakeScreenshotCallback {
         override fun onSuccess(screenshot: ScreenshotResult) {
+            if (!stillWanted()) return screenshot.hardwareBuffer.close()
             val colours = attempt("Reading a picture") { screenshot.readable()?.let(::coloursIn) } ?: return
             service.mainExecutor.execute { found(colours) }
         }
