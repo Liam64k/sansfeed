@@ -28,3 +28,14 @@ Codex read 110ed36 (small windows of other apps) and 3bce597 (change of theme) a
 | A cover can take taps meant for a small window that overlaps it a little | Fixed: a fixed tolerance instead of 2% of the cover |
 | A pause doesn't make way for a small window that opens without focus | Rejected: the pause would come straight back and flicker. "Not now" works |
 | White start on Android 10 and 11 with Dark chosen | Known gap: Android draws it before Dimmer runs |
+
+## How the screen is read, reviewed again
+
+After a bug with slow phones and its fix (4f8bf36), Codex reviewed all changes to the reading since 1842e9f. All four findings are accepted.
+
+| Finding | State |
+|---|---|
+| One slow read turns fresh reads off for the rest of the visit | being fixed |
+| Window checks throw away the progress of a slow read | being fixed |
+| A page read only in part counts as proof that a section wasn't there | being fixed |
+| One missing page after hidden ones ends the checking | being fixed |
