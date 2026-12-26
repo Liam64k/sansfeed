@@ -4,6 +4,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.TapTarget
 
 /** How the user got into a section, which decides how often Back can be a way out of it. */
 internal enum class Arrival(val mostBackTries: Int) {
@@ -37,11 +38,54 @@ internal class Sighting(
     val endedAt: Long = readAt,
     /** Android's copy wasn't used. */
     val fresh: Boolean = false,
-    /** It has as much on it as a real page, not only a logo or a spinner. */
-    val isFull: Boolean = false,
+    /** Whether a tab is shown as the one that is open. */
+    val isOpen: (TapTarget) -> Boolean = { false },
+    /** What makes this page another one than the next. */
+    val landmarks: Set<String> = emptySet(),
 ) {
     val provesAbsence: Boolean get() = complete && !hasGaps
-    val hasPage: Boolean get() = detections.any { it.section.kind == SectionKind.PAGE }
+    val pages: Set<Section> get() = detections.map { it.section }.filterTo(mutableSetOf()) { it.kind == SectionKind.PAGE }
+}
+
+/**
+ * Counts what is pressed to leave pages. A detector that loses and finds a page by turns makes it look as if every
+ * press worked, which would go on for ever.
+ */
+internal class Presses {
+    private val times = ArrayDeque<Long>()
+    private var pageSeenAt = 0L
+    /** There were too many. Until it ends there is only one now and then, and never the phone's Home. */
+    var resting = false
+        private set
+    val restsUntil: Long get() = if (resting) times.last() + REST_MILLIS else 0L
+
+    /** A blocked page is there, and was found by every read since [foundSince]. */
+    fun onPage(now: Long, foundSince: Long) {
+        if (now - pageSeenAt >= AWAY_MILLIS || now - foundSince >= REST_MILLIS) {
+            times.clear()
+            resting = false
+        }
+        pageSeenAt = now
+    }
+
+    fun add(at: Long) {
+        times += at
+        if (times.size > MOST) times.removeFirst()
+        if (times.size == MOST && at - times.first() < WITHIN_MILLIS) resting = true
+    }
+
+    /** The last one surely led to another page, inside the app. */
+    fun forgetLast() {
+        times.removeLastOrNull()
+        resting = false
+    }
+
+    companion object {
+        private const val MOST = 6
+        private const val WITHIN_MILLIS = 10_000L
+        const val REST_MILLIS = 10_000L
+        private const val AWAY_MILLIS = 5_000L
+    }
 }
 
 /** One stay in a section, however often the detector loses sight of it for a moment. */
@@ -58,23 +102,50 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     /** When the first of the reads began that have all found it. Null when the last one didn't. */
     var foundSince: Long? = null
         private set
-    /** When the last fresh reads began that found it on a complete page, with no other result in between. */
+    /** When the last reads began that have all found it. */
+    private val finds = ArrayDeque<Long>()
+    /** The fresh ones that got to the end of the page, with no other result in between. */
     private val freshFinds = ArrayDeque<Long>()
     /** The first of those from [after] on. */
+    fun firstFind(after: Long): Long? = finds.firstOrNull { it >= after }
     fun firstFreshFind(after: Long): Long? = freshFinds.firstOrNull { it >= after }
     fun interrupted() = freshFinds.clear()
-    /** Since the page was last away. */
+    /** The pages and landmarks that were there when it was last found. */
+    var pages = emptySet<Section>()
+        private set
+    var landmarks = emptySet<String>()
+        private set
+    /** How often its landmarks were gone when something should be pressed. */
+    var pageGone = 0
+    /** The last thing that was pressed to leave, and when. Null again once that has worked. */
+    private var pressed: Exit? = null
+    private var pressedAt = 0L
+    /** Since the page was last away, as everything below. */
     var homeTried = false
-    /** How often it seemed to be away without another page that is known. The detector may only have lost it. */
-    private var doubtfulReturns = 0
+        private set
+    private var homeFails = 0
     var backTries = 0
+        private set
+    /** The app may still be drawing its Home button. */
+    val backFrom: Long = if (arrival == Arrival.OUTSIDE) sighting.readAt + BUTTON_COMES_MILLIS else 0L
+    /** How often Android wouldn't press Back, and the phone's Home since that last worked. */
+    var backRefusals = 0
+    var homeRefusals = 0
     /** Not before this. */
     var phoneHomeAgainAt = 0L
     fun nextExit(hasHomeButton: Boolean): Exit = when {
         hasHomeButton && !homeTried -> Exit.HOME_BUTTON
-        backTries < arrival.mostBackTries -> Exit.BACK
+        backTries < arrival.mostBackTries && backRefusals < MOST_REFUSALS -> Exit.BACK
         else -> Exit.PHONE_HOME
     }
+    fun pressed(exit: Exit, at: Long) {
+        pressed = exit
+        pressedAt = at
+        if (exit == Exit.HOME_BUTTON) homeTried = true
+        if (exit == Exit.BACK) backTries++
+    }
+    /** It wasn't there, or the app wouldn't take the press. It may have moved while the page was drawn. */
+    fun homeFailed() { if (++homeFails == MOST_HOME_FAILS) homeTried = true }
     /** How often the app's own way out was pressed. */
     var taps = 0
     fun mayTap(times: Int): Boolean = taps + times <= MOST_TAPS
@@ -94,34 +165,47 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         seenAt = sighting.endedAt
         if (foundSince == null) foundSince = sighting.readAt
         if (!sighting.complete) interrupted()
-        else if (sighting.fresh) {
-            freshFinds += sighting.readAt
-            if (freshFinds.size > MOST_FRESH_FINDS) freshFinds.removeFirst()
-        }
+        else if (sighting.fresh) freshFinds.keep(sighting.readAt)
+        finds.keep(sighting.readAt)
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
             regionAt = sighting.endedAt
+            pages = sighting.pages
+            landmarks = sighting.landmarks
         }
         missingSince = null
         missingForSure = false
     }
 
-    fun missed(sighting: Sighting) {
+    private fun ArrayDeque<Long>.keep(at: Long) {
+        add(at)
+        if (size > MOST_FINDS) removeFirst()
+    }
+
+    fun missed(sighting: Sighting, presses: Presses) {
         foundSince = null
+        finds.clear()
         interrupted()
         // A dialog in its own window says nothing about the screen behind it.
         if (sighting.windowId != windowId && !sighting.isScreen) return
         if (!sighting.complete) return
         if (missingSince == null) missingSince = sighting.readAt
         if (!sighting.hasGaps) missingForSure = true
-        if (homeTried && sighting.provesAbsence) homeWorked(sighting)
+        val leftFor = sighting.pages.isNotEmpty() || detection.tap?.let(sighting.isOpen) == true
+        if (pressed != null && sighting.readAt >= pressedAt && (leftFor || !sighting.hasGaps)) {
+            if (pressed == Exit.HOME_BUTTON && leftFor) presses.forgetLast()
+            pressWorked()
+        }
     }
 
-    /** The user can be back within a moment, by swiping. That is answered with the Home button again, not with Back. */
-    private fun homeWorked(sighting: Sighting) {
-        if (sighting.hasPage) doubtfulReturns = 0
-        else if (!sighting.isFull || ++doubtfulReturns > MOST_DOUBTFUL_RETURNS) return
+    /** The user can be back within a moment, by swiping or opening the next video. All ways out are open again. */
+    private fun pressWorked() {
+        pressed = null
         homeTried = false
+        homeFails = 0
+        backTries = 0
+        backRefusals = 0
+        homeRefusals = 0
     }
 
     /** When the stay ends unless the section is found again. Null while it isn't missing. */
@@ -133,8 +217,10 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
         const val MOST_TAPS = 3
-        const val MOST_DOUBTFUL_RETURNS = 2
-        const val MOST_FRESH_FINDS = 20
+        const val MOST_REFUSALS = 3
+        const val MOST_HOME_FAILS = 2
+        const val BUTTON_COMES_MILLIS = 700L
+        const val MOST_FINDS = 40
         /** For pages with gaps, where a missing section proves little. */
         const val GONE_WHEN_UNSURE_MILLIS = 5_000L
     }
@@ -142,6 +228,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
 
 internal class SectionVisits {
     private val visits = mutableMapOf<Section, SectionVisit>()
+    val presses = Presses()
 
     operator fun get(section: Section): SectionVisit? = visits[section]
 
@@ -150,7 +237,7 @@ internal class SectionVisits {
 
     fun update(sighting: Sighting, arrival: (Section) -> Arrival) {
         val seen = sighting.detections.associateBy { it.section }
-        for ((section, visit) in visits) if (section !in seen) visit.missed(sighting)
+        for ((section, visit) in visits) if (section !in seen) visit.missed(sighting, presses)
         for ((section, detection) in seen) {
             val visit = visits[section]
             if (visit == null || visit.isOver(sighting.readAt)) {

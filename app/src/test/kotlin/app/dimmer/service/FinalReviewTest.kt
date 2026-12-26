@@ -148,7 +148,7 @@ class FinalReviewTest {
         with(beforeReels()) {
             phone.onBack = { throw SecurityException("access withdrawn") }
             show(REELS)
-            pass(0) // Harness reports uncaught exceptions here.
+            pass(200) // Harness reports uncaught exceptions here.
             assertEquals(1, phone.backs)
         }
     }
@@ -235,9 +235,11 @@ class FinalReviewTest {
         h.show(moved); h.pass(400)
         assertEquals(TOP_HALF, h.cover.areas.single().region)
         h.pass(13_000)
-        h.show(); h.pass(100)
+        h.phone.hasGaps = true
+        h.show(); h.pass(300)
         assertTrue("It doesn't flicker", h.cover.areas.isNotEmpty())
-        h.pass(1_500)
+        h.phone.hasGaps = false
+        h.session.onContent(INSTAGRAM); h.pass(300)
         assertTrue(h.cover.areas.isEmpty())
     }
 

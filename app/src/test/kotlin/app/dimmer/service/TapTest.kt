@@ -340,6 +340,19 @@ class TapTest {
         assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
     }
 
+    @Test fun `closing a menu that Android refuses at first is tried again, three times at most`() {
+        for (always in listOf(false, true)) {
+            val h = withMenu(onRow = {}, onTitle = { window(true, menuOpen.copy(tap = null)) })
+            h.phone.refusesBack = true
+            h.open()
+            while (h.phone.refused.isEmpty() && h.now() < 20_000) h.play(50)
+            h.phone.refusesBack = always
+            h.play(20_000)
+            assertEquals(if (always) 3 else 1, h.phone.refused.size)
+            assertEquals(if (always) 0 else 1, h.phone.backs)
+        }
+    }
+
     @Test fun `a menu that ignores the press is closed as well`() {
         val h = withMenu(onRow = {})
         h.open(); h.play(30_000)

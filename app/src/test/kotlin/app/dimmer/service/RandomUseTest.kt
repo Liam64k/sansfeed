@@ -74,6 +74,10 @@ class RandomUseTest {
             h.phone.windows.any { it.packageName == INSTAGRAM && it.focused } &&
             h.phone.windows.none { it.packageName != INSTAGRAM && it.focused }
 
+        /** The app's own Home button may also be pressed in the half of a split screen that isn't in use. */
+        fun mayPressHomeButton() = mayAct() || h.phone.usable && !h.phone.ringing &&
+            h.phone.windows.any { it.packageName == INSTAGRAM && it.bounds == TOP_HALF } && h.phone.windows.any { it.bounds == BOTTOM_HALF }
+
         var stay = Stay(null)
         fun follow() {
             val inApp = h.phone.usable && h.settings.value.enabled && h.settings.value.apps.isNotEmpty() &&
@@ -84,7 +88,7 @@ class RandomUseTest {
         fun isBlockedPage() = h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) }
 
         h.phone.onHome = {
-            assertTrue("Home outside the app, seed $seed", mayAct())
+            assertTrue("Home outside the app, seed $seed", mayAct() && h.phone.windows.all { it.packageName == INSTAGRAM })
             assertTrue("Home from ${h.phone.sections}, seed $seed", isBlockedPage())
             follow()
             val last = stay.homes.lastOrNull()
@@ -109,7 +113,7 @@ class RandomUseTest {
         }
         h.phone.onTap = { target: TapTarget ->
             if (target == MENU) menuAt = h.now()
-            assertTrue("Tap outside the app, seed $seed", mayAct())
+            assertTrue("Tap outside the app, seed $seed", if (target == HOME_TAB) mayPressHomeButton() else mayAct())
             assertTrue("Tap on ${h.phone.sections}, seed $seed",
                 h.phone.sections.any { it.escape != Escape.COVER && it.tap == target && blockedNow(it.section) })
             follow()
@@ -132,7 +136,7 @@ class RandomUseTest {
                 4 -> h.windows(app(LAUNCHER))
                 5 -> h.windows(app(DIALER))
                 6 -> h.windows(shade(), app(INSTAGRAM, focused = false))
-                7 -> h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
+                7 -> random.nextBoolean().let { h.windows(app(INSTAGRAM, TOP_HALF, focused = it), app(CHROME, BOTTOM_HALF, layer = 2, focused = !it)) }
                 8 -> h.windows(app(INSTAGRAM, layer = 2, id = random.nextInt(5)))
                 9 -> h.windows()
                 10 -> h.windows(app(INSTAGRAM), keyboard())
@@ -154,6 +158,8 @@ class RandomUseTest {
             h.phone.complete = random.nextInt(5) > 0
             h.phone.readable = random.nextInt(8) > 0
             h.phone.hasGaps = random.nextInt(8) == 0
+            h.phone.refusesBack = random.nextInt(10) == 0
+            h.phone.refusesHome = random.nextInt(10) == 0
             h.pass(0)
             // Back can have closed the app just now, which Android then reports.
             h.session.onWindows()

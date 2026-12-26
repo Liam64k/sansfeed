@@ -20,6 +20,8 @@ internal interface UiNode {
     val childCount: Int
     /** Null when it has gone since [childCount] was read. */
     fun child(index: Int): UiNode?
+    /** Asks the app again for everything but the children. False when the element is gone. */
+    fun refresh(): Boolean = false
 }
 
 /** What was read of a window. The snapshot is complete if the reader got to the end of the page. */
@@ -27,6 +29,10 @@ internal class Reading(
     val snapshot: ScreenSnapshot,
     /** The app counted elements that it then didn't have. What isn't in the snapshot may be there. */
     val hasGaps: Boolean = false,
+    /** Read from the app itself, not from what Android remembers of it. */
+    val fresh: Boolean = false,
+    /** What can be pressed and what makes the page this page, to find it again without a search. */
+    val kept: List<UiNode> = emptyList(),
 )
 
 /**
@@ -59,7 +65,7 @@ internal class SnapshotReader(
         val stopAt = now() + maxMillis
         val first = top(fresh) ?: return null
         val root = if (fresh || first.visible || now() >= stopAt || !keepGoing()) first else top(true) ?: return null
-        return read(root, packageName, appVersion, window, windowClass, keepGoing, stopAt)
+        return read(root, packageName, appVersion, window, windowClass, keepGoing, stopAt, fresh || root !== first)
     }
 
     fun read(
@@ -70,10 +76,12 @@ internal class SnapshotReader(
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
         stopAt: Long = now() + maxMillis,
+        fresh: Boolean = false,
     ): Reading {
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)
+        val kept = mutableListOf<UiNode>()
         var complete = top.node.visible
         var hasGaps = false
         var level = listOf(top)
@@ -111,19 +119,20 @@ internal class SnapshotReader(
                     val copy = Copy(child)
                     parent.children += copy
                     next += copy
+                    if (copy.node.clickable || copy.node.bounds.fillsMostOf(window)) kept += child
                 }
             }
             level = next
             depth++
         }
-        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass), hasGaps)
+        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass), hasGaps, fresh, kept)
     }
 
     private class Copy(val source: UiNode) {
         val node = ScreenNode(
             viewId = source.resourceName?.substringAfter(":id/"),
             className = source.className,
-            label = if (source.editable) null else source.label?.take(MAX_LABEL),
+            label = if (source.editable) null else source.label?.cut(),
             bounds = source.bounds,
             visible = source.visible,
             selected = source.selected,
@@ -137,8 +146,9 @@ internal class SnapshotReader(
     }
 
     private companion object {
-        /** Rules match how a label starts. The rest could be someone's post. */
-        const val MAX_LABEL = 80
         val MISSING = ScreenNode(visible = false)
     }
 }
+
+/** Rules match how a label starts. The rest could be someone's post. */
+internal fun String.cut(): String = take(80)
