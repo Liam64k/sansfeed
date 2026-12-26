@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.within
 
 /** Where the user is, seen from the controlled app they are visiting. */
 internal sealed interface Scene {
@@ -106,8 +107,3 @@ internal fun Bounds.shareIn(other: Bounds): Double {
     val shared = within(other)
     return if (isEmpty || shared.isEmpty) 0.0 else shared.width.toDouble() * shared.height / (width.toDouble() * height)
 }
-
-/** The part of this area inside [other]. Empty when they don't meet. */
-internal fun Bounds.within(other: Bounds) = Bounds(
-    maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom),
-)
