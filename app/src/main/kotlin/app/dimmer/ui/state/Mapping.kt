@@ -27,8 +27,18 @@ fun faceOf(app: SocialApp, s: AppSettings?, phone: PhoneFacts, support: SectionS
     icon = phone.icons[app],
     // Only when the screen really will turn grey, so the list never shows something that isn't happening.
     grey = s != null && phone.greyscale == GreyStatus.READY &&
-        SettingsEdits.greyscaleOf(app, s, support::supports) != GreyscaleMode.OFF,
+        activeGreyscale(app, s, support) != GreyscaleMode.OFF,
 )
+
+/** What will really be seen: "only in short videos" turns nothing grey while all of those are blocked. */
+fun activeGreyscale(app: SocialApp, s: AppSettings, support: SectionSupport): GreyscaleMode =
+    SettingsEdits.greyscaleOf(app, s, support::supports)
+        .takeUnless { it == GreyscaleMode.SHORT_VIDEOS && shortVideosBlocked(mapOf(app to s), support) } ?: GreyscaleMode.OFF
+
+private fun shortVideosBlocked(apps: Map<SocialApp, AppSettings>, support: SectionSupport): Boolean {
+    val modes = apps.flatMap { (app, s) -> app.sections.filter { it.isShortVideo && support.supports(it) }.map(s::modeOf) }
+    return modes.isNotEmpty() && modes.all { it == SectionMode.BLOCK }
+}
 
 fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = HomeState(
     notice = when {
@@ -63,6 +73,8 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
                 mode = Shared.Same(s.modeOf(section)),
             )
         },
+        partsNote = "Home feed includes For You. For You is only recognised in English."
+            .takeIf { Section.X_FOR_YOU in shown },
         waitBeforeOpening = Shared.Same(s.waitBeforeOpening),
         canPause = canPause(app, s, support),
         waitSeconds = Shared.Same(s.waitSeconds),
@@ -72,6 +84,7 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
             it != GreyscaleMode.SHORT_VIDEOS || SettingsEdits.hasShortVideos(app, support::supports)
         },
         shortVideoGreyscaleSkipsApps = false,
+        shortVideosBlocked = shortVideosBlocked(mapOf(app to s), support),
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
         usedTodayMinutes = if (s.dailyLimitMinutes == null) null else (usedMillis / 60_000).toInt(),
@@ -100,6 +113,7 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
                 mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports)),
             )
         },
+        partsNote = null,
         waitBeforeOpening = shared { it.waitBeforeOpening },
         canPause = all.apps.any { (app, s) -> canPause(app, s, support) },
         waitSeconds = shared { it.waitSeconds },
@@ -112,6 +126,7 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
             it != GreyscaleMode.SHORT_VIDEOS || all.apps.keys.any { app -> SettingsEdits.hasShortVideos(app, support::supports) }
         },
         shortVideoGreyscaleSkipsApps = all.apps.keys.any { !SettingsEdits.hasShortVideos(it, support::supports) },
+        shortVideosBlocked = shortVideosBlocked(all.apps, support),
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = shared { it.dailyLimitMinutes },
         usedTodayMinutes = null,
@@ -130,7 +145,7 @@ fun applyEdit(
     s: DimmerSettings,
     app: SocialApp?,
     edit: Edit,
-    supports: (Section) -> Boolean = SettingsEdits.bundledSupport,
+    supports: (Section) -> Boolean,
 ): DimmerSettings {
     fun change(transform: (AppSettings) -> AppSettings) =
         if (app == null) SettingsEdits.editAll(s, transform) else SettingsEdits.editApp(s, app, transform)

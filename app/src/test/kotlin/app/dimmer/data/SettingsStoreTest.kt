@@ -7,6 +7,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.model.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
 
 class SettingsStoreTest {
+    private val supports = RuleSet.bundled()::supports
+
     @get:Rule val folder = TemporaryFolder()
     @get:Rule val timeout: Timeout = Timeout.seconds(20)
     private val file by lazy { folder.root.resolve("settings.json") }
@@ -35,7 +38,7 @@ class SettingsStoreTest {
                 waitBeforeOpening = true, waitSeconds = 45, unlockMinutes = 60,
                 greyscale = GreyscaleMode.SHORT_VIDEOS, dailyLimitMinutes = 90,
             ),
-            SocialApp.TIKTOK to SettingsEdits.defaultsFor(SocialApp.TIKTOK),
+            SocialApp.TIKTOK to SettingsEdits.defaultsFor(SocialApp.TIKTOK, supports),
         ),
         enabled = false, onboardingDone = true, accessibilityConsent = true, theme = ThemeMode.DARK,
     )
@@ -131,7 +134,7 @@ class SettingsStoreTest {
     @Test fun `edits at the same moment are all kept`() {
         val apps = SocialApp.entries
         open { store ->
-            store.update { SettingsEdits.addApps(it, apps) }
+            store.update { SettingsEdits.addApps(it, apps, supports) }
             (apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(waitSeconds = 45) } } } +
                 apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(dailyLimitMinutes = 120) } } } +
                 store.edit { it.copy(theme = ThemeMode.DARK) }).joinAll()

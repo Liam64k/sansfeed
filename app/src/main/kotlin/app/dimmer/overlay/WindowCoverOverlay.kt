@@ -61,12 +61,12 @@ class WindowCoverOverlay(
                 existing.moveTo(visible)
                 new += existing
             } else {
-                Cover(area.section, visible, area.waiting).takeIf { it.open() }?.let { new += it }
+                new += Cover(area.section, visible, area.waiting).also { it.open() }
             }
         }
         // Old ones go last, so an area that only changed section is never bare. One that turned
         // out to be gone when it was moved is dropped, and comes back with the next decision.
-        covers = new.filter { it.isOpen }
+        covers = new.filter { it.isWanted }
         old.forEach { it.close() }
     }
 
@@ -85,27 +85,41 @@ class WindowCoverOverlay(
             format = PixelFormat.OPAQUE,
         ).apply { place(region) }
 
-        private val window = OverlayWindow(service, onGone = { covers = covers - this }) {
+        private val retry = WindowRetry()
+        private var window: OverlayWindow? = null
+
+        private fun newWindow() = OverlayWindow(service, onGone = ::drop) {
             val colors = theme.colors()
-            if (this.waiting) {
+            if (waiting) {
                 WaitingCover(OverlayText.paused(section), colors) { onOpen(section) }
             } else {
                 BlockedCover(OverlayText.blocked(section), colors)
             }
         }
 
-        val isOpen: Boolean get() = window.isOpen
+        /** Open, or refused and about to be tried again. */
+        val isWanted: Boolean get() = window?.isOpen == true || retry.waiting
 
-        fun open(): Boolean = window.open(params)
+        fun open() = retry.open(
+            open = { newWindow().also { window = it }.open(params) },
+            refused = ::drop,
+        )
+
+        private fun drop() {
+            covers = covers - this
+        }
 
         fun moveTo(region: Bounds) {
             if (region == this.region) return
             this.region = region
             params.place(region)
-            window.update(params)
+            window?.update(params)
         }
 
-        fun close() = window.close()
+        fun close() {
+            retry.cancel()
+            window?.close()
+        }
     }
 }
 

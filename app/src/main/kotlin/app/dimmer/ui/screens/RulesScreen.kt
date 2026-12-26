@@ -62,6 +62,8 @@ import app.dimmer.ui.theme.MOTION
 
 private enum class Sheet { WAIT, UNLOCK, GREYSCALE, LIMIT, GREYSCALE_ACCESS }
 
+private const val VIDEOS_BLOCKED = "Short videos are blocked, so there is nothing to turn grey."
+
 /** Something in Android's settings would fix it. */
 private val BLOCKED = setOf(GreyStatus.NEEDS_ACCESS, GreyStatus.MODE_OFF)
 
@@ -91,8 +93,9 @@ fun RulesScreen(
             Paragraph(
                 "Wait shows a short pause first. Block takes you back or covers that part." +
                     if (state.noneProven) " These are not fully tested yet and may sometimes miss." else "",
-                Modifier.padding(top = 12.dp, bottom = 16.dp),
+                Modifier.padding(top = 12.dp, bottom = if (state.partsNote == null) 16.dp else 8.dp),
             )
+            if (state.partsNote != null) Paragraph(state.partsNote, Modifier.padding(bottom = 16.dp))
         }
         SwitchRow(
             label = "Wait before opening",
@@ -106,7 +109,13 @@ fun RulesScreen(
         )
         ValueRow(
             label = "Daily limit",
-            value = shown(state.dailyLimitMinutes) { it?.let { m -> "${Words.minutes(m)} a day" } ?: Words.limit(null) } +
+            value = shown(state.dailyLimitMinutes) { minutes ->
+                when {
+                    minutes == null -> Words.limit(null)
+                    state.app == null -> Words.limitForEach(minutes)
+                    else -> Words.aDay(minutes)
+                }
+            } +
                 (state.usedTodayMinutes?.let { ", used ${Words.minutes(it)} today" } ?: ""),
             onClick = { sheet = Sheet.LIMIT },
         )
@@ -129,7 +138,8 @@ fun RulesScreen(
                 GreyStatus.NEEDS_ACCESS -> "Needs Do Not Disturb access"
                 GreyStatus.MODE_OFF -> "Turned off in Android's settings"
                 GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
-            }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF },
+            }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF }
+                ?: VIDEOS_BLOCKED.takeIf { state.greyscale.valueOrNull == GreyscaleMode.SHORT_VIDEOS && state.shortVideosBlocked },
             onClick = if (unsupported) null else ({ sheet = Sheet.GREYSCALE }),
         )
         if (state.app != null) {
@@ -149,7 +159,7 @@ fun RulesScreen(
             state.unlockMinutes, { onEdit(Edit.UnlockMinutes(it)) }, close,
         )
         Sheet.GREYSCALE -> Choices(
-            "Greyscale", "Turns the whole screen grey while ${if (state.app == null) "an" else "the"} app is open.", state.greyscaleChoices, Words::greyscale,
+            "Greyscale", "Turns the whole screen grey.", state.greyscaleChoices, Words::greyscale,
             state.greyscale,
             onPick = {
                 onEdit(Edit.Greyscale(it))
@@ -159,13 +169,18 @@ fun RulesScreen(
             },
             onDismiss = { if (sheet == Sheet.GREYSCALE) sheet = null },
             note = {
-                "Changes only the apps that have them".takeIf { _ ->
-                    it == GreyscaleMode.SHORT_VIDEOS && state.shortVideoGreyscaleSkipsApps
+                when {
+                    it != GreyscaleMode.SHORT_VIDEOS -> null
+                    state.shortVideosBlocked -> VIDEOS_BLOCKED
+                    state.shortVideoGreyscaleSkipsApps -> "Changes only the apps that have them"
+                    else -> null
                 }
             },
         )
         Sheet.LIMIT -> Choices(
-            "Daily limit", "At the limit you see the pause, and can carry on after it.", AppSettings.DAILY_LIMIT_CHOICES,
+            "Daily limit",
+            (if (state.app == null) "Each app has its own limit. " else "") + "At the limit you see the pause, and can carry on after it.",
+            AppSettings.DAILY_LIMIT_CHOICES,
             Words::limit, state.dailyLimitMinutes, { onEdit(Edit.DailyLimit(it)) }, close,
         )
         Sheet.GREYSCALE_ACCESS -> {

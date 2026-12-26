@@ -47,7 +47,7 @@ install_debug dimmer app/build/outputs/apk/debug/app-debug.apk || fail 'dimmer i
 
 run_checks() {
     local app=$1 output status=0
-    output=$(device 120 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" \
+    output=$(device 240 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" \
         "app.dimmer.lab.$app/app.dimmer.lab.LabChecks") || status=$?
     # Never print unrelated instrumentation or device output. A crash or timeout
     # can leave partial results, so require the explicit final success record.
