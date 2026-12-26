@@ -188,6 +188,8 @@ internal class Harness(
         /** Used instead of [screen] and [sections]: the real reader reads it, and the shipped rules judge it. */
         var page: SlowPage? = null
             set(value) { field = value; value?.sleep = reader::sleep }
+        /** A whole page of an app: the real reader reads it, the shipped rules judge it, and buttons are really looked for. */
+        var shape: ScreenNode? = null
         var complete = true
         var hasGaps = false
         var screen = ScreenNode(children = List(40) { ScreenNode() })
@@ -242,6 +244,11 @@ internal class Harness(
         ): Reading? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
+            if (readable) shape?.let { shape ->
+                return SnapshotReader({ clock.elapsed() }).readWindow(
+                    fresh, { ShapeNode(shape) }, window.packageName, null, window.bounds, windowClass, keepGoing,
+                )
+            }
             if (readable) page?.let { page ->
                 return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
@@ -279,6 +286,13 @@ internal class Harness(
             tapsTried += target
             if (tapTakes > 0) reader.sleep(tapTakes)
             duringFind()
+            shape?.let { shape ->
+                if (windows.none { it.id == window.id }) return Found.Nothing
+                val result = TapSearch { clock.elapsed() }.find(ShapeNode(shape), target, landmarks, window.bounds)
+                if (result.node == null) return Found.Nothing
+                if (!result.hasLandmarks) return Found.OtherPage
+                return Found.Button { log += "tap"; tapTimes += now(); onTap(target); true }
+            }
             // Like TapSearch, it presses only what is still there.
             if (windows.none { it.id == window.id } || (if (page != null) homeOnPage != target else sections.none { it.tap == target })) return Found.Nothing
             if (page == null && !ScreenSnapshot(window.packageName, null, window.bounds, true, screen).landmarks().containsAll(landmarks)) return Found.OtherPage
@@ -420,6 +434,7 @@ internal class Harness(
             detectedIn += it.packageName
             when {
                 detectorFails -> error("bad rule")
+                phone.shape != null -> shipped.detect(it)
                 phone.page != null -> shipped.detect(it).map { found -> if (found.escape == Escape.GO_BACK) found.copy(tap = homeOnPage) else found }
                 else -> detected
             }.map { found ->
@@ -505,6 +520,21 @@ internal class Harness(
 internal fun blocked(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.BLOCK })
 
 private val shipped = RuleDetector(RuleSet.bundled())
+
+/** An element of [Harness.FakePhone.shape], as Android would give it. */
+private class ShapeNode(private val node: ScreenNode) : UiNode {
+    override val resourceName = node.viewId
+    override val className = node.className
+    override val label = node.label
+    override val editable = node.className == "android.widget.EditText"
+    override val bounds = node.bounds
+    override val visible = node.visible
+    override val selected = node.selected
+    override val scrollable = node.scrollable
+    override val clickable = node.clickable
+    override val childCount = node.children.size
+    override fun child(index: Int) = ShapeNode(node.children[index])
+}
 
 /**
  * A page of Instagram with [size] elements below the top one, that takes [millisEach] to answer for every element
