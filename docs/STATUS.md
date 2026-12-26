@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 05:29
+Updated: 26 December 2026, 05:34
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -14,12 +14,12 @@ Updated: 26 December 2026, 05:29
 | 5 Overlays | done, merged up to fd6d822. Real app end to end on 8821c4a, debug build, virtual phone, with a practice app: one pause when opening on Shorts, two when opening on Home first; whole-app greyscale on and off again; "Pause everything" stops both and they come back; the daily limit pause came about 20.6 s after the page was drawn with 20 s left, and still worked after Dimmer was killed on the way. Release build, five cold starts: 0.6 to 1.1 s. Left: 5-minute Shorts unlock and "Only in short videos" (both wait for the reading fixes) | waiting | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to d58cab7, all 34 screens have pictures in `docs/screens/`. Left on the phone: ScreensTest and the test for Add apps after an Undo, a walk through the app | subagent | t8-interface |
+| 8 Interface | merged up to d58cab7, all 34 screens have pictures in `docs/screens/`. On the phone: ScreensTest 16 of 16, AddAppsTest 3 of 3 (fails on the old page), Settings and Licences in the real app. In work: after Agree, show the page with the steps before Android's list; then new pictures for the changed texts | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | Normal pass on e61fb25: everything passes on all nine, except the Facebook message page while the keyboard is open, where the check was too strict (corrected). Slowed-down pass on that version, three apps: **a section stays open for at least 10 s when the app opens straight on it** (Instagram Reels, YouTube Shorts, TikTok feed); every later section was blocked. Kept in `D:\AndroidDev\research\slow-before.txt` to compare with. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
 | 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
-| 13 Release version and README | in work, third turn on the phone since 05:18, nothing committed yet | subagent | t13-release |
+| 13 Release version and README | merged (8a279d8). On the Android 16 virtual phone, by taps: install from Files, setup, and in the old real YouTube the wait before opening, greyscale and "Pause everything"; settings survive a killed process. A practice build shrunk like the release passed all 36 live checks on Instagram, YouTube and TikTok. Not tried: update over an installed version, a phone restart, the daily limit in the release | done | main |
 | 14 Untidy pages | merged, tests only. On upright phones of three sizes, with gestures or buttons, with up to 2,500 extra elements and other odd layouts, every rule still finds its section and nothing else | done | main |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
