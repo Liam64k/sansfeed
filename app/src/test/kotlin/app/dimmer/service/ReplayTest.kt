@@ -243,7 +243,7 @@ class ReplayTest {
         ),
     )
 
-    @Test fun `FAILS - TikTok, a video with text fields in the player stays covered`() {
+    @Test fun `TikTok, a video with text fields in the player stays covered`() {
         val feed = Section.TIKTOK_FEED to Bounds(0, 284, 1080, 2208)
         val walk = Walk(blocked(Section.TIKTOK_FEED), SocialApp.TIKTOK, TIKTOK, tiktok())
         walk.assertStays("feed", feed)

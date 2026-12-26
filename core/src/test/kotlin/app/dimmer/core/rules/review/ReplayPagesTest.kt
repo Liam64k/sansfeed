@@ -22,7 +22,7 @@ class ReplayPagesTest {
     )
 
     // enkaku, Samsung SM-A075F, September 2026: two text fields inside player_view on For You, without a comment sheet.
-    @Test fun `FAILS - TikTok's feed is found while a video has a text field in the player`() {
+    @Test fun `TikTok's feed is found while a video has a text field in the player`() {
         val field = node(null, Bounds(514, 570, 570, 620), type = EDIT_TEXT)
         assertEquals(row(284, 2208), tiktok(field).detect().single { it.section == Section.TIKTOK_FEED }.region)
     }

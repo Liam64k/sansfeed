@@ -466,7 +466,7 @@
                   "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}
                 }
               ],
-              "unless": [{"className": "android.widget.EditText"}],
+              "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
               "region": {
                 "of": {
                   "any": [{"ids": ["view_pager_layout_wrapper", "view_rootview"]}, {"className": "androidx.viewpager.widget.ViewPager", "scrollable": true}],
@@ -516,7 +516,7 @@
                   }
                 }
               ],
-              "unless": [{"className": "android.widget.EditText"}],
+              "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
               "region": {
                 "of": {
                   "ids": ["view_pager_layout_wrapper", "view_rootview"],
@@ -590,7 +590,7 @@
                   "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}
                 }
               ],
-              "unless": [{"className": "android.widget.EditText"}],
+              "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
               "region": {
                 "of": {
                   "any": [{"ids": ["view_pager_layout_wrapper", "view_rootview"]}, {"className": "androidx.viewpager.widget.ViewPager", "scrollable": true}],
