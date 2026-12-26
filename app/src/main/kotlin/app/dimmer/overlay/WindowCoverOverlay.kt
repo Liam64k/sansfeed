@@ -40,7 +40,7 @@ class WindowCoverOverlay(
     private var covers = emptyList<Cover>()
     private val media = MediaPause(service)
 
-    override fun show(areas: List<CoverArea>) {
+    override fun show(areas: List<CoverArea>, over: CoveredApp) {
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()

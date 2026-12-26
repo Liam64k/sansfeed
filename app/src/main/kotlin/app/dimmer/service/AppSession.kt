@@ -20,6 +20,7 @@ import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
+import app.dimmer.overlay.CoveredApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -791,7 +792,7 @@ internal class AppSession(
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.covered = visible.mapTo(mutableSetOf()) { it.section }
-        overlays.cover.show(visible)
+        overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds))
     }
 
     /**
@@ -852,9 +853,9 @@ internal class AppSession(
         is Action.Cover -> action.areas.filterNot { visit.sections[it.section]?.ledAway == true }
             .let { if (it.isEmpty()) Wanted.Nothing else Wanted.Cover(it) }
         // Back as often as [Arrival] allows for one stay in a section, then its cover.
-        is Action.GoBack ->
-            if (visit.sections[action.section]?.canGoBack == true) Wanted.Back(action.section, action.fallback)
-            else Wanted.Cover(areaOf(action.section, action.fallback))
+        is Action.Leave ->
+            if (visit.sections[action.section]?.canGoBack == true) Wanted.Back(action.section, action.region)
+            else Wanted.Cover(areaOf(action.section, action.region))
         is Action.Tap -> when {
             // A menu that the user opened.
             action.target.step == TapStep.IN_MENU && !inOwnMenu(visit) -> Wanted.Nothing

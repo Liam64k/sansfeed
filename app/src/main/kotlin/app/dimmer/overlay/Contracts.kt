@@ -2,13 +2,18 @@ package app.dimmer.overlay
 
 import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Bounds
 
 /** Hides areas of another app, such as a video feed, and leaves the rest usable. All calls happen on the main thread. */
 interface CoverOverlay {
     /** Replaces what is covered now. Regions are screen pixels. */
-    fun show(areas: List<CoverArea>)
+    fun show(areas: List<CoverArea>, over: CoveredApp)
     fun hide()
 }
+
+/** The app window under the covers. Blank ones take its background colour. */
+data class CoveredApp(val app: SocialApp, val windowId: Int, val bounds: Bounds)
 
 /** A short message such as "Reels blocked". */
 fun interface Notice {

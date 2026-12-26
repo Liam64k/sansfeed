@@ -292,7 +292,7 @@ class LabChecks : Instrumentation() {
         val blocked = wanted.filter { it.kind == SectionKind.PAGE }
         val pagesRight = when (pages) {
             Action.None -> blocked.isEmpty()
-            is Action.GoBack -> blocked == listOf(pages.section)
+            is Action.Leave -> blocked == listOf(pages.section)
             is Action.Cover -> pages.areas.map { it.section } == blocked
             is Action.Tap -> false
         }

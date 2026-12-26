@@ -38,7 +38,7 @@ class IndependentDecisionEngineTest {
             seen += action::class.simpleName
             when (action) {
                 Action.None -> Unit
-                is Action.GoBack -> assertChosen(action.section)
+                is Action.Leave -> assertChosen(action.section)
                 is Action.Tap -> assertChosen(action.section)
                 is Action.Cover -> {
                     assertTrue(label, action.areas.isNotEmpty())
@@ -53,7 +53,7 @@ class IndependentDecisionEngineTest {
             val onlyButtons = input.copy(detections = input.detections.filter { it.section.kind == SectionKind.BUTTON })
             assertEquals(label, engine.decide(onlyButtons).buttons, result.buttons)
         }
-        assertEquals("every action came up", setOf<String?>("None", "GoBack", "Tap", "Cover"), seen)
+        assertEquals("every action came up", setOf<String?>("None", "Leave", "Tap", "Cover"), seen)
     }
 
     /** Ranks every possible action and takes the first of the best rank. */
@@ -67,9 +67,9 @@ class IndependentDecisionEngineTest {
             val area = if (region == null || region.isEmpty) null else CoverArea(section, region)
             when (section.kind) {
                 SectionKind.BUTTON -> area?.let(buttons::add)
-                SectionKind.PAGE -> if (escape == Escape.GO_BACK) candidates += 0 to Action.GoBack(section, region) else area?.let(pages::add)
+                SectionKind.PAGE -> if (escape == Escape.GO_BACK) candidates += 0 to Action.Leave(section, region = region) else area?.let(pages::add)
                 SectionKind.SUGGESTED -> when {
-                    escape == Escape.GO_BACK -> candidates += 2 to Action.GoBack(section, region)
+                    escape == Escape.GO_BACK -> candidates += 2 to Action.Leave(section, region = region)
                     escape == Escape.TAP && target != null -> candidates += 2 to Action.Tap(section, target, region)
                     area != null -> candidates += 2 to Action.Cover(listOf(area))
                 }
@@ -79,7 +79,7 @@ class IndependentDecisionEngineTest {
         val action = candidates.minByOrNull { it.first }?.second ?: Action.None
         val video = input.detections.any { it.section.isShortVideo && config.sections[it.section] != SectionMode.BLOCK }
         val grey = config.greyscale == GreyscaleMode.WHOLE_APP ||
-            config.greyscale == GreyscaleMode.SHORT_VIDEOS && video && action !is Action.GoBack &&
+            config.greyscale == GreyscaleMode.SHORT_VIDEOS && video && action !is Action.Leave &&
             !(action is Action.Cover && action.areas.any { it.section.kind == SectionKind.SUGGESTED })
         return Decision(action, buttons, grey)
     }

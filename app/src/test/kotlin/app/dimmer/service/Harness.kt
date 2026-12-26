@@ -26,6 +26,7 @@ import app.dimmer.data.UsageStore
 import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.overlay.CoverOverlay
+import app.dimmer.overlay.CoveredApp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -241,6 +242,12 @@ internal class Harness(
             log += "back"
             onBack()
         }
+        var onHome: () -> Unit = {}
+        val homes get() = log.count { it == "home" }
+        override fun home() {
+            log += "home"
+            onHome()
+        }
         override fun find(window: AppWindow, target: TapTarget): (() -> Boolean)? {
             tapsTried += target
             if (tapTakes > 0) reader.sleep(tapTakes)
@@ -267,7 +274,7 @@ internal class Harness(
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
         val sections get() = areas.mapTo(mutableSetOf()) { it.section }
-        override fun show(areas: List<CoverArea>) {
+        override fun show(areas: List<CoverArea>, over: CoveredApp) {
             if (firstShownAt == null) firstShownAt = clock.elapsed()
             set(areas)
         }
