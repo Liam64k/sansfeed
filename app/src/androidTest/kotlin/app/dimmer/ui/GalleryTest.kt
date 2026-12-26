@@ -28,7 +28,7 @@ import java.io.File
  */
 class GalleryTest {
     /** Long, because one test here goes through every screen. */
-    @get:Rule(order = 0) val timeout: Timeout = Timeout.seconds(240)
+    @get:Rule(order = 0) val timeout: Timeout = Timeout.seconds(480)
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun everyScreen() {

@@ -47,7 +47,7 @@ object Words {
     fun group(group: SectionGroup): String = when (group.kind) {
         SectionKind.PAGE -> group.displayName
         SectionKind.SUGGESTED -> FOLLOWING_ONLY
-        SectionKind.BUTTON -> "Hide short video buttons"
+        SectionKind.BUTTON -> if (group.displayName == SectionGroup.BUTTONS) "Hide short video buttons" else "Hide ${group.displayName}"
     }
 
     fun bySchedule(kind: SectionKind, ending: Ending, clock24: Boolean): String =

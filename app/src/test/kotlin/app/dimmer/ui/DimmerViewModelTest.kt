@@ -80,7 +80,7 @@ class DimmerViewModelTest {
             asked += firstDay to lastDay
             return saved.map { all -> all.filter { it.epochDay in firstDay..lastDay } }
         }
-        override suspend fun add(stretches: List<Stretch>) = Unit
+        override suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean) = Unit
         override suspend fun clear() {
             log += "clear usage"
             if (usageFailing) throw IOException("disk full")

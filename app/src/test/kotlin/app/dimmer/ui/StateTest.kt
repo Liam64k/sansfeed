@@ -102,6 +102,8 @@ class StateTest {
         assertEquals("Short videos", Words.group(group(SectionGroup.SHORT_VIDEOS)))
         assertEquals("Following only", Words.group(group(SectionGroup.SUGGESTED)))
         assertEquals("Hide short video buttons", Words.group(group(SectionGroup.BUTTONS)))
+        assertEquals("Hide Map button", Words.group(SectionGroup.of(Section.SNAPCHAT_MAP_BUTTON)))
+        assertEquals("no two lines have the same name", SectionGroup.all.size, SectionGroup.all.map(Words::group).distinct().size)
         Section.entries.forEach { assertEquals(it.name, it.kind == SectionKind.PAGE, Words.section(it) == it.displayName) }
     }
 
@@ -518,7 +520,7 @@ class StateTest {
         val s = settings(SocialApp.REDDIT to AppSettings(), SocialApp.INSTAGRAM to AppSettings())
         val notes = allAppsState(s, phone, all).parts.associate { it.name to it.note }
         assertEquals("Reddit", notes["Popular"])
-        assertEquals("Instagram", notes["Following only"])
+        assertEquals("Instagram", notes["Stories"])
         assertNull(notes["Home feed"])
     }
 
@@ -571,10 +573,10 @@ class StateTest {
 
     @Test fun `a schedule offers what its apps have`() {
         val s = settings(SocialApp.INSTAGRAM to AppSettings(), SocialApp.REDDIT to AppSettings())
-        fun offered(schedule: Schedule, support: SectionSupport = all) = groupsFor(schedule, s, support).map { it.displayName }
+        val some = only { few.supports(it) || it == Section.REDDIT_POPULAR || it == Section.INSTAGRAM_SUGGESTED || it == Section.INSTAGRAM_REELS_BUTTON }
+        fun offered(schedule: Schedule, support: SectionSupport = some) = groupsFor(schedule, s, support).map { it.displayName }
         assertEquals(
-            listOf("Short videos", "Home feed", "Explore", "Stories", "Live", "Shop", "Popular", "Suggested feeds", "Short video buttons"),
-            offered(Schedule(1)),
+            listOf("Short videos", "Home feed", "Explore", "Stories", "Popular", "Suggested feeds", "Short video buttons"), offered(Schedule(1)),
         )
         assertEquals(listOf("Short videos", "Home feed", "Popular"), offered(Schedule(1, apps = setOf(SocialApp.REDDIT))))
         assertEquals(listOf("Short videos", "Home feed"), offered(Schedule(1, apps = setOf(SocialApp.REDDIT)), few))

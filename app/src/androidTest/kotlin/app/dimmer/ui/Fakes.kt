@@ -36,7 +36,7 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
     private val usage = object : UsageStore {
         override fun use(firstDay: Long, lastDay: Long): Flow<List<Use>> =
             uses.filterNotNull().map { all -> all.filter { it.epochDay in firstDay..lastDay } }
-        override suspend fun add(stretches: List<Stretch>) = Unit
+        override suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean) = Unit
         override suspend fun clear() = Unit
     }
     private val greyscale = object : Greyscale {
