@@ -46,7 +46,7 @@ fun SettingsScreen(
         Heading("Access", Modifier.padding(top = 24.dp, bottom = 4.dp))
         ValueRow("Accessibility", if (state.accessOn) "On" else "Off", onAccess)
         when (state.greyscaleStatus) {
-            GreyStatus.NEEDS_ACCESS -> ValueRow("Do Not Disturb", "Off, greyscale needs it", onGreyscaleAccess)
+            GreyStatus.NEEDS_ACCESS -> ValueRow("Do Not Disturb access", "Off, needed for greyscale", onGreyscaleAccess)
             GreyStatus.MODE_OFF -> ValueRow("Dimmer greyscale mode", "Turned off in Android", onGreyscaleAccess)
             GreyStatus.READY, GreyStatus.UNSUPPORTED -> {}
         }

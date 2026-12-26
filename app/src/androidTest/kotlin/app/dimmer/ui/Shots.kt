@@ -12,10 +12,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
+import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
-import app.dimmer.core.rules.RuleSet
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
@@ -49,6 +49,8 @@ fun shots(s: Samples): List<Shot> {
     val bottom: SemanticsNodeInteractionsProvider.() -> Unit =
         { repeat(4) { onNode(hasScrollAction()).performTouchInput { swipeUp() } } }
 
+    val withThreads = s.settings.copy(apps = s.settings.apps + (SocialApp.THREADS to AppSettings()))
+
     return listOf(
         Shot("welcome") { WelcomeScreen {} },
         Shot("load-failed") { LoadFailedScreen(false) {} },
@@ -68,8 +70,8 @@ fun shots(s: Samples): List<Shot> {
         Shot("home-empty") { HomeScreen(s.home(s.settings.copy(apps = emptyMap())), {}, {}, {}, {}, {}, {}) },
         Shot("app") { Rules(s, SocialApp.INSTAGRAM) },
         Shot("app-bottom", bottom) { Rules(s, SocialApp.INSTAGRAM) },
-        Shot("app-untested") { RulesScreen(s.app(SocialApp.INSTAGRAM, rules = s.earlySupport), emptyList(), {}, {}, {}, {}) },
-        Shot("app-no-parts") { RulesScreen(s.app(SocialApp.THREADS, rules = RuleSet.bundled().asSupport()), emptyList(), {}, {}, {}, {}) },
+        Shot("app-some-tested") { RulesScreen(s.app(SocialApp.INSTAGRAM, rules = s.laterSupport), emptyList(), {}, {}, {}, {}) },
+        Shot("app-no-parts") { RulesScreen(s.app(SocialApp.THREADS, rules = s.support), emptyList(), {}, {}, {}, {}) },
         Shot("app-narrow") { Box(Modifier.width(200.dp)) { Rules(s, SocialApp.INSTAGRAM) } },
         Shot("app-one-part") { Rules(s, SocialApp.TIKTOK) },
         Shot("app-greyscale-needs-access", up("Greyscale")) { Rules(s, SocialApp.INSTAGRAM, GreyStatus.NEEDS_ACCESS) },
@@ -80,7 +82,7 @@ fun shots(s: Samples): List<Shot> {
         Shot("all-apps-mixed") { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
         Shot("all-apps-mixed-bottom", bottom) { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
         Shot("all-apps-same") { RulesScreen(s.all(s.even), faces, {}, {}, {}, {}) },
-        Shot("all-apps-sheet-greyscale", open("Greyscale")) { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
+        Shot("all-apps-sheet-greyscale", open("Greyscale")) { RulesScreen(s.all(withThreads), faces, {}, {}, {}, {}) },
         Shot("settings") { Settings() },
         Shot("settings-remove-data", open("Remove all data")) { Settings() },
     )

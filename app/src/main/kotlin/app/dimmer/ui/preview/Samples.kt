@@ -7,7 +7,9 @@ import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.ui.SectionSupport
+import app.dimmer.ui.asSupport
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.allAppsState
@@ -16,8 +18,11 @@ import app.dimmer.ui.state.homeState
 
 /** Realistic settings for previews and tests. Not used by the app itself. */
 class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
-    /** Every section, some proven and some not. The real rules are a mix like this once they've been checked. */
-    val support = object : SectionSupport {
+    /** The rules that ship with the app. */
+    val support = RuleSet.bundled().asSupport()
+
+    /** Every section, some proven and some not. The real rules become a mix like this once they've been checked. */
+    val laterSupport = object : SectionSupport {
         private val proven = setOf(
             Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.YOUTUBE_SHORTS, Section.TIKTOK_FEED,
         )
@@ -46,7 +51,7 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
             SocialApp.TIKTOK to AppSettings(waitBeforeOpening = true, waitSeconds = 20),
             SocialApp.YOUTUBE to AppSettings(sections = mapOf(Section.YOUTUBE_SHORTS to SectionMode.BLOCK)),
             SocialApp.REDDIT to AppSettings(
-                sections = mapOf(Section.REDDIT_VIDEOS to SectionMode.BLOCK, Section.REDDIT_POPULAR to SectionMode.BLOCK),
+                sections = mapOf(Section.REDDIT_VIDEOS to SectionMode.BLOCK, Section.REDDIT_HOME to SectionMode.BLOCK),
                 greyscale = GreyscaleMode.SHORT_VIDEOS,
             ),
         ),

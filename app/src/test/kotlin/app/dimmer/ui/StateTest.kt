@@ -115,7 +115,7 @@ class StateTest {
             SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, without(Section.INSTAGRAM_FEED), 0,
         )!!
         assertEquals(3, hidden.parts.size)
-        val mixed = appState(SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, samples.support, 0)!!
+        val mixed = appState(SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, samples.laterSupport, 0)!!
         assertEquals(listOf("Home feed", "Explore"), mixed.parts.filter { it.note == "Not fully tested" }.map { it.name })
         assertFalse(mixed.noneProven)
     }

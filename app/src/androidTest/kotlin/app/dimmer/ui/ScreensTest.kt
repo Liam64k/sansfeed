@@ -50,9 +50,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 
 class ScreensTest {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    /** Long, because one test here goes through every screen. */
+    @get:Rule(order = 0) val timeout: Timeout = Timeout.seconds(240)
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
     private val samples = Samples()
     private val calls = mutableListOf<Any?>()
 
