@@ -22,7 +22,11 @@ export MSYS_NO_PATHCONV=1
 adb="${LOCALAPPDATA//\\//}/Android/Sdk/platform-tools/adb.exe"
 lock=/d/AndroidDev/phone.lock
 trap '' INT TERM HUP
-mkdir "$lock" 2>/dev/null || fail 'shared phone busy'
+# Checks often, so other agents that also wait don't always win. Gives up after 20 minutes.
+until mkdir "$lock" 2>/dev/null; do
+    (( SECONDS < 1200 )) || fail 'shared phone busy for 20 minutes'
+    sleep 0.2
+done
 trap 'rmdir "$lock"' EXIT
 trap 'exit 130' INT TERM HUP
 SECONDS=0

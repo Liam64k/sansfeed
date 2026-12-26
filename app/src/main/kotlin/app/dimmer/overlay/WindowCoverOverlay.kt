@@ -33,7 +33,7 @@ class WindowCoverOverlay(
 ) : CoverOverlay {
     private var covers = emptyList<Cover>()
 
-    override fun show(areas: List<CoverArea>) {
+    override fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit) {
         if (areas.isEmpty()) return hide()
         val screen = OverlayWindow.usableScreen(service)
         val old = covers.toMutableList()

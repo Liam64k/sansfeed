@@ -2,6 +2,7 @@ package app.dimmer.core.engine
 
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.screen.Escape
 
@@ -10,6 +11,11 @@ class DefaultDecisionEngine : DecisionEngine {
 
     override fun decide(input: EngineInput): Decision {
         val settings = input.settings ?: return Decision.NOTHING
+
+        // For You is one tab of X's home feed. Waiting for it would only lead to a blocked feed.
+        val homeBlocked = input.detections.any { it.section == Section.X_HOME } &&
+            settings.modeOf(Section.X_HOME) == SectionMode.BLOCK
+        val detections = input.detections.filterNot { homeBlocked && it.section == Section.X_FOR_YOU }
 
         val untilLimit = settings.dailyLimitMinutes?.let {
             it * MINUTE_MILLIS - input.usedTodayMillis.coerceAtLeast(0)
@@ -22,12 +28,12 @@ class DefaultDecisionEngine : DecisionEngine {
         val pastLimitEnd = input.liveUnlockEnd(pastLimit)
         val openUntil = listOfNotNull(input.liveUnlockEnd(wholeApp), pastLimitEnd).maxOrNull()
 
-        val blocked = input.detections.filter { settings.modeOf(it.section) == SectionMode.BLOCK }
+        val blocked = detections.filter { settings.modeOf(it.section) == SectionMode.BLOCK }
         val leave = blocked.firstOrNull { it.escape == Escape.GO_BACK }
         val covers = blocked.filter { it.escape == Escape.COVER }.mapNotNull { found ->
             found.region?.takeUnless { it.isEmpty }?.let { CoverArea(found.section, it) }
         }
-        val waiting = input.detections
+        val waiting = detections
             .filter { settings.modeOf(it.section) == SectionMode.WAIT }
             .map { Target.Part(it.section) }
         val locked = waiting.firstOrNull { input.liveUnlockEnd(it) == null }
@@ -50,7 +56,7 @@ class DefaultDecisionEngine : DecisionEngine {
             GreyscaleMode.OFF -> false
             GreyscaleMode.WHOLE_APP -> true
             // Turning grey while already leaving would only flash.
-            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && input.detections.any { it.section.isShortVideo }
+            GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack && detections.any { it.section.isShortVideo }
         }
 
         val appPauseAt = when {

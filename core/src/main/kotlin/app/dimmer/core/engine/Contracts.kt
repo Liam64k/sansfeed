@@ -40,7 +40,8 @@ data class EngineInput(
     val nowMillis: Long,
 )
 
-data class CoverArea(val section: Section, val region: Bounds)
+/** [waiting] means the section is set to Wait and its pause was turned down, so the cover offers to open it. */
+data class CoverArea(val section: Section, val region: Bounds, val waiting: Boolean = false)
 
 /** The whole wanted state: whatever the action doesn't mention must be hidden. */
 sealed interface Action {
