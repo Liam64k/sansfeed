@@ -22,24 +22,29 @@ internal interface UiNode {
     fun child(index: Int): UiNode?
 }
 
+/** What was read of a window. The snapshot is complete if the reader got to the end of the page. */
+internal class Reading(
+    val snapshot: ScreenSnapshot,
+    /** The app counted elements that it then didn't have. What isn't in the snapshot may be there. */
+    val hasGaps: Boolean = false,
+)
+
 /**
- * Copies the screen level by level, so a long list can't use up the limit before the tabs below it are reached.
+ * Copies the screen level by level, so a long list can't use up the time before the tabs below it are reached.
  * It never asks for text, and leaves out the label of anything the user types in.
  */
 internal class SnapshotReader(
     private val now: () -> Long,
-    private val maxNodes: Int = 600,
-    private val maxLevels: Int = 60,
-    /** An app that doesn't answer at all must not hold up the reader for good. */
+    /** Only against a page that never ends. Real ones have a few hundred elements and up to about 40 levels. */
+    private val maxNodes: Int = 3_000,
+    private val maxLevels: Int = 200,
+    /** An app that is slow to answer must not hold up the reader for good. */
     private val maxMillis: Long = 5_000,
-    private val partEvery: Long = 400,
 ) {
     /**
      * Reads a window that is in front. If its top element says it is invisible, Android's remembered copy is out of
      * date, so it is asked once more. [top] gives that element, without using the copy when told so.
      * When it is still invisible the snapshot is incomplete, because nothing was learned.
-     *
-     * With a slow app this can take seconds. [onPart] gets what has been read so far now and then.
      */
     fun readWindow(
         fresh: Boolean,
@@ -49,11 +54,10 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
-        onPart: (ScreenSnapshot) -> Unit = {},
-    ): ScreenSnapshot? {
+    ): Reading? {
         val first = top(fresh) ?: return null
         val root = if (fresh || first.visible) first else top(true) ?: return null
-        return read(root, packageName, appVersion, window, windowClass, keepGoing, onPart)
+        return read(root, packageName, appVersion, window, windowClass, keepGoing)
     }
 
     fun read(
@@ -63,15 +67,13 @@ internal class SnapshotReader(
         window: Bounds,
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
-        onPart: (ScreenSnapshot) -> Unit = {},
-    ): ScreenSnapshot {
+    ): Reading {
         val stopAt = now() + maxMillis
-        var nextPartAt = now() + partEvery
         /** Missing elements count as well, because asking for them takes as long. */
         var asked = 1
         val top = Copy(root)
         var complete = top.node.visible
-        fun snapshot(complete: Boolean) = ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass)
+        var hasGaps = false
         var level = listOf(top)
         var depth = 1
         copying@ while (level.isNotEmpty()) {
@@ -88,14 +90,11 @@ internal class SnapshotReader(
                         complete = false
                         break@copying
                     }
-                    if (now() >= nextPartAt) {
-                        onPart(snapshot(complete = false))
-                        nextPartAt = now() + partEvery
-                    }
                     asked++
-                    val child = parent.source.child(index)
+                    // It can be gone for a moment while the page changes.
+                    val child = parent.source.child(index) ?: parent.source.child(index)
                     if (child == null) {
-                        complete = false
+                        hasGaps = true
                         continue
                     }
                     val copy = Copy(child)
@@ -106,7 +105,7 @@ internal class SnapshotReader(
             level = next
             depth++
         }
-        return snapshot(complete)
+        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass), hasGaps)
     }
 
     private class Copy(val source: UiNode) {

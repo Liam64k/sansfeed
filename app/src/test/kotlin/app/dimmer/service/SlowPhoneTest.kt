@@ -26,7 +26,6 @@ class SlowPhoneTest {
         for (events in listOf(false, true)) {
             val h = Harness(blocked(INSTAGRAM_REELS)).start()
             val visibleFrom = h.clock.elapsed() + invisibleFor
-            h.phone.sections = listOf(REELS)
             h.phone.page = SlowPage(size, millisEach, visibleFrom, sectionAt)
             h.open()
             val took = h.untilCovered(visibleFrom, events, pages)
@@ -46,11 +45,22 @@ class SlowPhoneTest {
     /** One full read takes 2.4 seconds here. */
     @Test fun `a page that takes many reads is covered`() = check(size = 400, millisEach = 6, within = 3_000)
 
-    @Test fun `news about the page doesn't make a slow read start over`() = check(size = 400, millisEach = 6, pages = true, within = 3_000)
+    @Test fun `news about the page only means that one more read has to confirm it`() = check(size = 400, millisEach = 6, pages = true, within = 5_000)
 
-    @Test fun `a page that is never read completely still gets its section found`() {
-        check(size = 5_000, millisEach = 6, sectionAt = 300, within = 3_000)
-        check(size = 5_000, millisEach = 0, sectionAt = 300, within = 50)
+    @Test fun `a very big page still gets its section found`() {
+        check(size = 900, millisEach = 0, within = 50)
+        check(size = 900, millisEach = 1, within = 2_000)
+        check(size = 2_500, millisEach = 1, sectionAt = 300, within = 2_800)
+    }
+
+    @Test fun `one element that is always missing doesn't hide a section`() {
+        for (events in listOf(false, true)) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.phone.page = SlowPage(50, 0, missing = setOf(20))
+            h.open()
+            val took = h.untilCovered(h.clock.elapsed(), events)
+            assertTrue("events: $events: $took ms", took != null && took <= 50)
+        }
     }
 
     @Test fun `waiting between failed reads holds back nothing that Android reports, and starts over on a new page`() {
@@ -83,7 +93,7 @@ class SlowPhoneTest {
     @Test fun `Back still leaves a section that was opened from a slow page`() {
         for ((size, millisEach) in listOf(200 to 6L)) {
             val h = Harness(blocked(INSTAGRAM_REELS)).start()
-            h.phone.page = SlowPage(size, millisEach)
+            h.phone.page = SlowPage(size, millisEach, hasSection = false)
             h.open(); h.pass(5_000)
             h.phone.page = null
             h.phone.onBack = { h.phone.sections = emptyList() }
@@ -94,7 +104,6 @@ class SlowPhoneTest {
 
     @Test fun `the cover over a slow still page stays, without reading all the time`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.phone.sections = listOf(REELS)
         h.phone.page = SlowPage(400, 6)
         h.open()
         assertNotNull(h.untilCovered(h.clock.elapsed(), events = false))
@@ -110,7 +119,7 @@ class SlowPhoneTest {
     @Test fun `an uncovered slow page that is still isn't read for ever`() {
         for (size in listOf(400, 900)) {
             val h = Harness(blocked(INSTAGRAM_REELS)).start()
-            h.phone.page = SlowPage(size, 6)
+            h.phone.page = SlowPage(size, 6, hasSection = false)
             h.open(); h.pass(20_000)
             val reads = h.phone.reads.size
             h.pass(60_000)
@@ -136,7 +145,7 @@ class SlowPhoneTest {
         }
     }
 
-    private fun Harness.show(page: SlowPage) = apply { phone.sections = listOf(REELS); phone.page = page; open() }
+    private fun Harness.show(page: SlowPage) = apply { phone.page = page; open() }
 
     @Test fun `a slow section opened from another page is left or covered, also while it keeps changing`() {
         for (events in listOf(false, true)) for (millisEach in listOf(3L, 6L, 12L)) {
@@ -282,9 +291,9 @@ class SlowPhoneTest {
 
     @Test fun `a page that can't be read to its end proves nothing, and is tried again without any event`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        val page = SlowPage(200, 1, brokenFrom = 130)
+        val page = SlowPage(200, 1, missing = (130 until 200).toSet())
         h.show(page); h.pass(20_000)
-        page.brokenFrom = Int.MAX_VALUE
+        page.missing = emptySet()
         h.pass(31_000)
         assertTrue(h.cover.areas.isNotEmpty())
         assertEquals("The app opened here", 0, h.phone.backs)

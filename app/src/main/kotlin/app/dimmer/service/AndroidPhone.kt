@@ -15,7 +15,6 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.ScreenSnapshot
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
@@ -131,12 +130,7 @@ internal class AndroidPhone(
         launcher?.activityInfo?.packageName == packageName
     }
 
-    override fun capture(
-        window: AppWindow,
-        fresh: Boolean,
-        keepGoing: () -> Boolean,
-        onPart: (ScreenSnapshot) -> Unit,
-    ): ScreenSnapshot? {
+    override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading? {
         fun top(fresh: Boolean): UiNode? {
             if (fresh) forgetWhatWasRead()
             val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
@@ -145,7 +139,6 @@ internal class AndroidPhone(
         // Without a cheap way to forget, only when the reader finds that what is remembered can't be right.
         return reader.readWindow(
             fresh && canClearCache, ::top, window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
-            onPart,
         )
     }
 

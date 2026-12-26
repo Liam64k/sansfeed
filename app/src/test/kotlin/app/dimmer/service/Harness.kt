@@ -10,6 +10,8 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
@@ -128,10 +130,11 @@ internal class Harness(
         var sections = listOf<Detection>()
         /** What Android remembers, when that is out of date. Only a fresh read finds [sections]. */
         var sectionsRemembered: List<Detection>? = null
-        /** Used instead of [screen] and read by the real reader. [sections] are found once the element "section" was read. */
+        /** Used instead of [screen] and [sections]: the real reader reads it, and the shipped rules judge it. */
         var page: SlowPage? = null
             set(value) { field = value; value?.sleep = reader::sleep }
         var complete = true
+        var hasGaps = false
         var screen = ScreenNode(children = List(40) { ScreenNode() })
         var windowClass: String? = "MainActivity"
         var readable = true
@@ -162,24 +165,19 @@ internal class Harness(
             window: AppWindow,
             fresh: Boolean,
             keepGoing: () -> Boolean,
-            onPart: (ScreenSnapshot) -> Unit,
-        ): ScreenSnapshot? {
+        ): Reading? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
             if (readable) page?.let { page ->
-                fun detect(shot: ScreenSnapshot?) {
-                    detected = if (shot != null && shot.root.children.any { it.viewId == "section" }) sections else emptyList()
-                }
                 return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
-                    onPart = { detect(it); onPart(it) },
-                ).also(::detect)
+                )
             }
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections
             duringRead()
-            return snapshot.takeIf { readable }
+            return Reading(snapshot, hasGaps).takeIf { readable }
         }
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         override fun back() {
@@ -364,7 +362,11 @@ internal class Harness(
         override val greyscale get() = grey
         override val detector = SectionDetector {
             detectedIn += it.packageName
-            if (detectorFails) error("bad rule") else detected
+            when {
+                detectorFails -> error("bad rule")
+                phone.page != null -> shipped.detect(it)
+                else -> detected
+            }
         }
         private val real = DefaultDecisionEngine()
         override val engine = app.dimmer.core.engine.DecisionEngine { decisions++; real.decide(it) }
@@ -430,55 +432,72 @@ internal class Harness(
 internal fun blocked(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.BLOCK })
 internal fun waiting(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.WAIT })
 
-/** A page of an app that takes [millisEach] to answer for every element that Android has no copy of. */
+private val shipped = RuleDetector(RuleSet.bundled())
+
+/**
+ * A page of Instagram with [size] elements below the top one, that takes [millisEach] to answer for every element
+ * that Android has no copy of. It is the Reels tab, or the feed.
+ */
 internal class SlowPage(
     private val size: Int,
     var millisEach: Long,
     private val visibleFrom: Long = 0L,
+    /** Where the video is. The tabs come first. */
     private val sectionAt: Int = size - 1,
-    /** Whether the section is on the page now. Android's copy can still say otherwise. */
+    /** Whether it is Reels now. Android's copy can still say otherwise. */
     var hasSection: Boolean = true,
-    /** Elements from here on don't exist for now, although their parent counts them. */
-    var brokenFrom: Int = Int.MAX_VALUE,
+    /** Elements that don't exist for now, although their parent counts them. */
+    var missing: Set<Int> = emptySet(),
     /** Window checks forget Android's copy this often, also in the middle of a read. */
     private val forgottenEvery: Long = Long.MAX_VALUE,
 ) {
     /** How long it has been read in all. */
     var spent = 0L
+    var asked = 0
     var sleep: (Long) -> Unit = {}
-    private val copied = mutableMapOf<Int, String>()
+    private val copied = mutableMapOf<Int, Element>()
     private var rememberedVisible: Boolean? = null
     private var forgottenAt = 0L
 
     fun top(fresh: Boolean, now: Long): UiNode {
         if (fresh) forget()
         val visible = rememberedVisible ?: (now >= visibleFrom).also { rememberedVisible = it }
-        return Element("root", size, visible)
+        return Element("root", SCREEN, size, visible)
     }
 
     fun forget() { copied.clear(); rememberedVisible = null }
 
-    /** The app reports a change, after which Android asks for a few elements again. */
-    fun changed() { copied -= setOf(1, 2, 3) }
+    /** The app reports a change, after which Android asks for a few elements again, the tabs among them. */
+    fun changed() { copied -= setOf(0, 1, 2, 3) }
 
-    private inner class Element(name: String, override val childCount: Int, override val visible: Boolean = true) : UiNode {
-        override val resourceName = "app:id/$name"
+    private fun now(index: Int) = when (index) {
+        0 -> Element("tab_bar", Bounds(0, 2211, 1080, 2337))
+        1 -> Element("clips_tab", Bounds(216, 2211, 432, 2337), selected = hasSection)
+        sectionAt -> if (hasSection) Element("clips_viewer_view_pager", VIDEO) else Element("list", VIDEO)
+        else -> Element("item$index", Bounds(0, 300, 1080, 400))
+    }
+
+    private inner class Element(
+        name: String,
+        override val bounds: Bounds,
+        override val childCount: Int = 0,
+        override val visible: Boolean = true,
+        override val selected: Boolean = false,
+    ) : UiNode {
+        override val resourceName = "$INSTAGRAM:id/$name"
         override val className = "android.view.View"
         override val label: String? = null
         override val editable = false
-        override val bounds = SCREEN
-        override val selected = false
         override val scrollable = false
         override val clickable = false
         override fun child(index: Int): UiNode? {
-            if (index >= brokenFrom) return null
             if (spent - forgottenAt >= forgottenEvery) { forget(); forgottenAt = spent }
-            val name = copied.getOrPut(index) {
-                spent += millisEach
-                if (millisEach > 0) sleep(millisEach)
-                if (index == sectionAt && hasSection) "section" else "item$index"
-            }
-            return Element(name, 0)
+            copied[index]?.let { return it }
+            asked++
+            spent += millisEach
+            if (millisEach > 0) sleep(millisEach)
+            if (index in missing) return null
+            return now(index).also { copied[index] = it }
         }
     }
 }

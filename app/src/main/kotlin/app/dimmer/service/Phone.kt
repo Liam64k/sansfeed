@@ -1,7 +1,6 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.ScreenSnapshot
 
 /** Everything [AppSession] asks of Android, so its rules can be tested without a phone. */
 internal interface Phone {
@@ -15,16 +14,8 @@ internal interface Phone {
     /** The home screen, or a part of Android or Dimmer the user passes through, instead of another app. */
     fun isHome(packageName: String): Boolean
 
-    /**
-     * Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. With a slow app
-     * [onPart] gets what has been read so far now and then.
-     */
-    fun capture(
-        window: AppWindow,
-        fresh: Boolean,
-        keepGoing: () -> Boolean,
-        onPart: (ScreenSnapshot) -> Unit,
-    ): ScreenSnapshot?
+    /** Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. */
+    fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading?
 
     /** The visit has ended, so nothing remembered about the app's screen may be used again. */
     fun forgetScreen(packageName: String)

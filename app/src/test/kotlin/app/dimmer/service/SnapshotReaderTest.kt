@@ -2,7 +2,6 @@ package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenNode
-import app.dimmer.core.screen.ScreenSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,7 +27,7 @@ class SnapshotReaderTest {
 
     private var now = 0L
     private fun read(root: UiNode, reader: SnapshotReader = SnapshotReader({ now }), keepGoing: () -> Boolean = { true }) =
-        reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)
+        reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing).snapshot
 
     private fun ScreenNode.count(): Int = 1 + children.sumOf { it.count() }
     private fun ScreenNode.levels(): Int = 1 + (children.maxOfOrNull { it.levels() } ?: 0)
@@ -43,29 +42,42 @@ class SnapshotReaderTest {
         assertEquals("clips_tab", shot.root.children.single().viewId)
     }
 
-    @Test fun `a long list stops at 600 and still leaves room for the tabs after it`() {
-        val list = Node("list", List(100) { Node("row", List(20) { Node("cell") }) })
+    @Test fun `an endless list stops at 3000 and still leaves room for the tabs after it`() {
+        val list = Node("list", List(400) { Node("row", List(20) { Node("cell") }) })
         val shot = read(Node("root", listOf(list, Node("tabs", listOf(Node("clips_tab"))))))
-        assertEquals(600, shot.root.count())
+        assertEquals(3_000, shot.root.count())
         assertFalse(shot.complete)
         assertTrue(shot.root.find("clips_tab") != null)
+        assertTrue(read(Node("root", List(2_999) { Node() })).complete)
     }
 
-    @Test fun `exactly 600 elements is complete`() {
-        assertTrue(read(Node("root", List(599) { Node() })).complete)
-        assertFalse(read(Node("root", List(600) { Node() })).complete)
-    }
-
-    @Test fun `it stops at 60 levels`() {
+    @Test fun `it stops at 200 levels`() {
         fun deep(levels: Int): Node = if (levels == 1) Node() else Node(children = listOf(deep(levels - 1)))
-        assertTrue(read(deep(60)).complete)
-        val shot = read(deep(61))
+        assertTrue(read(deep(200)).complete)
+        val shot = read(deep(201))
         assertFalse(shot.complete)
-        assertEquals(60, shot.root.levels())
+        assertEquals(200, shot.root.levels())
     }
 
-    @Test fun `a missing element, a slow app and a cancelled read are incomplete`() {
-        assertFalse(read(Node("root", listOf(null, Node("a")))).complete)
+    @Test fun `an element that is missing is asked for once more, and a gap doesn't make the page incomplete`() {
+        var calls = 0
+        fun page(there: Int) = object : UiNode by Node("root") {
+            override val childCount = 2
+            override fun child(index: Int): UiNode? = if (index == 1) Node("b") else { calls++; Node("a").takeIf { calls >= there } }
+        }
+        val reader = SnapshotReader({ now })
+        reader.read(page(2), INSTAGRAM, null, SCREEN).let {
+            assertTrue(it.snapshot.complete && !it.hasGaps)
+            assertEquals(3, it.snapshot.root.count())
+        }
+        calls = 0
+        reader.read(page(9), INSTAGRAM, null, SCREEN).let {
+            assertTrue(it.snapshot.complete && it.hasGaps)
+            assertEquals(2, calls)
+        }
+    }
+
+    @Test fun `a slow app and a cancelled read are incomplete`() {
         assertFalse(read(Node("root", List(10) { Node() }), keepGoing = { false }).complete)
         val slow = SnapshotReader({ now += 1_000; now })
         assertFalse(read(Node("root", List(10) { Node() }), slow).complete)
@@ -74,11 +86,11 @@ class SnapshotReaderTest {
     @Test fun `elements that are gone count towards the limit too`() {
         var calls = 0
         val root = object : UiNode by Node() {
-            override val childCount = 2_000
+            override val childCount = 4_000
             override fun child(index: Int): UiNode? { calls++; return null }
         }
-        assertFalse(SnapshotReader({ 0L }).read(root, INSTAGRAM, null, SCREEN).complete)
-        assertTrue("$calls", calls < 600)
+        assertFalse(SnapshotReader({ 0L }).read(root, INSTAGRAM, null, SCREEN).snapshot.complete)
+        assertTrue("$calls", calls <= 6_000)
     }
 
     @Test fun `what is typed is left out and long labels are cut`() {
@@ -97,7 +109,7 @@ class SnapshotReaderTest {
     private fun readWindow(remembered: Node?, afresh: Node?, fresh: Boolean = false, asked: MutableList<Boolean> = mutableListOf()) =
         SnapshotReader({ now }).readWindow(
             fresh, { asked += it; if (it) afresh else remembered }, INSTAGRAM, "1.0", SCREEN,
-        )
+        )?.snapshot
 
     @Test fun `a window in front that is remembered as invisible is read afresh`() {
         val page = Node("root", listOf(Node("clips_tab")))
@@ -136,15 +148,12 @@ class SnapshotReaderTest {
         }
     }
 
-    @Test fun `a slow page is read to its end, and its parts are handed over on the way`() {
-        val parts = mutableListOf<ScreenSnapshot>()
+    @Test fun `a slow page is read to its end`() {
         val page = SlowPage()
-        val shot = SnapshotReader({ now }).readWindow(true, page::top, INSTAGRAM, "1.0", SCREEN, onPart = { parts += it })!!
+        val shot = SnapshotReader({ now }).readWindow(true, page::top, INSTAGRAM, "1.0", SCREEN)!!.snapshot
         assertTrue(shot.complete)
         assertEquals(51, shot.root.count())
         assertEquals(listOf(true), page.asked)
-        assertEquals(listOf(41), parts.map { it.root.count() })
-        assertFalse("It may lack something", parts.single().complete)
     }
 
     @Test fun `an app that hardly answers holds up the reader for 5 seconds at most, or until it is stopped`() {
@@ -162,8 +171,8 @@ class SnapshotReaderTest {
 
     @Test fun `a page with too many elements isn't read twice`() {
         val asked = mutableListOf<Boolean>()
-        val huge = Node("root", List(700) { Node() })
-        assertFalse(SnapshotReader({ now }).readWindow(true, { asked += it; huge }, INSTAGRAM, "1.0", SCREEN)!!.complete)
+        val huge = Node("root", List(3_500) { Node() })
+        assertFalse(SnapshotReader({ now }).readWindow(true, { asked += it; huge }, INSTAGRAM, "1.0", SCREEN)!!.snapshot.complete)
         assertEquals(listOf(true), asked)
     }
 

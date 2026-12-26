@@ -60,13 +60,12 @@ internal class AppSession(
         val change: Int,
         /** Android's copy wasn't used. */
         val fresh: Boolean,
-        /** The rest is still being read. */
-        val part: Boolean = false,
-        /** When this read first came across each section. */
-        val foundAt: Map<Section, Long> = emptyMap(),
+        val hasGaps: Boolean = false,
     ) {
-        /** It got to the end of the page. Only then does something missing prove that it isn't there. */
+        /** It got to the end of the page. */
         val complete: Boolean get() = snapshot?.complete == true
+        /** What it lacks isn't on the page. */
+        val provesAbsence: Boolean get() = complete && !hasGaps
     }
 
     private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromAnotherApp: Boolean) {
@@ -428,32 +427,18 @@ internal class AppSession(
         val turn = visit.turn
         val fresh = mustBeFresh(visit)
         if (fresh) visit.freshAt = startedAt
+        // Android copied the first part a moment ago, when the last read ran out of time.
+        val goesOn = visit.read.let { it != null && it.fresh && !it.complete && it.change == change }
         visit.reading = true
         visit.readingSince = startedAt
         visit.outdated = false
-        val foundAt = mutableMapOf<Section, Long>()
-        fun read(shot: ScreenSnapshot, part: Boolean): Read {
-            val now = clock.elapsed()
-            val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
-            val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
-            for (detection in found) foundAt.putIfAbsent(detection.section, now)
-            return Read(snapshot, found, startedAt, change, fresh, part, foundAt.toMap())
-        }
-        fun stillThat() = (visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)
         val read = try {
             withContext(readContext) {
-                phone.capture(
-                    here.window,
-                    fresh,
-                    keepGoing = { isActive && !visit.outdated },
-                    onPart = { shot ->
-                        val part = read(shot, part = true)
-                        // What it lacks may still come.
-                        if (part.detections.isNotEmpty()) visit.scope.launch {
-                            if (visit === this@AppSession.visit && visit.reading && stillThat()) accept(visit, part, here.window.id)
-                        }
-                    },
-                )?.let { read(it, part = false) }
+                phone.capture(here.window, fresh) { isActive && !visit.outdated }?.let { reading ->
+                    val snapshot = reading.snapshot.let { it.copy(packageName = AppPackages.realName(it.packageName)) }
+                    val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
+                    Read(snapshot, found, startedAt, change, fresh || goesOn, reading.hasGaps)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -469,7 +454,7 @@ internal class AppSession(
         val again = visit.readAgainAt
         visit.readAgainAt = null
         // If the window moved or the phone was turned meanwhile, another read has already been asked for.
-        if (stillThat()) {
+        if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
             accept(visit, read ?: Read(null, emptyList(), startedAt, change, fresh), here.window.id)
         }
         if (again != null) requestRead(visit, again)
@@ -494,26 +479,22 @@ internal class AppSession(
         visit.sameReads = if (same) visit.sameReads + 1 else 0
         visit.stillReads = if (same && seen && read.change == visit.change) visit.stillReads + 1 else 0
         when {
-            !seen || read.part -> Unit
-            !read.complete -> readAgainLater(visit)
+            !seen -> Unit
+            !read.provesAbsence -> readAgainLater(visit)
             else -> {
                 visit.partialReads = 0
                 // Once the changes stop, a fresh read makes sure.
                 if (!read.fresh) requestRead(visit, maxOf(read.startedAt + PAGE_SETTLES_MILLIS, nextFreshAt(visit)))
             }
         }
-        // The parts of one read say the same thing twice.
-        if (visit.read?.startedAt != read.startedAt) visit.readBefore = visit.read
+        visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
-            val now = clock.elapsed()
-            // If nothing has changed since, what it found is still there.
-            val foundAt = if (read.change == visit.change) read.foundAt.mapValues { now } else read.foundAt
             visit.sections.update(
-                Sighting(read.detections, read.startedAt, windowId, read.complete, snapshot.windowClass != null, foundAt),
+                Sighting(read.detections, read.startedAt, windowId, read.provesAbsence, snapshot.windowClass != null, clock.elapsed()),
             ) { section -> arrival(visit, section, read.startedAt) }
             // A start screen with a logo isn't a place to go back to.
-            if (read.complete && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
+            if (read.provesAbsence && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read.startedAt) }
             }
@@ -738,8 +719,7 @@ internal class AppSession(
             val stay = visit.sections[area.section] ?: return@mapNotNull null
             requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
             if (now >= coverEnds(visit, stay)) return@mapNotNull null
-            // A cover that isn't up yet needs an area that was seen just now.
-            if (area.section !in visit.covered && now >= stay.regionAt + COVER_LASTS_MILLIS) return@mapNotNull null
+            if (area.section !in visit.covered && !mayLand(visit, stay)) return@mapNotNull null
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
@@ -752,6 +732,21 @@ internal class AppSession(
         visit.covered = visible.mapTo(mutableSetOf()) { it.section }
         overlays.cover.show(visible) { section -> onOpen(visit, section) }
     }
+
+    /**
+     * A new cover needs an area that was seen just now. After a slow read the page may be another one if something
+     * changed meanwhile. It is believed when the read before it found the same, or a slow page that keeps changing
+     * would stay open.
+     */
+    private fun mayLand(visit: Visit, stay: SectionVisit): Boolean {
+        val read = visit.read ?: return false
+        val now = clock.elapsed()
+        return now < stay.regionAt + COVER_LASTS_MILLIS &&
+            (read.change == visit.change || now - read.startedAt <= NORMAL_READ_MILLIS || visit.readBefore.found(stay))
+    }
+
+    private fun Read?.found(stay: SectionVisit): Boolean =
+        this != null && detections.any { it.section == stay.detection.section }
 
     /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
@@ -819,7 +814,7 @@ internal class AppSession(
             ?.takeIf { justRead && it.startedAt >= visit.settledAt }
         if (read == null || !stillThere(visit, read, back.section)) {
             // On a slow page that keeps changing it can take long to be sure, or for ever.
-            val slow = read != null && (read.part || now - read.startedAt > NORMAL_READ_MILLIS)
+            val slow = read != null && now - read.startedAt > NORMAL_READ_MILLIS
             if (back.fallback != null && (slow || back.section in visit.covered)) {
                 hidePause(visit)
                 showCover(visit, listOf(CoverArea(back.section, back.fallback, back.waiting)), scene)
@@ -855,9 +850,10 @@ internal class AppSession(
     private fun stillThere(visit: Visit, read: Read, section: Section): Boolean {
         // It may only be remembered, because it is covered.
         if (read.detections.none { it.section == section }) return false
-        if (read.change == visit.change) return true
+        // A gap can hide what makes it something else, such as a video from a message.
+        if (read.change == visit.change && !read.hasGaps) return true
         // A slow read may have found it before they went to another page.
-        if (read.part || clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS) return false
+        if (clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS) return false
         val before = visit.readBefore ?: return false
         return before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
