@@ -73,7 +73,7 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
     fun <T> shared(selector: (AppSettings) -> T): Shared<T> = Shared.of(all.apps.values.map(selector))
     return RulesState(
         app = null,
-        parts = SectionGroup.entries.mapNotNull { group ->
+        parts = SectionGroup.all.mapNotNull { group ->
             val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
             if (here.isEmpty()) return@mapNotNull null
             PartLine(
@@ -111,7 +111,7 @@ fun applyEdit(s: DimmerSettings, app: SocialApp?, edit: Edit): DimmerSettings {
         is Edit.Mode -> when (val key = edit.key) {
             is PartKey.One -> SettingsEdits.setSection(s, key.section, edit.mode)
             is PartKey.Group ->
-                if (key.group == SectionGroup.SHORT_VIDEOS) SettingsEdits.setShortVideosEverywhere(s, edit.mode)
+                if (key.group.displayName == SectionGroup.SHORT_VIDEOS) SettingsEdits.setShortVideosEverywhere(s, edit.mode)
                 else key.group.sections.fold(s) { acc, section -> SettingsEdits.setSection(acc, section, edit.mode) }
         }
         is Edit.WaitBeforeOpening -> change { it.copy(waitBeforeOpening = edit.on) }

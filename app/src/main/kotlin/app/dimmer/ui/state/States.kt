@@ -31,18 +31,19 @@ enum class HomeNotice { ACCESS_OFF, PAUSED }
 
 data class HomeState(val notice: HomeNotice?, val allApps: String, val apps: List<AppLine>, val canAdd: Boolean)
 
-/** Sections that mean the same thing in different apps, so they can be set together. */
-enum class SectionGroup(val displayName: String, val sections: Set<Section>) {
-    SHORT_VIDEOS("Short videos", Section.entries.filter { it.isShortVideo }.toSet()),
-    FEEDS(
-        "Feeds",
-        setOf(
-            Section.INSTAGRAM_FEED, Section.YOUTUBE_HOME, Section.X_FOR_YOU, Section.FACEBOOK_FEED,
-            Section.REDDIT_HOME, Section.THREADS_FOR_YOU, Section.PINTEREST_HOME,
-        ),
-    ),
-    EXPLORE("Explore", setOf(Section.INSTAGRAM_EXPLORE, Section.X_EXPLORE, Section.REDDIT_POPULAR)),
-    STORIES("Stories", setOf(Section.INSTAGRAM_STORIES, Section.SNAPCHAT_STORIES, Section.FACEBOOK_STORIES)),
+/**
+ * Sections of different apps that can be set together: all short videos, and otherwise those with the same name.
+ * Built from the catalog, so a section added there shows up here by itself.
+ */
+data class SectionGroup(val displayName: String, val sections: Set<Section>) {
+    companion object {
+        const val SHORT_VIDEOS = "Short videos"
+
+        val all: List<SectionGroup> = SocialApp.entries.flatMap { it.sections }
+            .groupBy { if (it.isShortVideo) SHORT_VIDEOS else it.displayName }
+            .map { (name, sections) -> SectionGroup(name, sections.toSet()) }
+            .sortedBy { it.displayName != SHORT_VIDEOS }
+    }
 }
 
 sealed interface PartKey {
