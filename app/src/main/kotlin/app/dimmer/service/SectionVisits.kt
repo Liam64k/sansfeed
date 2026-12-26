@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 
@@ -34,7 +35,14 @@ internal class Sighting(
     val isScreen: Boolean = false,
     /** With a slow app this can be seconds after [readAt]. */
     val endedAt: Long = readAt,
-)
+    /** Android's copy wasn't used. */
+    val fresh: Boolean = false,
+    /** It has as much on it as a real page, not only a logo or a spinner. */
+    val isFull: Boolean = false,
+) {
+    val provesAbsence: Boolean get() = complete && !hasGaps
+    val hasPage: Boolean get() = detections.any { it.section.kind == SectionKind.PAGE }
+}
 
 /** One stay in a section, however often the detector loses sight of it for a moment. */
 internal class SectionVisit(first: Detection, private val arrival: Arrival, sighting: Sighting) {
@@ -50,7 +58,15 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     /** When the first of the reads began that have all found it. Null when the last one didn't. */
     var foundSince: Long? = null
         private set
+    /** When the last fresh reads began that found it on a complete page, with no other result in between. */
+    private val freshFinds = ArrayDeque<Long>()
+    /** The first of those from [after] on. */
+    fun firstFreshFind(after: Long): Long? = freshFinds.firstOrNull { it >= after }
+    fun interrupted() = freshFinds.clear()
+    /** Since the page was last away. */
     var homeTried = false
+    /** How often it seemed to be away without another page that is known. The detector may only have lost it. */
+    private var doubtfulReturns = 0
     var backTries = 0
     /** Not before this. */
     var phoneHomeAgainAt = 0L
@@ -77,6 +93,11 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         windowId = sighting.windowId
         seenAt = sighting.endedAt
         if (foundSince == null) foundSince = sighting.readAt
+        if (!sighting.complete) interrupted()
+        else if (sighting.fresh) {
+            freshFinds += sighting.readAt
+            if (freshFinds.size > MOST_FRESH_FINDS) freshFinds.removeFirst()
+        }
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
             regionAt = sighting.endedAt
@@ -87,11 +108,20 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
 
     fun missed(sighting: Sighting) {
         foundSince = null
+        interrupted()
         // A dialog in its own window says nothing about the screen behind it.
         if (sighting.windowId != windowId && !sighting.isScreen) return
         if (!sighting.complete) return
         if (missingSince == null) missingSince = sighting.readAt
         if (!sighting.hasGaps) missingForSure = true
+        if (homeTried && sighting.provesAbsence) homeWorked(sighting)
+    }
+
+    /** The user can be back within a moment, by swiping. That is answered with the Home button again, not with Back. */
+    private fun homeWorked(sighting: Sighting) {
+        if (sighting.hasPage) doubtfulReturns = 0
+        else if (!sighting.isFull || ++doubtfulReturns > MOST_DOUBTFUL_RETURNS) return
+        homeTried = false
     }
 
     /** When the stay ends unless the section is found again. Null while it isn't missing. */
@@ -103,6 +133,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
         const val MOST_TAPS = 3
+        const val MOST_DOUBTFUL_RETURNS = 2
+        const val MOST_FRESH_FINDS = 20
         /** For pages with gaps, where a missing section proves little. */
         const val GONE_WHEN_UNSURE_MILLIS = 5_000L
     }
@@ -112,6 +144,9 @@ internal class SectionVisits {
     private val visits = mutableMapOf<Section, SectionVisit>()
 
     operator fun get(section: Section): SectionVisit? = visits[section]
+
+    /** A read got nothing. */
+    fun interrupted() = visits.values.forEach { it.interrupted() }
 
     fun update(sighting: Sighting, arrival: (Section) -> Arrival) {
         val seen = sighting.detections.associateBy { it.section }

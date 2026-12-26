@@ -102,6 +102,8 @@ internal class AppSession(
         /** Counts how often the phone was turned or resized. */
         var turn = 0
         var reading = false
+        /** Something is being looked for to press it. A slow read must not get in before that. */
+        var pressing = false
         var nextRead: Job? = null
         var nextReadAt: Long? = null
         var readAgainAt: Long? = null
@@ -128,6 +130,8 @@ internal class AppSession(
         var restUntil = 0L
         /** Reads in a row that got nothing from Android or didn't get to the end of the page. */
         var partialReads = 0
+        /** The page began to change in the middle of a slow read, which is started over. */
+        var overtaken = false
         /** Seen by the reader's thread: what it is reading is no longer in front. */
         @Volatile var outdated = false
         var frontWatch: Job? = null
@@ -154,8 +158,8 @@ internal class AppSession(
         val unproven = mutableMapOf<Section, Long>()
         /** What has been covered before, and in which window. */
         val known = mutableSetOf<Pair<Int, Section>>()
-        /** The next read has to be a new one, because it decides whether something may be pressed. */
-        var confirming = false
+        /** Whether the next read has to be fresh or may not be, because it decides if something is pressed. Null when it doesn't. */
+        var confirming: Boolean? = null
         /** The first read of a real screen without this section, so there is something to go back to. */
         val seenWithout = mutableMapOf<Section, Read>()
         var wake: Job? = null
@@ -256,7 +260,14 @@ internal class AppSession(
         if (packageName != null && packageName != visit.packageName) return
         moved(visit)
         val now = clock.elapsed()
-        if (now - visit.changedAt >= QUIET_MILLIS) visit.stirredAt = now
+        if (now - visit.changedAt >= QUIET_MILLIS) {
+            visit.stirredAt = now
+            // Probably another page, and a slow read of the one before it would only hold up the next.
+            if (visit.reading && now - visit.readingSince >= QUICK_READ_MILLIS) {
+                visit.overtaken = true
+                visit.outdated = true
+            }
+        }
         visit.changedAt = now
         visit.change++
         requestRead(visit)
@@ -392,7 +403,8 @@ internal class AppSession(
      */
     private fun mustBeFresh(visit: Visit): Boolean {
         val now = clock.elapsed()
-        if (visit.confirming || visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
+        visit.confirming?.let { return it }
+        if (visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
         if (now < visit.settledAt + FRESH_AFTER_BACK_MILLIS) return true
         return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + FRESH_EVERY_MILLIS)
     }
@@ -466,7 +478,7 @@ internal class AppSession(
             else -> READ_STEADY_EVERY_MILLIS
         }
         val due = if (atOnce) maxOf(at, now) else maxOf(at, now, maxOf(lastReadAt + every, visit.restUntil))
-        if (visit.reading) {
+        if (visit.reading || visit.pressing) {
             visit.readAgainAt = minOf(visit.readAgainAt ?: due, due)
             return
         }
@@ -481,6 +493,7 @@ internal class AppSession(
     }
 
     private suspend fun read(visit: Visit) {
+        if (visit.pressing) return requestRead(visit)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
         look()
@@ -492,13 +505,15 @@ internal class AppSession(
         val turn = visit.turn
         val page = visit.page
         val fresh = mustBeFresh(visit)
-        visit.confirming = false
+        visit.confirming = null
+        val freshBefore = visit.freshAt
         if (fresh) visit.freshAt = startedAt
         // Android copied the first part a moment ago, when the last read ran out of time.
         val goesOn = visit.read.let { it != null && it.fresh && !it.complete && it.change == change }
         visit.reading = true
         visit.readingSince = startedAt
         visit.outdated = false
+        visit.overtaken = false
         val read = try {
             withContext(readContext) {
                 val began = clock.elapsed()
@@ -522,6 +537,10 @@ internal class AppSession(
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
+        if (visit.overtaken && read.snapshot?.complete != true) {
+            visit.freshAt = freshBefore
+            return requestRead(visit, atOnce = true)
+        }
         // If the window moved or the phone was turned meanwhile, another read has already been asked for.
         if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
             accept(visit, read, here.window.id)
@@ -542,6 +561,7 @@ internal class AppSession(
         }
         if (!seen) {
             visit.failedReads++
+            visit.sections.interrupted()
             // Android doesn't always report that a window can be read again.
             readAgainLater(visit, atMost = if (snapshot == null) Long.MAX_VALUE else UNSEEN_CHECK_MILLIS)
             // One failed read says nothing. After more, what was seen before is too old to act on.
@@ -567,7 +587,8 @@ internal class AppSession(
             visit.sections.update(
                 Sighting(
                     read.detections, read.startedAt, windowId, read.complete, read.hasGaps,
-                    isScreen = snapshot.windowClass != null, endedAt = read.endedAt,
+                    isScreen = snapshot.windowClass != null, endedAt = read.endedAt, fresh = read.fresh,
+                    isFull = snapshot.root.hasAtLeast(REAL_SCREEN_NODES),
                 ),
             ) { section -> arrival(visit, section, read.startedAt) }
             check(visit, read)
@@ -964,7 +985,7 @@ internal class AppSession(
             return requestRead(visit, stay.phoneHomeAgainAt)
         }
         // At worst the Home button opens the app's Home from the page after it, so one recent read is enough. Back can leave too far.
-        if (surelyIn(visit, leave.section, null, scene, justRead, certain = exit != Exit.HOME_BUTTON) == null) return
+        if (surelyIn(visit, leave.section, null, scene, justRead, if (exit == Exit.HOME_BUTTON) Proof.ONE_READ else Proof.SURE_DESPITE_GAPS) == null) return
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
             Exit.BACK -> {
@@ -1022,8 +1043,10 @@ internal class AppSession(
     private fun press(visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, then: (Press) -> Unit) {
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
         visit.tapStands = true
+        visit.pressing = true
         visit.scope.launch {
             val press = withContext(readContext) { attempt("Finding a tab", null) { if (visit.tapStands) phone.find(scene.window, target) else null } }
+            visit.pressing = false
             // Looking for it takes a moment, in which anything can have happened.
             val same = visit === this@AppSession.visit && visit.tapStands &&
                 settingsNow(visit)?.blocks(section) == true && inFront(visit, Look.BEFORE_ACTING) == scene
@@ -1034,6 +1057,7 @@ internal class AppSession(
                     else -> Press.FAILED
                 },
             )
+            visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
         }
     }
 
@@ -1057,28 +1081,43 @@ internal class AppSession(
         }
     }
 
+    /** What it takes before something is pressed. */
+    private enum class Proof {
+        /** For the app's Home button. */
+        ONE_READ,
+        SURE,
+        /** For a page that is never covered, and would stay open for good if something is always missing in it. */
+        SURE_DESPITE_GAPS,
+    }
+
     /**
      * The stay in [section] if the user is certainly still there and the app is in front, so that something may be
-     * pressed. Otherwise null, after asking for whatever would make it certain. If not [certain], one recent read is enough.
+     * pressed. Otherwise null, after asking for whatever would make it certain enough for [proof].
      */
     private fun surelyIn(
-        visit: Visit, section: Section, fallback: Bounds?, scene: Scene.Here, justRead: Boolean, certain: Boolean = true,
+        visit: Visit, section: Section, fallback: Bounds?, scene: Scene.Here, justRead: Boolean, proof: Proof = Proof.SURE,
     ): SectionVisit? {
         val read = visit.read
             ?.takeIf { justRead && it.startedAt >= visit.settledAt }
-        if (read == null || !stillThere(visit, read, section, certain)) {
+        if (read == null || !stillThere(visit, read, section, proof)) {
             // On a slow page that keeps changing it can take long to be sure, or for ever.
             val slow = read != null && (read.hasGaps || clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS)
             showCover(visit, if (slow || section in visit.covered) areaOf(section, fallback) else emptyList(), scene)
             when {
                 read == null -> requestRead(visit, visit.settledAt)
-                // It can stay missing, and another read has already been asked for.
-                read.hasGaps -> Unit
-                // The page only changed while it was read, so one more read makes it certain. A new one can follow at
-                // once if it is quick. Android's copy needs a moment to be another one.
+                // Another read has already been asked for, and what is missing can stay missing.
+                read.hasGaps && (proof == Proof.SURE || !read.complete) -> Unit
+                read.hasGaps && read.detections.any { it.section == section } -> {
+                    val first = visit.sections[section]?.firstFreshFind(after = lastPageStart(visit))
+                    visit.confirming = true
+                    requestRead(visit, first?.let { it + GAPS_CONFIRM_AFTER_MILLIS } ?: clock.elapsed(), atOnce = first != null)
+                }
+                // The page only changed while it was read, so one more read makes it certain. A fresh one can follow at
+                // once if it is quick. Otherwise Android's copy has to do, which needs a moment to follow the page.
                 read.page == visit.page && read.detections.any { it.section == section } -> {
-                    visit.confirming = visit.freshTook <= QUICK_READ_MILLIS
-                    requestRead(visit, clock.elapsed() + if (visit.confirming) 0L else READ_EVERY_MILLIS, atOnce = true)
+                    val quick = visit.freshTook <= QUICK_READ_MILLIS && clock.elapsed() - read.startedAt <= NORMAL_READ_MILLIS
+                    visit.confirming = quick
+                    requestRead(visit, clock.elapsed() + if (quick) 0L else READ_EVERY_MILLIS, atOnce = true)
                 }
                 else -> requestRead(visit)
             }
@@ -1104,23 +1143,34 @@ internal class AppSession(
      * The app may have changed while it was being read, so then the next read has to find the section as well. Waiting
      * for a read without any change would take forever, because a playing video reports one all the time.
      */
-    private fun stillThere(visit: Visit, read: Read, section: Section, certain: Boolean): Boolean {
+    private fun stillThere(visit: Visit, read: Read, section: Section, proof: Proof): Boolean {
         // It may only be remembered, because it is covered.
         if (read.detections.none { it.section == section }) return false
         // On another page, or a while ago, it says nothing about what Back would leave.
         if (read.page != visit.page || clock.elapsed() - read.endedAt >= COVER_LASTS_MILLIS) return false
-        // A gap can hide what makes it something else, such as a video from a message, and can be there every time.
-        if (read.hasGaps) return false
+        // A gap can hide what makes it something else, such as a video from a message. That has no Home button in sight.
+        if (read.hasGaps) when (proof) {
+            Proof.SURE -> return false
+            Proof.ONE_READ -> if (!read.complete) return false
+            // Gaps can be there every time, so it is believed when they don't change what is found.
+            Proof.SURE_DESPITE_GAPS -> {
+                val first = visit.sections[section]?.firstFreshFind(after = lastPageStart(visit)) ?: return false
+                if (!read.complete || !read.fresh || read.startedAt - first < GAPS_CONFIRM_AFTER_MILLIS) return false
+            }
+        }
         if (read.change == visit.change) return true
-        if (!certain) return isRecent(visit, read, section)
+        if (proof == Proof.ONE_READ) return isRecent(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
         if (clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS) {
-            return visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, visit.settledAt, visit.openedAt) >= SURELY_STAYED_MILLIS }
+            return visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, lastPageStart(visit)) >= SURELY_STAYED_MILLIS }
         }
         val before = visit.readBefore ?: return false
-        return before.page == visit.page && before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
+        return before.page == visit.page && before.startedAt >= visit.settledAt && read.startedAt - before.endedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
     }
+
+    /** What was read before this may have been another page. */
+    private fun lastPageStart(visit: Visit) = maxOf(visit.settledAt, visit.openedAt)
 
     // Timers
 
@@ -1199,7 +1249,9 @@ internal class AppSession(
         /** The same after the app's own Home button. */
         const val SETTLE_IN_APP_MILLIS = 400L
         /** When a slow page that never stops changing has shown the section for this long, they are surely still there. */
-        const val SURELY_STAYED_MILLIS = 3_000L
+        const val SURELY_STAYED_MILLIS = 2_400L
+        /** Two reads with gaps this far apart rarely miss the same thing by chance. */
+        const val GAPS_CONFIRM_AFTER_MILLIS = 700L
         /** For someone who is still on the page after everything was pressed. */
         const val PHONE_HOME_AGAIN_MILLIS = 30_000L
         const val FRESH_AFTER_BACK_MILLIS = 2_000L

@@ -170,7 +170,7 @@ class SlowPhoneTest {
             }
             val took = h.clock.elapsed() - from
             // Back has to be certain, and on a page that changes during every slow read that takes a few seconds.
-            val limit = if (home != null) 2 * 200 * millisEach + 500 else 3_500 + 3 * 200 * millisEach
+            val limit = if (home != null) 2 * 200 * millisEach + 500 else 2 * 200 * millisEach + 700
             assertTrue("$millisEach ms each, events: $events, home: $home: $took ms", took <= limit)
         }
     }
@@ -185,7 +185,7 @@ class SlowPhoneTest {
     }
 
     @Test fun `a swipe to a section in the middle of a slow read is noticed soon`() {
-        val limits = mapOf((100 to 100) to 1_500L, (400 to 100) to 3_000L, (400 to 400) to 6_000L, (600 to 100) to 4_000L)
+        val limits = mapOf((100 to 100) to 1_500L, (400 to 100) to 1_500L, (400 to 400) to 2_900L, (600 to 100) to 1_500L)
         val took = mutableListOf<String>()
         var late = false
         for ((sizes, within) in limits) for (home in listOf(HOME_TAB, null)) for (events in listOf(false, true)) for (settled in listOf(false, true)) {
@@ -201,7 +201,7 @@ class SlowPhoneTest {
             }
             val time = h.clock.elapsed() - from
             took += "$sizes home=${home != null} events=$events settled=$settled: $time ms"
-            if (time > if (home != null) within else within + 3_500) late = true
+            if (time > within) late = true
         }
         println("SWIPE\n" + took.joinToString("\n"))
         assertTrue(took.joinToString("\n"), !late)
@@ -264,7 +264,7 @@ class SlowPhoneTest {
                 h.phone.page?.forget(); h.session.onContent(INSTAGRAM); h.pass(50)
             }
             val took = h.clock.elapsed() - from
-            assertTrue("$millisEach ms each, home: $home: $took ms", took <= if (home != null) 4_000 else 8_000)
+            assertTrue("$millisEach ms each, home: $home: $took ms", took <= if (home != null) 4_000 else 6_000)
         }
     }
 
@@ -556,16 +556,16 @@ class SlowPhoneTest {
             assertNull("opened after $after ms", h.cover.firstShownAt)
             assertEquals(0, h.phone.backs)
         }
-        // Back is never pressed on a page with a gap, because what is missing can be what makes it something else.
+        // On a page with a gap Back takes two reads some time apart, both from after the page opened.
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
         h.show(SlowPage(50, 0, hasSection = false, isFeed = true)); h.pass(6_000)
         h.phone.page = SlowPage(50, 0, missing = setOf(20))
-        h.session.onContent(INSTAGRAM); h.pass(0)
+        h.session.onContent(INSTAGRAM); h.pass(500)
         assertEquals(0, h.phone.backs)
-        val reads = h.phone.reads.size
-        h.session.onWindows(fresh = true)
-        while (h.phone.reads.size < reads + 5) h.pass(10)
+        h.session.onWindows(fresh = true); h.play(650)
         assertEquals(0, h.phone.backs)
+        h.play(250)
+        assertEquals(1, h.phone.backs)
         assertTrue("Nor is it covered", h.cover.blank.isEmpty())
     }
 

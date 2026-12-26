@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.ComponentName
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
@@ -123,14 +122,6 @@ internal class AndroidPhone(
 
     override fun ringing(): Boolean = attempt("Checking for a call", otherwise = false) { audio?.mode == AudioManager.MODE_RINGTONE }
 
-    /** When unsure it is, because then Back isn't pressed. */
-    override fun isHome(packageName: String): Boolean = attempt("Finding the home screen", otherwise = true) {
-        if (packageName == service.packageName || packageName == SYSTEM_UI) return true
-        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val launcher = service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
-        launcher?.activityInfo?.packageName == packageName
-    }
-
     override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading? {
         fun top(fresh: Boolean): UiNode? {
             if (fresh) forgetWhatWasRead()
@@ -197,7 +188,6 @@ internal class AndroidPhone(
     companion object {
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
-        private const val SYSTEM_UI = "com.android.systemui"
     }
 }
 

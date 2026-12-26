@@ -115,15 +115,79 @@ class BackTest {
         assertEquals("ringing", 0, ringing.phone.tapsTried.size + ringing.phone.backs + ringing.phone.homes)
     }
 
-    @Test fun `a page with something missing in it is never left`() {
+    @Test fun `a page that always has something missing is left as well`() {
+        for (events in listOf(true, false)) {
+            val h = Harness(blockReels).start()
+            h.open(); h.pass(5_200)
+            h.phone.hasGaps = true
+            h.phone.onTap = { h.show() }
+            h.show(REELS_WITH_HOME); h.pass(0)
+            assertEquals("One read is enough for the Home button", 1, h.phone.homeTaps)
+
+            val back = Harness(blockReels).start()
+            val times = mutableListOf<Long>()
+            back.open(); back.pass(5_200)
+            back.phone.hasGaps = true
+            back.phone.onBack = { times += back.now() }
+            back.phone.onHome = { back.open(LAUNCHER) }
+            val from = back.now()
+            back.show(REELS)
+            if (events) back.play(10_000) else back.pass(10_000)
+            assertEquals("events: $events", listOf(2, 1), listOf(back.phone.backs, back.phone.homes))
+            assertTrue("events: $events: ${times[0] - from} ms", times[0] - from in 700..900)
+            assertTrue(back.phone.freshReads.count { it in from..times[0] } >= 2)
+            assertTrue(back.cover.log.isEmpty())
+        }
+    }
+
+    @Test fun `with something missing, a read in between that is cut short, fails or lacks the page starts the proof over`() {
+        val between = mapOf<String, (Harness) -> Unit>(
+            "cut short" to { it.phone.complete = false },
+            "failed" to { it.phone.readable = false },
+            "lacks it" to { it.phone.sections = emptyList() },
+        )
+        for ((what, happens) in between) {
+            val h = Harness(blockReels).start()
+            h.open(); h.pass(5_200)
+            h.phone.hasGaps = true
+            repeat(10) {
+                h.phone.complete = true; h.phone.readable = true
+                h.show(REELS); h.play(450)
+                happens(h); h.play(300)
+            }
+            assertEquals(what, 0, h.phone.backs + h.phone.homes)
+        }
+    }
+
+    @Test fun `gaps in a read that was cut short never lead to a press`() {
         for (page in listOf(REELS, REELS_WITH_HOME)) {
             val h = Harness(blockReels).start()
-            h.open(); h.pass(5_000)
+            h.open(); h.pass(5_200)
             h.phone.hasGaps = true
+            h.phone.complete = false
             h.show(page); h.play(20_000); h.pass(MINUTE)
             assertEquals(0, h.phone.tapsTried.size + h.phone.backs + h.phone.homes)
-            assertTrue(h.cover.log.isEmpty())
         }
+    }
+
+    @Test fun `going to the page again and again presses the app's Home button each time, and nothing else`() {
+        for (away in listOf(150L, 300L, 700L, 1_400L)) {
+            val h = Harness(blockReels).start()
+            h.phone.sections = listOf(FEED)
+            h.open(); h.pass(5_200)
+            h.phone.onTap = { h.show(FEED) }
+            repeat(30) { h.show(REELS_WITH_HOME); h.play(600); h.play(away) }
+            assertEquals("$away ms", 30, h.phone.homeTaps)
+            assertEquals("$away ms", 0, h.phone.backs + h.phone.homes)
+        }
+    }
+
+    @Test fun `being away gives no new Back`() {
+        val h = Harness(blockReels).start()
+        h.phone.sections = listOf(FEED)
+        h.open(); h.pass(5_200)
+        repeat(14) { h.show(REELS); h.play(1_300); h.show(FEED); h.play(700) }
+        assertEquals(listOf(2, 1), listOf(h.phone.backs, h.phone.homes))
     }
 
     // Back
@@ -204,7 +268,8 @@ class BackTest {
             h.show(REELS_WITH_HOME); h.play(700)
             h.show(); h.play(700)
         }
-        assertEquals(1, h.phone.homeTaps)
+        // It could be another page that isn't known, so the Home button gets two more.
+        assertEquals(3, h.phone.homeTaps)
         assertEquals(2, h.phone.backs)
         assertEquals(1, h.phone.homes)
     }

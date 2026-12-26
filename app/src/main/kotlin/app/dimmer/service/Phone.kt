@@ -12,9 +12,6 @@ internal interface Phone {
 
     fun ringing(): Boolean
 
-    /** The home screen, or a part of Android or Dimmer the user passes through, instead of another app. */
-    fun isHome(packageName: String): Boolean
-
     /** Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. */
     fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading?
 

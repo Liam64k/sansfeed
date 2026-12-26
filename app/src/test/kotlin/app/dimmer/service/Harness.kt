@@ -224,7 +224,6 @@ internal class Harness(
             return (if (look != Look.QUICK) windowsWhenFresh else null) ?: windows
         }
         override fun ringing() = ringing
-        override fun isHome(packageName: String) = packageName == LAUNCHER
         override fun capture(
             window: AppWindow,
             fresh: Boolean,
