@@ -14,7 +14,7 @@ Updated: 26 December 2026, 02:54
 | 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, ringing calls and the leak test pass. Left: waiting cover with Open, TalkBack on the pause and on a cover, refused windows, then removing its test apps | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to 3bce597: no more empty page after choosing Dark or at the start. Left: a recording of that on the phone, then pictures of every screen | subagent | t8-interface |
+| 8 Interface | merged up to 3bce597. A recording on the phone shows no empty page after choosing Dark. Left: pictures of every screen into `docs/screens/` (the run at 02:33 was lost when the virtual phone hung) | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): on Instagram, YouTube, TikTok, Facebook, Snapchat and X every section is covered or left with Back, and other pages stay open. Reddit, Pinterest and Threads are waiting for the phone. Conversation fails only because the check reads an outdated copy of the page once the keyboard is open (likely, a run that proves it is queued) | coordinator | main |
@@ -65,6 +65,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
+- The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 
