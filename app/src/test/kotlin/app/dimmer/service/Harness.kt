@@ -90,6 +90,8 @@ internal class Harness(
         var windowsWhenFresh: List<WindowFacts>? = null
         var call = CallState.NONE
         var sections = listOf<Detection>()
+        /** What Android remembers, when that is out of date. Only a fresh read finds [sections]. */
+        var sectionsRemembered: List<Detection>? = null
         var complete = true
         var screen = ScreenNode(children = List(40) { ScreenNode() })
         var windowClass: String? = "MainActivity"
@@ -120,7 +122,7 @@ internal class Harness(
             if (fresh) freshReads += scheduler.currentTime
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
-            detected = sections
+            detected = sectionsRemembered.takeUnless { fresh } ?: sections
             duringRead()
             return snapshot.takeIf { readable }
         }

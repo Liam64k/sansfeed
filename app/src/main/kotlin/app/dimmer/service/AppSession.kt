@@ -83,8 +83,11 @@ internal class AppSession(
 
         /** Screens read before this may still show what Back is leaving. */
         var settledAt = 0L
-        /** Until then Android's remembered copy of the screen isn't trusted. */
+        /** Until then Android's copy of the screen isn't trusted. */
         var freshUntil = 0L
+        /** When the screen was last read without that copy. */
+        var freshAt = 0L
+        var settledRead: Job? = null
         /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
         var goingHomeUntil = 0L
         var pauseUp = false
@@ -154,6 +157,8 @@ internal class AppSession(
     fun onWindows(fresh: Boolean = false) {
         if (stopped) return
         look(if (fresh) Look.FRESH else Look.QUICK)
+        // Mostly a new page in the same window.
+        if (fresh) visit?.let(::readAfresh)
         // Android sometimes updates its list of windows only after it reports the change.
         if (controlled().isEmpty()) return
         secondLook?.cancel()
@@ -236,7 +241,7 @@ internal class AppSession(
         lastFront = packageName
         usage.open(app)
         count(visit)
-        requestRead(visit)
+        readAfresh(visit)
         // The app may finish drawing before Android starts reporting changes inside it.
         for (wait in FIRST_READS_MILLIS) visit.scope.launch {
             delay(wait)
@@ -274,20 +279,37 @@ internal class AppSession(
             visit.captured = false
             captures.onLeft()
         }
-        if (before.hasKeyboard() != scene.hasKeyboard()) readAfresh(visit)
+        // The keyboard moves the page.
+        if (before.window() != scene.window() || before.hasKeyboard() != scene.hasKeyboard()) readAfresh(visit)
         apply(visit)
         requestRead(visit)
     }
 
+    private fun Scene.window() = (this as? Scene.Here)?.window
+
     private fun Scene.hasKeyboard() = (this as? Scene.Here)?.keyboard != null
 
-    /** The keyboard moves the page, and Android can go on remembering it as it was halfway. */
+    /** Something new is opening. Android can go on remembering it as it was halfway. */
     private fun readAfresh(visit: Visit) {
-        visit.freshUntil = clock.elapsed() + FRESH_AFTER_KEYBOARD_MILLIS
-        visit.scope.launch {
-            delay(KEYBOARD_SETTLES_MILLIS)
+        visit.freshUntil = clock.elapsed() + FRESH_AFTER_OPENING_MILLIS
+        requestRead(visit)
+        visit.settledRead?.cancel()
+        visit.settledRead = visit.scope.launch {
+            delay(PAGE_SETTLES_MILLIS)
             requestRead(visit)
         }
+    }
+
+    /**
+     * Reads normally use the copy that Android keeps and updates with every change it reports. Now and then that copy
+     * is wrong, so it isn't used when something has just opened, when nothing was reported since the last read (it
+     * could only give the same answer) and once every few seconds.
+     */
+    private fun mustBeFresh(visit: Visit): Boolean {
+        val now = clock.elapsed()
+        return now < maxOf(visit.settledAt + FRESH_AFTER_BACK_MILLIS, visit.freshUntil) ||
+            visit.read?.change == visit.change ||
+            now >= visit.freshAt + FRESH_EVERY_MILLIS
     }
 
     private fun updateListening() = listen(
@@ -380,10 +402,11 @@ internal class AppSession(
         val startedAt = clock.elapsed()
         val change = visit.change
         val turn = visit.turn
+        val fresh = mustBeFresh(visit)
+        if (fresh) visit.freshAt = startedAt
         visit.reading = true
         val read = try {
             withContext(readContext) {
-                val fresh = startedAt < maxOf(visit.settledAt + FRESH_AFTER_BACK_MILLIS, visit.freshUntil)
                 phone.capture(here.window, fresh) { isActive }
                     ?.let { shot ->
                         val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
@@ -415,8 +438,9 @@ internal class AppSession(
         val seen = snapshot?.root?.visible == true
         if (!seen) {
             visit.failedReads++
-            // After a few tries, only when Android reports a change.
-            if (visit.failedReads <= AFTER_FAILED_READS_MILLIS.size) requestRead(visit)
+            // After a few tries, only when Android reports a change. An invisible window goes on being checked,
+            // because Android doesn't always report that it can be seen again.
+            if (snapshot != null || visit.failedReads <= AFTER_FAILED_READS_MILLIS.size) requestRead(visit)
             // One failed read says nothing. After more, what was seen before is too old to act on.
             if (visit.failedReads == 1) return
             // It may really be invisible under our own pause.
@@ -427,6 +451,8 @@ internal class AppSession(
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
         visit.stillReads = if (same && seen && read.change == visit.change) visit.stillReads + 1 else 0
+        // Once the changes stop, one more read makes sure. That one is fresh.
+        if (seen && visit.freshAt != read.startedAt) requestRead(visit, read.startedAt + PAGE_SETTLES_MILLIS)
         visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
@@ -864,8 +890,9 @@ internal class AppSession(
         /** How long a screen change after Back may take before the result is judged. */
         const val SETTLE_MILLIS = 600L
         const val FRESH_AFTER_BACK_MILLIS = 2_000L
-        const val KEYBOARD_SETTLES_MILLIS = 600L
-        const val FRESH_AFTER_KEYBOARD_MILLIS = 1_000L
+        const val PAGE_SETTLES_MILLIS = 600L
+        const val FRESH_AFTER_OPENING_MILLIS = 1_000L
+        const val FRESH_EVERY_MILLIS = 5_000L
         /** After this long on another screen, the app didn't open on the section. */
         const val SETTLED_IN_MILLIS = 1_500L
         const val REAL_SCREEN_NODES = 30

@@ -578,7 +578,11 @@ class FinalReviewTest {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
         h.phone.screen = ScreenNode(visible = false)
         h.open(); h.pass(60_000)
-        assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 8)
+        assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 20)
+        // Android can call a window invisible for a long time and never report that it isn't any more.
+        h.phone.screen = ScreenNode(children = List(40) { ScreenNode() })
+        h.phone.sections = listOf(REELS); h.pass(6_000)
+        assertTrue(h.cover.areas.isNotEmpty())
     }
 
     @Test fun `if the app is invisible under the pause of a section, the pause stays`() {
@@ -606,5 +610,65 @@ class FinalReviewTest {
             h.play(2_000)
             assertTrue("Then as usual", freshFrom(later).isEmpty())
         }
+    }
+
+    @Test fun `a new window is read afresh at once and when it has settled`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.play(3_000)
+        val start = h.scheduler.currentTime
+        h.windows(app(INSTAGRAM).copy(id = 77)); h.play(1_500)
+        val fresh = h.phone.freshReads.map { it - start }.filter { it >= 0 }
+        assertTrue("$fresh", fresh.first() <= 400 && fresh.any { it in 500..1_000 })
+        assertEquals("Every read in the first second", h.phone.reads.map { it - start }.filter { it in 0..999 }, fresh.filter { it < 1_000 })
+    }
+
+    @Test fun `a new page in the same window is read afresh`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.play(4_000)
+        val start = h.scheduler.currentTime
+        h.session.onWindows(fresh = true); h.play(1_500)
+        val fresh = h.phone.freshReads.map { it - start }.filter { it >= 0 }
+        assertTrue("$fresh", fresh.first() <= 400 && fresh.any { it in 500..1_000 })
+    }
+
+    @Test fun `a section that Android's copy lacks is found once the screen is still, and then reading stops`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.play(3_000)
+        h.phone.onBack = { h.phone.sections = emptyList() }
+        h.phone.sectionsRemembered = emptyList()
+        h.show(REELS); h.pass(1_500)
+        assertEquals(1, h.phone.backs)
+        h.pass(5_000)
+        val before = h.phone.reads.size
+        h.pass(60_000)
+        assertEquals(before, h.phone.reads.size)
+    }
+
+    @Test fun `while a cover is over a still screen, no read uses Android's copy`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.pass(10_000)
+        val start = h.scheduler.currentTime
+        h.pass(30_000)
+        val reads = h.phone.reads.filter { it > start }
+        assertTrue(reads.isNotEmpty())
+        assertEquals(reads, h.phone.freshReads.filter { it > start })
+        h.phone.sectionsRemembered = listOf(EXPLORE)
+        h.phone.sections = emptyList(); h.pass(8_000)
+        assertTrue("The section was gone without an event", h.cover.areas.isEmpty())
+    }
+
+    @Test fun `a stream of changes is read from Android's copy, with a fresh read every few seconds`() {
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.play(5_000)
+        val start = h.scheduler.currentTime
+        h.play(30_000)
+        val fresh = h.phone.freshReads.count { it > start }
+        val all = h.phone.reads.count { it > start }
+        assertTrue("$fresh of $all", all >= 50 && fresh in 5..7)
+        h.phone.onBack = { h.phone.sections = emptyList() }
+        h.phone.sectionsRemembered = emptyList()
+        h.phone.sections = listOf(REELS); h.play(6_000)
+        assertEquals("Found although the copy never shows it", 1, h.phone.backs)
     }
 }
