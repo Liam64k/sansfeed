@@ -35,10 +35,10 @@ After a bug with slow phones and its fix (4f8bf36), Codex reviewed all changes t
 
 | Finding | State |
 |---|---|
-| One slow read turns fresh reads off for the rest of the visit | being fixed |
-| Window checks throw away the progress of a slow read | being fixed |
-| A page read only in part counts as proof that a section wasn't there | being fixed |
-| One missing page after hidden ones ends the checking | being fixed |
+| One slow read turns fresh reads off for the rest of the visit | fixed in 459e3c0, not merged yet |
+| Window checks throw away the progress of a slow read | fixed in 459e3c0, not merged yet |
+| A page read only in part counts as proof that a section wasn't there | partly fixed in 459e3c0, rest see below |
+| One missing page after hidden ones ends the checking | fixed in 459e3c0, not merged yet |
 
 ## Limits, unlocks, greyscale and storage, reviewed again
 
@@ -50,4 +50,23 @@ Codex, on 928d836: `D:/AndroidDev/research/limits-late-review.md`. All five find
 | A ringing call over a grey app leaves the call screen grey | fixed in 2f45461 |
 | A time zone change can move up to a minute of use to another day | fixed in 15448eb |
 | While the phone rings, used time isn't saved every minute | fixed in 0cf83a9 |
-| Add apps shows old starting settings after an Undo | being fixed |
+| Add apps shows old starting settings after an Undo | fixed in 1084048 |
+
+### Third review of the reading, on 459e3c0
+
+`D:/AndroidDev/research/reading-final-review.md`. Finding 1 was checked in the code by the coordinator; it is in every version so far.
+
+| Finding | Decision |
+|---|---|
+| 1. No shipped rule works on a page with one withheld element or more than 600 | accepted, first |
+| 2. Back can land on a page opened during a slow read | accepted |
+| 3. A slow first read can make an app opened on Reels look like a visit from inside | accepted |
+| 4. A window without a known owner is given up after three tries | accepted |
+| 5. The 5 s limit doesn't cover the whole read | accepted |
+| 6. Fresh reads can be 24 to 30 s apart on a slow page | accepted |
+| 7. Visible outdated elements on Android 10 to 12 | known gap |
+| 8. The last look after opening comes after 1 s | accepted |
+| 9. A busy main thread makes old evidence look new | accepted |
+| 10. Loading settings, unlocks and used time delays a block | only the used time |
+| 11. A slow page with a playing video is read without a rest | accepted |
+| 12. An incomplete read can end a visit | accepted |

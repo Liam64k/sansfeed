@@ -222,14 +222,17 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             )
         }
         composable(Route.ADD) { entry ->
-            // The list stays as it is while the page slides away after adding.
-            val before = remember { s }
+            // Apps leave the list once they are saved. The ones just added stay while the page slides away.
+            var added by remember { mutableStateOf(emptySet<SocialApp>()) }
+            val open = s.copy(apps = s.apps - added)
+            // Undo can bring back an app that was picked here.
+            val free = picked - open.apps.keys
             PickAppsScreen(
-                apps = pickLines(before, facts, support),
-                picked = picked,
+                apps = pickLines(open, facts, support),
+                picked = free,
                 settingUp = false,
                 onToggle = toggle,
-                onDone = { model.addApps(entry.id, picked) },
+                onDone = { added = free; model.addApps(entry.id, free) },
                 onBack = { leave(entry.id) },
             )
         }

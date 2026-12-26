@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 04:31
+Updated: 26 December 2026, 05:26
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,16 +10,17 @@ Updated: 26 December 2026, 04:31
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 4f8bf36. Codex found four more ways a section can stay open (`D:\AndroidDev\research\reading-review.md`). In work, not committed yet: a slow page is read once to its end, for up to 5 s, and what is found on the way is acted on every 400 ms. 1842e9f is still the last version without this kind of bug | subagent | t4-service |
-| 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
+| 4 Watcher service | bbaca1e on t4-service, not merged; its agent reports 451 app tests passing. One element that Android withholds, or a page of over 600 elements, used to stop all blocking on that page (still so on `main`). Now pages may have 3,000 elements and gaps. Measured on the virtual phone in the launcher, Settings, YouTube, Chrome and Play Store: 14 to 92 elements, nothing withheld, but only small pages. Public dumps of Instagram and TikTok: at most 347 elements; dumps leave out withheld ones. Also fixed: ten of twelve findings of the last reading review. Left: Codex's check of this version, live runs, and why the first cover or pause is slow | subagent, Codex | t4-service |
+| 5 Overlays | done, merged up to fd6d822. Real app end to end on 8821c4a, debug build, virtual phone, with a practice app: one pause when opening on Shorts, two when opening on Home first; whole-app greyscale on and off again; "Pause everything" stops both and they come back; the daily limit pause came about 20.6 s after the page was drawn with 20 s left, and still worked after Dimmer was killed on the way. Release build, five cold starts: 0.6 to 1.1 s. Left: 5-minute Shorts unlock and "Only in short videos" (both wait for the reading fixes) | waiting | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to ca4114d: licences page, same words for times on the pause, unused code removed. Left: new pictures in the same status bar | subagent | t8-interface |
+| 8 Interface | merged up to d58cab7, all 34 screens have pictures in `docs/screens/`. Left on the phone: ScreensTest and the test for Add apps after an Undo, a walk through the app | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | Normal pass on e61fb25: everything passes on all nine, except the Facebook message page while the keyboard is open, where the check was too strict (corrected). Slowed-down pass on that version, three apps: **a section stays open for at least 10 s when the app opens straight on it** (Instagram Reels, YouTube Shorts, TikTok feed); every later section was blocked. Kept in `D:\AndroidDev\research\slow-before.txt` to compare with. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. Four are fixed and merged (0cf83a9, PC tests only), one is being fixed in t8-interface. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
-| 13 Release version and README | started 04:03. Installs the release APK, sets it up through its own screens, tests blocking in a shrunk build, writes `README.md` | subagent | t13-release |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
+| 13 Release version and README | in work, third turn on the phone since 05:18, nothing committed yet | subagent | t13-release |
+| 14 Untidy pages | merged, tests only. On upright phones of three sizes, with gestures or buttons, with up to 2,500 extra elements and other odd layouts, every rule still finds its section and nothing else | done | main |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
@@ -56,6 +57,8 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
+- Speed on the busy virtual phone, debug build: a pause showed 0.9 to 5.9 s after the app came to the front, and the app can be used until then. When a limit ran out during use, the pause took 1.5 s to be drawn. After leaving an app the screen took 6 to 13 s to lose its grey. Real phones not measured.
+- Used time is saved once a minute. If Android kills Dimmer, up to a minute of use plus the restart isn't counted (about 15 s in the test).
 - Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
@@ -67,9 +70,12 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
+- Android on the virtual phone killed and restarted itself at 04:42: its window manager had hung for 61 s in its own screen capture, with all processors kept busy by the slowed-down test. No Dimmer code in the stacks that were read. The phone was restarted at 04:54.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
 - While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
+- In landscape, on an unfolded phone or in split screen, with bars above and below, some rules can miss their section, because they expect a part of the page to fill a share of the window: home feeds of YouTube, X, TikTok, Reddit and Pinterest, and Facebook Reels. Seen with made-up pages only.
+- If an app wraps its tabs in one more container, the YouTube home and X home rules stop matching. The rules file then needs an update.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 
