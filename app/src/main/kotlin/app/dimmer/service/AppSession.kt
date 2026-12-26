@@ -665,7 +665,11 @@ internal class AppSession(
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
         val pages = visit.sections[section]?.pages.orEmpty()
         if (read.detections.any { it.section.kind == SectionKind.PAGE && it.section !in pages }) return true
-        return (read.fresh || visit.readBefore?.fresh == true) && visit.readBefore.lacks(section) && !isSamePage(visit, read, section)
+        val before = visit.readBefore ?: return false
+        if (!before.lacks(section)) return false
+        // The page has come to rest without it.
+        if (read.fresh && before.fresh && isUnchanged(visit, before) && isUnchanged(visit, read)) return true
+        return (read.fresh || before.fresh) && !isSamePage(visit, read, section)
     }
 
     /** A feed can look like something unknown while it scrolls, although it is still there. */

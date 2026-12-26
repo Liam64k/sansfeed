@@ -11,10 +11,13 @@ internal fun ScreenSnapshot.landmarks(): Set<String> = buildSet {
     while (waiting.isNotEmpty()) {
         val node = waiting.removeLast()
         if (!node.visible) continue
-        if (node.bounds.fillsMostOf(window)) node.viewId?.let(::add)
+        if (node.bounds.fillsMostOf(window)) node.viewId?.takeUnless { it in IN_EVERY_WINDOW }?.let(::add)
         waiting += node.children
     }
 }
+
+/** The frames that Android itself puts around every page. */
+private val IN_EVERY_WINDOW = setOf("content", "action_bar_root", "decor_content_parent")
 
 internal fun Bounds.fillsMostOf(window: Bounds) = window.shareIn(within(window)) > 0.5
 

@@ -197,6 +197,7 @@ class BlankFeedTest {
             "reads of 400 ms" to (goesAfter(feedPage, chats) { phone.readTakes = 400 } to 800L),
             "only shared landmarks, another one here" to (goesAfter(pageWith("layout"), chats) to 400L),
             "only shared landmarks, seen elsewhere before" to (goesAfter(pageWith("layout"), pageWith("layout"), elsewhereFirst = true) to 400L),
+            "only the frame that Android puts around every page" to (goesAfter(pageWith("content"), pageWith("content")) to 400L),
             "Android remembers the feed" to (goesAfter(feedPage, chats) { rememberFeed() } to 600L),
         )
         println("TAB " + times.map { (what, time) -> "$what: ${time.first}" })
