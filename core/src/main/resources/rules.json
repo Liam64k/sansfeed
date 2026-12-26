@@ -218,7 +218,7 @@
             "action_bar_title_view opens a menu in its own window, context_menu_options_list with two context_menu_item, Following above Favorites: screen dumps of 447.0.0.55.81 and 456.1.0.56.78 in nudge and app-blocker, tried on a phone by the second",
             "title_logo_chevron_container or text_title_chevron_container inside the element to press: the same, 453.0.0.57.79 and 459.1.0.56.68",
             "Following is a page of its own with a Back button and without sticky_header_list, so the rule stops matching there: the same",
-            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so the check for Following only works where it is a label too"
+            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so Dimmer reads the text of this one element"
           ],
           "rules": [
             {
