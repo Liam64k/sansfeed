@@ -8,8 +8,7 @@ internal interface Phone {
     /** The screen is on and unlocked. */
     fun usable(): Boolean
 
-    /** [fresh] skips anything remembered, for a last look before acting. */
-    fun windows(fresh: Boolean = false): List<WindowFacts>
+    fun windows(look: Look = Look.QUICK): List<WindowFacts>
 
     fun call(): CallState
 
@@ -20,12 +19,15 @@ internal interface Phone {
     fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot?
 
     /** The visit has ended, so nothing remembered about the app's screen may be used again. */
-    fun forgetScreen()
+    fun forgetScreen(packageName: String)
 
     fun back()
     fun home()
     fun listen(level: Listening)
 }
+
+/** How much a list of windows may rely on what Android remembers in this process. */
+internal enum class Look { QUICK, FRESH, BEFORE_ACTING }
 
 /** What Android should tell the service about. */
 internal enum class Listening {

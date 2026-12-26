@@ -55,12 +55,12 @@ class SnapshotReaderTest {
         assertFalse(read(Node("root", List(600) { Node() })).complete)
     }
 
-    @Test fun `it stops at 40 levels`() {
+    @Test fun `it stops at 60 levels`() {
         fun deep(levels: Int): Node = if (levels == 1) Node() else Node(children = listOf(deep(levels - 1)))
-        assertTrue(read(deep(40)).complete)
-        val shot = read(deep(41))
+        assertTrue(read(deep(60)).complete)
+        val shot = read(deep(61))
         assertFalse(shot.complete)
-        assertEquals(40, shot.root.levels())
+        assertEquals(60, shot.root.levels())
     }
 
     @Test fun `a missing element, a slow app and a cancelled read are incomplete`() {

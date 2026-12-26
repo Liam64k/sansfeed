@@ -32,11 +32,22 @@ class ScreenNameTest {
 
     @Test fun `it is forgotten when the visit ends`() {
         name.onWindowEvent(1, INSTAGRAM, "MainActivity")
-        name.forget()
+        name.forget(YOUTUBE)
+        assertEquals("Not the app that was left", "MainActivity", name.of(window(1)))
+        name.forget(INSTAGRAM)
         assertNull(name.of(window(1)))
         val h = Harness().start()
         h.open(); h.open(LAUNCHER)
-        assertEquals(1, h.phone.log.count { it == "forget" })
+        assertEquals(1, h.phone.log.count { it == "forget $INSTAGRAM" })
+    }
+
+    @Test fun `it is forgotten when its window closes, but not before the window is listed`() {
+        name.onWindowEvent(1, INSTAGRAM, "StoryActivity")
+        name.onWindows(listOf(8))
+        assertEquals("The event came first", "StoryActivity", name.of(window(1)))
+        name.onWindows(listOf(1, 8))
+        name.onWindows(listOf(8))
+        assertNull(name.of(window(1)))
     }
 
     @Test fun `events without a window or a class are ignored`() {

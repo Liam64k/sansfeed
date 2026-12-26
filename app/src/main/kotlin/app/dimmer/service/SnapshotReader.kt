@@ -29,7 +29,7 @@ internal interface UiNode {
 internal class SnapshotReader(
     private val now: () -> Long,
     private val maxNodes: Int = 600,
-    private val maxLevels: Int = 40,
+    private val maxLevels: Int = 60,
     /** An app that is slow to answer must not hold up the next read. */
     private val maxMillis: Long = 400,
 ) {

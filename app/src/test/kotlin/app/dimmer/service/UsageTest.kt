@@ -110,6 +110,17 @@ class UsageTest {
         assertEquals(30_000L, h.usage.on("2026-03-10"))
     }
 
+    @Test fun `a limit that is almost reached doesn't keep the phone busy while no time is counted`() {
+        val h = Harness(quarterHour).start()
+        h.open(); h.pass(15 * MINUTE - 20)
+        h.windows(shade(), app(INSTAGRAM, focused = false))
+        val decisions = h.decisions
+        h.pass(10_000)
+        assertTrue("${h.decisions - decisions}", h.decisions - decisions <= 11)
+        h.open(); h.pass(50)
+        assertNotNull(h.pause.showing)
+    }
+
     @Test fun `midnight splits the time and starts a new day`() {
         val h = Harness(startAt = "2026-03-10T23:59:30").start()
         h.open(); h.pass(50_000)

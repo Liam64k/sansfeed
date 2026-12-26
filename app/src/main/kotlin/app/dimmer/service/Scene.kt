@@ -44,7 +44,7 @@ internal object SceneReader {
                 ?: apps.firstOrNull { it.packageName in controlled }
             return when {
                 behind != null && !behind.isUnder(focus) -> behind.here(windows, Standing.BESIDE)
-                current != null && (behind?.packageName == current || focus.packageName in DIALOG_PACKAGES) -> Scene.Behind
+                current != null && (behind?.packageName == current || focus.mayBeDialog()) -> Scene.Behind
                 else -> Scene.Away(focus.packageName)
             }
         }
@@ -52,7 +52,7 @@ internal object SceneReader {
         // Something without an app has the focus: the pause screen, the shade, or nothing during a switch.
         val mine = apps.firstOrNull { it.packageName == current && current in controlled }
             ?: apps.firstOrNull { it.packageName in controlled }
-            ?: return if (current != null && apps.first().packageName in DIALOG_PACKAGES) Scene.Behind
+            ?: return if (current != null && apps.first().mayBeDialog()) Scene.Behind
             else Scene.Away(apps.first().packageName)
         val above = apps.firstOrNull { it.layer > mine.layer && it.packageName != mine.packageName && mine.isUnder(it) }
         return when {
@@ -63,6 +63,9 @@ internal object SceneReader {
             else -> mine.here(windows, Standing.UNDER_SYSTEM)
         }
     }
+
+    /** Android doesn't always know yet whose window it is. Until it does nothing may be done, but nobody has left. */
+    private fun WindowFacts.mayBeDialog() = packageName == null || packageName in DIALOG_PACKAGES
 
     private fun WindowFacts.here(windows: List<WindowFacts>, standing: Standing, focused: Boolean = false) = Scene.Here(
         AppWindow(id, packageName!!, bounds),

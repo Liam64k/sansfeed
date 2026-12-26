@@ -27,6 +27,10 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
     private val reader = SnapshotReader(SystemClock::elapsedRealtime)
     private val versions = ConcurrentHashMap<String, String>()
 
+    private val createdAt = SystemClock.elapsedRealtime()
+    private var askAgainAt = 0L
+    private var level = Listening.NOTHING
+
     /** Which app a window belongs to never changes, so other apps are asked at most once, and only for their name. */
     private val windowOwners = mutableMapOf<Int, String>()
 
@@ -41,7 +45,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         if (SocialApp.fromPackage(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
 
-    override fun forgetScreen() = screen.forget()
+    override fun forgetScreen(packageName: String) = screen.forget(packageName)
 
     private fun isActivity(packageName: String, className: String): Boolean = try {
         service.packageManager.getActivityInfo(ComponentName(packageName, className), 0)
@@ -56,9 +60,16 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         windowOwners[windowId] = packageName
     }
 
-    override fun windows(fresh: Boolean): List<WindowFacts> {
-        if (fresh) forgetWhatWasRead()
-        return service.windows.map { window ->
+    override fun windows(look: Look): List<WindowFacts> {
+        when {
+            look == Look.QUICK -> Unit
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> forgetWhatWasRead()
+            // Setting the same info again also clears what is remembered. It is too much work for every look.
+            look == Look.BEFORE_ACTING -> service.serviceInfo?.let { service.serviceInfo = it }
+        }
+        val windows = service.windows
+        screen.onWindows(windows.map { it.id })
+        return windows.map { window ->
             val kind = when (window.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APP
                 AccessibilityWindowInfo.TYPE_INPUT_METHOD -> WindowKind.KEYBOARD
@@ -80,13 +91,29 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
 
     private fun ownerOf(window: AccessibilityWindowInfo): String? {
         windowOwners[window.id]?.let { return it }
-        val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val now = SystemClock.elapsedRealtime()
+        // An app that doesn't answer holds up the main thread, so it isn't asked again right away.
+        if (now < askAgainAt) return null
+        val root = when {
             // Only the top element: the rest of this app is none of our business.
-            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)
-        } else {
-            window.root
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS).also { if (level != Listening.SCREEN) keepNothing() }
+            // Android 12 and older hand over what is inside as well. The event that names the app follows shortly,
+            // except for the app that was already open when the service started.
+            now - createdAt < FIRST_LOOKS_MILLIS -> window.root
+            else -> return null
         }
-        return root?.packageName?.toString()?.also { rememberOwner(window.id, it) }
+        val owner = root?.packageName?.toString()
+        if (owner == null) askAgainAt = SystemClock.elapsedRealtime() + ASK_AGAIN_MILLIS else rememberOwner(window.id, owner)
+        return owner
+    }
+
+    /**
+     * While Android keeps a copy of elements for this process it also sends it every app's changes, typing included,
+     * whatever [listen] asked for. Only possible to turn off since Android 13.
+     */
+    private fun keepNothing() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.setCacheEnabled(false)
     }
 
     override fun call(): CallState = when (audio?.mode) {
@@ -138,6 +165,12 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
             Listening.SCREEN -> WINDOW_EVENTS or SCREEN_EVENTS
         }
         service.serviceInfo = info
+        this.level = level
+        if (level != Listening.SCREEN) {
+            keepNothing()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            service.setCacheEnabled(true)
+        }
     }
 
     companion object {
@@ -145,6 +178,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MOST_OWNERS = 64
+        private const val ASK_AGAIN_MILLIS = 2_000L
+        private const val FIRST_LOOKS_MILLIS = 5_000L
     }
 }
 

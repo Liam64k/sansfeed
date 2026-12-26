@@ -91,6 +91,8 @@ internal class Harness(
         var call = CallState.NONE
         var sections = listOf<Detection>()
         var complete = true
+        var screen = ScreenNode(children = List(40) { ScreenNode() })
+        var windowClass: String? = "MainActivity"
         var readable = true
         var level = Listening.NOTHING
         var windowLooks = 0
@@ -102,9 +104,9 @@ internal class Harness(
         val homes get() = log.count { it == "home" }
 
         override fun usable() = usable
-        override fun windows(fresh: Boolean): List<WindowFacts> {
+        override fun windows(look: Look): List<WindowFacts> {
             windowLooks++
-            val real = (if (fresh) windowsWhenFresh else null) ?: windows
+            val real = (if (look != Look.QUICK) windowsWhenFresh else null) ?: windows
             if (pause.showing == null) return real
             return listOf(ownOverlay()) + real.map { it.copy(focused = false) }
         }
@@ -112,12 +114,12 @@ internal class Harness(
         override fun isHome(packageName: String) = packageName == LAUNCHER
         override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
             reads += scheduler.currentTime
-            val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete, ScreenNode())
+            val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete, screen, windowClass)
             detected = sections
             duringRead()
             return snapshot.takeIf { readable }
         }
-        override fun forgetScreen() { log += "forget" }
+        override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         override fun back() { log += "back"; onBack() }
         override fun home() { log += "home"; onHome() }
         override fun listen(level: Listening) { this.level = level }
@@ -232,6 +234,7 @@ internal class Harness(
     val notices = mutableListOf<Section>()
     var detected = listOf<Detection>()
     var detectorFails = false
+    var decisions = 0
     val settings = MutableStateFlow(
         DimmerSettings(mapOf(SocialApp.INSTAGRAM to settings) + others, accessibilityConsent = true),
     )
@@ -246,7 +249,8 @@ internal class Harness(
         override val unlocks get() = this@Harness.unlocks
         override val greyscale get() = grey
         override val detector = SectionDetector { if (detectorFails) error("bad rule") else detected }
-        override val engine = DefaultDecisionEngine()
+        private val real = DefaultDecisionEngine()
+        override val engine = app.dimmer.core.engine.DecisionEngine { decisions++; real.decide(it) }
     }
 
     var session = newSession()

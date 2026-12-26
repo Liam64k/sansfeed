@@ -22,8 +22,11 @@ class SceneReaderTest {
         assertEquals(Scene.Away(CHROME), read(app(CHROME), current = null))
     }
 
-    @Test fun `an unknown window in front is not the app`() {
-        assertEquals(Scene.Away(null), read(WindowFacts(5, WindowKind.APP, null, SCREEN, 1, focused = true)))
+    @Test fun `an unknown window in front holds everything until Android names it`() {
+        val unknown = WindowFacts(5, WindowKind.APP, null, SCREEN, 1, focused = true)
+        assertEquals(Scene.Behind, read(unknown))
+        assertEquals(Scene.Away(null), read(unknown, current = null))
+        assertEquals(Scene.Behind, read(ownOverlay(), unknown.copy(focused = false)))
     }
 
     @Test fun `still listed under another app during a switch is behind, not in front`() {

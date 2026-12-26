@@ -14,6 +14,7 @@ import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +56,6 @@ internal class AppSession(
     }
 
     private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromAnotherApp: Boolean) {
-        val startedAt = clock.elapsed()
         val scope = CoroutineScope(this@AppSession.scope.coroutineContext + SupervisorJob(this@AppSession.scope.coroutineContext.job))
         val sections = SectionVisits()
 
@@ -73,6 +73,11 @@ internal class AppSession(
         /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
         var goingHomeUntil = 0L
         var pauseUp = false
+        var call = CallState.NONE
+        /** What the cover hides now. */
+        var covered = emptySet<Section>()
+        /** When a screen without this section was first seen, so there is something to go back to. */
+        val seenWithout = mutableMapOf<Section, Long>()
         var wake: Job? = null
     }
 
@@ -123,13 +128,13 @@ internal class AppSession(
 
     /** A window opened, closed, moved or got the focus, or the screen went on or off. Never delayed. */
     fun onWindows(fresh: Boolean = false) {
-        look(fresh)
+        look(if (fresh) Look.FRESH else Look.QUICK)
         // Android sometimes updates its list of windows only after it reports the change.
         if (controlled().isEmpty()) return
         secondLook?.cancel()
         secondLook = scope.launch {
             delay(SECOND_LOOK_MILLIS)
-            look(fresh = true)
+            look(Look.FRESH)
         }
     }
 
@@ -142,7 +147,7 @@ internal class AppSession(
     fun onScreenChanged() {
         visit?.let {
             it.read = null
-            overlays.cover.hide()
+            hideCover(it)
             requestRead(it)
         }
         onWindows(fresh = true)
@@ -161,14 +166,14 @@ internal class AppSession(
         return settings.apps.keys.flatMapTo(mutableSetOf()) { it.packages }
     }
 
-    private fun scene(fresh: Boolean): Scene {
+    private fun scene(look: Look): Scene {
         val controlled = controlled()
         if (controlled.isEmpty() || !phone.usable()) return Scene.Away(null)
-        return SceneReader.read(phone.windows(fresh), controlled, visit?.packageName)
+        return SceneReader.read(phone.windows(look), controlled, visit?.packageName)
     }
 
-    private fun look(fresh: Boolean = false) {
-        val scene = scene(fresh)
+    private fun look(look: Look = Look.QUICK) {
+        val scene = scene(look)
         val current = visit
         when {
             scene is Scene.Away -> {
@@ -209,18 +214,18 @@ internal class AppSession(
         overlays.hideNotice()
         setGrey(false)
         usage.close()
-        phone.forgetScreen()
+        phone.forgetScreen(ended.packageName)
         captures.onLeft()
     }
 
     private fun update(visit: Visit, scene: Scene) {
         val before = visit.scene
         val pauseGone = visit.pauseUp && overlays.pause.showing == null
-        if (before == scene && !pauseGone) return
+        if (before == scene && !pauseGone && visit.call == phone.call()) return
         visit.scene = scene
         if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
             visit.read = null
-            overlays.cover.hide()
+            hideCover(visit)
         }
         apply(visit)
         requestRead(visit)
@@ -323,11 +328,11 @@ internal class AppSession(
         val again = visit.readAgainAt
         visit.readAgainAt = null
         // If the window moved meanwhile, look() has already asked for another read.
-        if ((visit.scene as? Scene.Here)?.window == here.window && needsScreen(visit)) accept(visit, read, startedAt)
+        if ((visit.scene as? Scene.Here)?.window == here.window && needsScreen(visit)) accept(visit, read, startedAt, here.window.id)
         if (again != null) requestRead(visit, again)
     }
 
-    private fun accept(visit: Visit, result: Read?, startedAt: Long) {
+    private fun accept(visit: Visit, result: Read?, startedAt: Long, windowId: Int) {
         if (result == null) {
             visit.failedReads++
             requestRead(visit, clock.elapsed() + RETRY_READ_MILLIS)
@@ -340,20 +345,53 @@ internal class AppSession(
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
         visit.read = read
-        val arriving = visit.fromAnotherApp && startedAt - visit.startedAt < ARRIVAL_MILLIS
-        visit.sections.update(read.detections, read.complete, startedAt, fromAnotherApp = arriving)
-        result?.snapshot?.let { captures.onCapture(it, read.detections) }
+        val snapshot = result?.snapshot
+        if (snapshot != null) {
+            visit.sections.update(
+                Sighting(read.detections, startedAt, windowId, read.complete, isScreen = snapshot.windowClass != null),
+            ) { section -> arrival(visit, section, startedAt) }
+            // A start screen with a logo isn't a place to go back to.
+            if (snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
+                val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
+                missing.forEach { visit.seenWithout.putIfAbsent(it, startedAt) }
+            }
+        }
+        snapshot?.let { captures.onCapture(it, read.detections) }
         apply(visit, justRead = true)
     }
 
-    /** What is on screen, including the paused section when the detector loses it for a moment behind the pause. */
+    private fun arrival(visit: Visit, section: Section, now: Long): Arrival {
+        val elsewhereSince = visit.seenWithout[section]
+        return when {
+            elsewhereSince != null && now - elsewhereSince >= SETTLED_IN_MILLIS -> Arrival.INSIDE
+            visit.fromAnotherApp -> Arrival.LINK
+            else -> Arrival.OPENED
+        }
+    }
+
+    private fun ScreenNode.hasAtLeast(count: Int): Boolean {
+        var left = count
+        fun ScreenNode.visit(): Boolean = --left <= 0 || children.any { it.visit() }
+        return visit()
+    }
+
+    /** What is on screen, including a paused or covered section that the detector loses for a moment. */
     private fun detections(visit: Visit): List<Detection> {
-        val read = visit.read?.detections.orEmpty()
-        val paused = (overlays.pause.showing?.target as? Target.Part)?.section ?: return read
-        if (read.any { it.section == paused }) return read
-        val stay = visit.sections[paused]?.takeUnless { it.isOver(clock.elapsed()) } ?: return read
-        requestRead(visit, clock.elapsed() + SectionVisit.GONE_MILLIS)
-        return read + stay.detection
+        val now = clock.elapsed()
+        val found = visit.read?.detections.orEmpty().associateByTo(linkedMapOf()) { it.section }
+        for (section in visit.covered) {
+            val stay = visit.sections[section] ?: continue
+            if (found[section]?.region?.isEmpty == false || now - stay.regionAt >= COVER_LASTS_MILLIS) continue
+            found[section] = stay.detection.copy(region = stay.region)
+        }
+        val paused = (overlays.pause.showing?.target as? Target.Part)?.section
+        if (paused != null && paused !in found) {
+            visit.sections[paused]?.takeUnless { it.isOver(now) }?.let {
+                found[paused] = it.detection
+                requestRead(visit, now + SectionVisit.GONE_MILLIS)
+            }
+        }
+        return found.values.toList()
     }
 
     // Carrying out decisions
@@ -381,16 +419,17 @@ internal class AppSession(
         if (scene is Scene.Here && call != CallState.RINGING) {
             when (scene.standing) {
                 Standing.IN_FRONT -> carryOut(visit, wanted, scene, justRead)
-                Standing.BESIDE -> besideAnotherApp(wanted, scene)
+                Standing.BESIDE -> besideAnotherApp(visit, wanted, scene)
                 Standing.UNDER_SYSTEM -> underSystem(visit, wanted)
             }
         } else if (scene == Scene.Unclear && call != CallState.RINGING) {
             underSystem(visit, wanted)
         } else {
-            hideOverlays()
+            hideOverlays(visit)
         }
         if (visit !== this.visit) return
 
+        visit.call = call
         visit.pauseUp = overlays.pause.showing != null
         count(visit)
         wakeAt(visit, decision.recheckAtMillis, call)
@@ -404,41 +443,46 @@ internal class AppSession(
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) {
         when (wanted) {
-            Wanted.Nothing -> hideOverlays()
+            Wanted.Nothing -> hideOverlays(visit)
             is Wanted.Pause -> {
-                overlays.cover.hide()
+                hideCover(visit)
                 showPause(visit, wanted.request)
             }
             is Wanted.Cover -> {
                 overlays.pause.hide()
-                showCover(wanted.areas, scene)
+                showCover(visit, wanted.areas, scene)
             }
             is Wanted.Back -> {
-                hideOverlays()
+                hideOverlays(visit)
                 goBack(visit, wanted, scene, justRead)
             }
         }
     }
 
     /** The other half of a split screen is in use. Only the area inside this app may be touched. */
-    private fun besideAnotherApp(wanted: Wanted, scene: Scene.Here) {
+    private fun besideAnotherApp(visit: Visit, wanted: Wanted, scene: Scene.Here) {
         overlays.pause.hide()
         when (wanted) {
-            is Wanted.Cover -> showCover(wanted.areas, scene)
-            is Wanted.Back -> showCover(listOfNotNull(wanted.fallback?.let { CoverArea(wanted.section, it) }), scene)
-            else -> overlays.cover.hide()
+            is Wanted.Cover -> showCover(visit, wanted.areas, scene)
+            is Wanted.Back -> showCover(visit, listOfNotNull(wanted.fallback?.let { CoverArea(wanted.section, it) }), scene)
+            else -> hideCover(visit)
         }
     }
 
     /** Nothing new appears over the notification shade, but a pause that is already up stays. */
     private fun underSystem(visit: Visit, wanted: Wanted) {
-        overlays.cover.hide()
+        hideCover(visit)
         if (overlays.pause.showing == null) return
         if (wanted is Wanted.Pause) showPause(visit, wanted.request) else overlays.pause.hide()
     }
 
-    private fun hideOverlays() {
+    private fun hideOverlays(visit: Visit) {
         overlays.pause.hide()
+        hideCover(visit)
+    }
+
+    private fun hideCover(visit: Visit) {
+        visit.covered = emptySet()
         overlays.cover.hide()
     }
 
@@ -451,14 +495,24 @@ internal class AppSession(
         overlays.pause.show(request, onUnlock = { onUnlock(visit, request) }, onLeave = { onLeave(visit, request) })
     }
 
-    private fun showCover(areas: List<CoverArea>, scene: Scene.Here) {
+    /**
+     * A cover stays through a moment without its area, so it doesn't flicker, but goes when the area hasn't been
+     * found again for about a second. Until then the screen is read again even if Android reports no change.
+     */
+    private fun showCover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here) {
+        val now = clock.elapsed()
         val visible = areas.mapNotNull { area ->
+            val foundAt = visit.sections[area.section]?.regionAt ?: return@mapNotNull null
+            requestRead(visit, foundAt + COVER_CHECK_MILLIS)
+            if (now - foundAt >= COVER_LASTS_MILLIS) return@mapNotNull null
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
             area.copy(region = region).takeUnless { region.isEmpty }
         }
-        if (visible.isEmpty()) overlays.cover.hide() else overlays.cover.show(visible)
+        if (visible.isEmpty()) return hideCover(visit)
+        visit.covered = visible.mapTo(mutableSetOf()) { it.section }
+        overlays.cover.show(visible)
     }
 
     private fun setGrey(on: Boolean) {
@@ -479,7 +533,7 @@ internal class AppSession(
         }
     }
 
-    /** Back at most twice for one stay in a section, or once after a link from another app, then its cover. Null when there is nothing left to try. */
+    /** Back as often as [Arrival] allows for one stay in a section, then its cover. Null when there is nothing left to try. */
     private fun waysOut(visit: Visit, section: Section, region: Bounds?, announce: Boolean): Wanted? {
         val stay = visit.sections[section] ?: return null
         val cover = region?.takeUnless { it.isEmpty }?.let { Wanted.Cover(listOf(CoverArea(section, it))) }
@@ -509,9 +563,9 @@ internal class AppSession(
         if (scene.keyboard != null) return
         // The pause that was just taken down can still have the focus.
         if (!scene.focused) return requestRead(visit)
-        if (scene(fresh = true) != scene) {
+        if (scene(Look.BEFORE_ACTING) != scene) {
             requestRead(visit)
-            return look(fresh = true)
+            return look()
         }
         val stay = visit.sections[back.section] ?: return
         stay.backTries++
@@ -550,7 +604,7 @@ internal class AppSession(
         val goHome = stay == null || out == null
         // Before looking, or the same pause would come straight back.
         if (goHome) visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS else stay.leavingSince = clock.elapsed()
-        look(fresh = true)
+        look(Look.BEFORE_ACTING)
         if (visit !== this.visit) return
         if (goHome) phone.home()
         apply(visit)
@@ -566,10 +620,11 @@ internal class AppSession(
             clock.millisUntilTomorrow(),
             recheckAt?.let { it - now },
             (visit.goingHomeUntil - now).takeIf { it > 0 },
-            // Android can't always say when a call ends.
-            CALL_CHECK_MILLIS.takeIf { call != CallState.NONE },
+            // Android 11 and older don't say when a call starts or ends, and a pause could hide the answer button.
+            CALL_CHECK_MILLIS.takeIf { call != CallState.NONE || visit.pauseUp },
+            visit.covered.mapNotNull { visit.sections[it]?.regionAt }.minOrNull()?.let { it + COVER_LASTS_MILLIS - now },
             STUCK_MILLIS.takeIf { isLeaving(visit, now) },
-        ).min().coerceAtLeast(SHORTEST_WAKE_MILLIS)
+        ).min().coerceAtLeast(if (usage.counting) SHORTEST_WAKE_MILLIS else SHORTEST_IDLE_WAKE_MILLIS)
         visit.wake?.cancel()
         visit.wake = visit.scope.launch {
             delay(wait)
@@ -593,13 +648,18 @@ internal class AppSession(
         /** How long a screen change after Back may take before the result is judged. */
         const val SETTLE_MILLIS = 600L
         const val FRESH_AFTER_BACK_MILLIS = 2_000L
-        /** A section found this soon after coming from another app was opened by a link. */
-        const val ARRIVAL_MILLIS = 3_000L
+        /** After this long on another screen, the app didn't open on the section. */
+        const val SETTLED_IN_MILLIS = 1_500L
+        const val REAL_SCREEN_NODES = 30
         const val GOING_HOME_MILLIS = 2_000L
         /** Allows for the store's own rounding. */
         const val SAVED_WITHIN_MILLIS = 1_000L
         const val STUCK_MILLIS = 3_000L
         const val CALL_CHECK_MILLIS = 1_000L
         const val SHORTEST_WAKE_MILLIS = 50L
+        /** The limit doesn't come closer while no time is counted. */
+        const val SHORTEST_IDLE_WAKE_MILLIS = 1_000L
+        const val COVER_LASTS_MILLIS = 1_200L
+        const val COVER_CHECK_MILLIS = 500L
     }
 }

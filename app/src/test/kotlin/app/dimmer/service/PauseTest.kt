@@ -91,6 +91,41 @@ class PauseTest {
         assertNotNull(h.pause.showing)
     }
 
+    @Test fun `ringing is noticed on phones that don't report it`() {
+        val h = Harness(waitToOpen).start()
+        h.open(); h.pass(3_000)
+        h.phone.call = CallState.RINGING
+        h.pass(1_000)
+        assertNull(h.pause.showing)
+        val h2 = Harness(waitToOpen).start()
+        h2.open(); h2.pass(100)
+        h2.phone.call = CallState.RINGING
+        h2.session.onWindows() // The call's notification.
+        assertNull(h2.pause.showing)
+    }
+
+    @Test fun `Not now in an app that opened on the section covers it`() {
+        val h = Harness(waitForReels).start()
+        h.phone.sections = listOf(REELS)
+        h.open(); h.pass(500)
+        h.pause.tapNotNow(); h.play(5_000)
+        assertEquals(0, h.phone.backs)
+        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+    }
+
+    @Test fun `a dialog of the app behind the pause doesn't end it`() {
+        val h = Harness(waitForReels).start()
+        h.open(); h.pass(5_000); h.show(REELS); h.pass(500)
+        h.phone.windowClass = null
+        h.phone.sections = emptyList()
+        h.windows(app(INSTAGRAM, layer = 2, id = 77)); h.play(5_000)
+        assertNotNull(h.pause.showing)
+        h.phone.windowClass = "MainActivity"
+        h.phone.sections = listOf(REELS)
+        h.open(); h.play(1_000)
+        assertEquals(1, h.pause.shown)
+    }
+
     @Test fun `a call inside an app is never hidden by a pause`() {
         val h = Harness(waitToOpen).start()
         h.phone.call = CallState.INTERNET_CALL
