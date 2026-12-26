@@ -5,7 +5,6 @@ import app.dimmer.AppGraph
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.overlay.CoverOverlay
-import app.dimmer.overlay.Notice
 
 /** Implemented by the `Application`. Android creates the service itself, so this is how it gets what it needs. */
 interface AppGraphProvider {
@@ -21,12 +20,7 @@ fun interface OverlayFactory {
     fun create(service: AccessibilityService): Overlays
 }
 
-class Overlays(
-    val cover: CoverOverlay,
-    val notice: Notice,
-    /** Takes the notice down early, when the user has left the app it was about. */
-    val hideNotice: () -> Unit = {},
-)
+class Overlays(val cover: CoverOverlay)
 
 /** Sees every screen read. Main thread only. Snapshots hold labels, so an implementation must never save those. */
 interface ScreenCaptureSink {

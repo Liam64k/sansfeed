@@ -2,49 +2,44 @@ package app.dimmer.overlay
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
-import android.graphics.PixelFormat
+import android.app.UiModeManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.WindowManager.LayoutParams
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 
 /**
- * Hides areas and takes the touches inside them, with one window for each area. Windows are
+ * Hides or guards areas and takes the touches inside them, with one window for each area. Windows are
  * moved and used again when the areas change, so the app underneath doesn't show through in between.
+ *
+ * A blank cover has the background colour of the app: remembered or from a table at first, then as
+ * seen in a picture of the app's bars.
  *
  * The status bar and navigation buttons are never covered. Only touches are taken: a hardware
  * keyboard or a screen reader can still reach what is underneath.
  */
-class WindowCoverOverlay(
-    private val service: AccessibilityService,
-    private val theme: OverlayTheme = OverlayTheme(),
-) : CoverOverlay {
+class WindowCoverOverlay(private val service: AccessibilityService) : CoverOverlay {
     private var covers = emptyList<Cover>()
+    private var over: CoveredApp? = null
+    private var dark = false
     private val media = MediaPause(service)
+    private val colours = KnownColours()
+    private val picture = ColourPicture(service)
+    private val turns = PictureTurns()
 
     override fun show(areas: List<CoverArea>, over: CoveredApp) {
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
         val visible = areas.map { it.copy(region = it.region.within(screen)) }.filterNot { it.region.isEmpty }
+        noteChanges(visible, over)
         val spare = covers.toMutableList()
         val kept = visible.map { area ->
             spare.firstOrNull { it.section == area.section }?.also { spare -= it }
@@ -58,6 +53,7 @@ class WindowCoverOverlay(
         spare.forEach { it.close() }
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
+        lookAtColours(screen, over)
     }
 
     /** Only for covers that Android really put on screen. */
@@ -66,25 +62,63 @@ class WindowCoverOverlay(
     override fun hide() {
         val old = covers
         covers = emptyList()
+        over = null
         old.forEach { it.close() }
         media.stop()
     }
 
+    // Colours
+
+    private fun noteChanges(areas: List<CoverArea>, over: CoveredApp) {
+        val sameApp = over.app == this.over?.app
+        this.over = over
+        val before = covers.filter { it.area.isBlank }.map { it.section }
+        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) turns.coverAppeared()
+        val dark = isDark()
+        if (dark != this.dark && sameApp) turns.coloursChange(SystemClock.elapsedRealtime())
+        this.dark = dark
+    }
+
+    private fun lookAtColours(screen: Bounds, over: CoveredApp) {
+        val window = over.bounds.within(screen)
+        val blank = covers.map { it.area }.filter { it.isBlank }
+        if (blank.isEmpty() || window.isEmpty || !turns.take(SystemClock.elapsedRealtime())) return
+        val areas = blank.groupBy { it.place }.mapValues { (place, blanks) ->
+            if (place == Place.PAGE) barsOf(window) else blanks.flatMap { besides(it.region, window) }
+        }
+        val dark = dark
+        picture.take(Look(over.windowId, over.bounds, areas, blank.map { it.region })) { found ->
+            // A picture of the whole screen may show another app if the user has just left this one.
+            if (this.over != over || this.dark != dark) return@take
+            found.forEach { (place, colour) -> colours.learn(Surroundings(over.app, dark, place), colour) }
+            if (found.keys == areas.keys) turns.succeeded()
+            covers.forEach { it.paint() }
+        }
+    }
+
+    private fun colourOf(area: CoverArea): Int {
+        val app = over?.app ?: area.section.app
+        return if (area.isBlank) colours.of(Surroundings(app, dark, area.place)) else Color.TRANSPARENT
+    }
+
+    /** The phone's own setting. Dimmer's resources follow the choice made in Dimmer, so they come second. */
+    private fun isDark(): Boolean =
+        when (attempt("Reading dark mode") { service.getSystemService(UiModeManager::class.java)?.nightMode }) {
+            UiModeManager.MODE_NIGHT_YES -> true
+            UiModeManager.MODE_NIGHT_NO -> false
+            // By the clock. This doesn't say which of the two it is now.
+            else -> service.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+
     private inner class Cover(area: CoverArea) {
-        private var area by mutableStateOf(area)
+        var area = area
+            private set
         val section: Section get() = area.section
 
-        private val params = OverlayWindow.params(
-            flags = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            format = PixelFormat.OPAQUE,
-        ).apply { place(area.region) }
-
+        private val params = OverlayWindow.params().apply { place(area.region) }
         private val retry = WindowRetry()
         private var window: OverlayWindow? = null
-
-        private fun newWindow() = OverlayWindow(service, onGone = ::drop) {
-            BlockedCover(OverlayText.blocked(section), showsText = section.kind != SectionKind.BUTTON, theme.colors())
-        }
 
         val isOpen: Boolean get() = window?.isOpen == true
 
@@ -92,7 +126,12 @@ class WindowCoverOverlay(
         val isWanted: Boolean get() = isOpen || retry.waiting
 
         fun open() = retry.open(
-            open = { newWindow().also { window = it }.open(params).also { matchSound() } },
+            open = {
+                val new = OverlayWindow(service, onGone = ::drop)
+                window = new
+                paint()
+                new.open(params).also { matchSound() }
+            },
             refused = ::drop,
         )
 
@@ -101,9 +140,14 @@ class WindowCoverOverlay(
             matchSound()
         }
 
+        fun paint() {
+            window?.paint(colourOf(area), OverlayText.of(area))
+        }
+
         fun change(area: CoverArea) {
             val moved = area.region != this.area.region
             this.area = area
+            paint()
             if (!moved) return
             params.place(area.region)
             window?.update(params)
@@ -116,6 +160,9 @@ class WindowCoverOverlay(
     }
 }
 
+private val CoverArea.isBlank get() = style == CoverStyle.BLANK
+private val CoverArea.place get() = if (section.kind == SectionKind.BUTTON) Place.BAR else Place.PAGE
+
 @SuppressLint("RtlHardcoded") // Screen pixels count from the left in every language.
 private fun LayoutParams.place(area: Bounds) {
     gravity = Gravity.TOP or Gravity.LEFT
@@ -124,26 +171,3 @@ private fun LayoutParams.place(area: Bounds) {
     width = area.width
     height = area.height
 }
-
-@Composable
-private fun BlockedCover(text: String, showsText: Boolean, colors: OverlayColors) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .clearAndSetSemantics { contentDescription = text },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (showsText && maxHeight >= OverlaySize.coverTextMinHeight && maxWidth >= OverlaySize.coverTextMinWidth) {
-            CoverText(text, colors, Modifier.padding(horizontal = OverlaySize.step * 2))
-        }
-    }
-}
-
-@Composable
-private fun CoverText(text: String, colors: OverlayColors, modifier: Modifier) = BasicText(
-    text = text,
-    style = OverlayType.label.copy(color = colors.text, textAlign = TextAlign.Center),
-    overflow = TextOverflow.Ellipsis,
-    modifier = modifier,
-)

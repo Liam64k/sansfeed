@@ -329,7 +329,6 @@ internal class AppSession(
         visit = null
         ended.scope.cancel()
         attempt("Hiding the cover") { overlays.cover.hide() }
-        attempt("Hiding the notice") { overlays.hideNotice() }
         attempt("Ending greyscale") { setGrey(false) }
         usage.stop()
         phone.forgetScreen(ended.packageName)
@@ -902,7 +901,6 @@ internal class AppSession(
         stay.backTries++
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
         attempt("Pressing Back") { phone.back() }
-        if (stay.backTries == 1) overlays.notice.show(back.section)
         readWhenSettled(visit)
     }
 

@@ -390,7 +390,7 @@ internal class Harness(
     var session = newSession()
 
     private fun newSession() = AppSession(
-        graph, Overlays(cover, { notices += it }), phone, clock, captures, newScope() + main, saves, reader,
+        graph, Overlays(cover), phone, clock, captures, newScope() + main, saves, reader,
     )
 
     fun now() = scheduler.currentTime
