@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 02:15
+Updated: 26 December 2026, 02:32
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,14 +10,14 @@ Updated: 26 December 2026, 02:15
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 110ed36, every accepted review finding fixed. Left: how fast Reels is left, measured on the phone | subagent | t4-service |
+| 4 Watcher service | merged up to 110ed36. In work: an outdated page marked invisible must not count as an empty one. Left after that: how fast Reels is left, measured on the phone | subagent | t4-service |
 | 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, TalkBack and ringing calls (pause gone in 0.8 and 0.5 s, countdown carries on after) pass. Left: waiting cover with Open, leak test, TalkBack on covers, refused windows | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | merged up to 3bce597: no more empty page after choosing Dark or at the start. Left: a recording of that on the phone, then pictures of every screen | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): on Instagram, YouTube and TikTok every section is covered or left with Back, and other pages stay open. The other six are running. The check can't read Conversation while the keyboard is open, cause unknown | coordinator | main |
+| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): on Instagram, YouTube, TikTok, Facebook, Snapchat and X every section is covered or left with Back, and other pages stay open. Reddit, Pinterest and Threads are waiting for the phone. Conversation fails only because the check reads an outdated copy of the page once the keyboard is open (likely, a run that proves it is queued) | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.

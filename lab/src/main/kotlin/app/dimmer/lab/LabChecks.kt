@@ -7,6 +7,7 @@ import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.Intent
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
@@ -29,13 +30,18 @@ class LabChecks : Instrumentation() {
     @Volatile private var lastOpened: String? = null
     @Volatile private var storyWindow = false
     private var live = false
+    /** Checks one page of the live pass instead of all. */
+    private var only: String? = null
     @Volatile private var current: LabActivity? = null
     /** Why the last [snapshot] couldn't be taken, or null. */
     private var unreadable: String? = null
+    /** How often a page could only be read after Android forgot its old copy. */
+    private var outdated = 0
 
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         live = arguments?.getString("live") == "1"
+        only = arguments?.getString("only")
         start()
     }
 
@@ -83,7 +89,9 @@ class LabChecks : Instrumentation() {
 
     private fun test(name: String, condition: () -> Boolean) {
         val pass = try { condition() } catch (_: Exception) { false }
-        report(if (pass) name else "$name (${state()})", pass)
+        val note = if (outdated > 0) " (old copy $outdated times)" else ""
+        outdated = 0
+        report(if (pass) name + note else "$name (${state()})$note", pass)
     }
 
     /** What is on screen when a check fails. Only names of this app's own pages. */
@@ -135,7 +143,16 @@ class LabChecks : Instrumentation() {
 
     private fun Rect.bounds() = Bounds(left, top, right, bottom)
 
-    private fun snapshot(page: String): ScreenSnapshot? {
+    /** Android can keep handing out an old copy of a page, for example after the keyboard opens. So ask once more. */
+    private fun snapshot(page: String): ScreenSnapshot? = read(page) ?: when {
+        unreadable?.startsWith("page name missing") != true || Build.VERSION.SDK_INT < 34 -> null
+        else -> {
+            ui.clearCache()
+            read(page)?.also { outdated++ }
+        }
+    }
+
+    private fun read(page: String): ScreenSnapshot? {
         fun no(reason: String): ScreenSnapshot? { unreadable = reason; return null }
         unreadable = null
         val activity = current ?: return no("app not in front")
@@ -166,7 +183,15 @@ class LabChecks : Instrumentation() {
             )
         }
         val tree = read(root)
-        if (!seen) return no("page name missing")
+        if (!seen) {
+            var count = 0
+            var hidden = 0
+            fun ScreenNode.tally() { count++; if (!visible) hidden++; children.forEach { it.tally() } }
+            tree.tally()
+            val name = tree.className?.substringAfterLast('.')
+            return no("page name missing, root $name ${tree.bounds.width}x${tree.bounds.height}, $hidden of $count hidden, " +
+                "windows ${ui.windows.map { "${it.type}${if (it.isActive) "a" else ""}${if (it.isFocused) "f" else ""}" }}")
+        }
         if (!complete) return no("elements missing")
         if (tree.bounds.isEmpty) return no("empty window")
         // Normalisation alone would let a mistakenly package-prefixed Compose tag pass.
@@ -298,7 +323,7 @@ class LabChecks : Instrumentation() {
         val direct = sections.getValue(app).firstOrNull { page ->
             expected(page).any { escape(it) == Escape.GO_BACK }
         }
-        if (direct != null) {
+        if (direct != null && only == null) {
             // Not straight from another controlled app, where Dimmer takes it for a link and goes back there.
             ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             await { current == null }
@@ -311,6 +336,7 @@ class LabChecks : Instrumentation() {
             }
         }
         for (page in sections.getValue(app) + safePages + if (app == "instagram") listOf("keyboard") else emptyList()) {
+            if (only != null && page != only) continue
             if (current?.page != "menu") launch("menu")
             test("service $page") {
                 if (!await { snapshot("menu") != null && !overlay() }) return@test false
