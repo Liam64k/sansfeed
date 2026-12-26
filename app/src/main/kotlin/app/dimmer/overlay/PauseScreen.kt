@@ -21,10 +21,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,16 +34,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.dimmer.core.engine.Action
 import app.dimmer.core.engine.PauseReason
 import kotlinx.coroutines.delay
@@ -55,8 +58,9 @@ internal fun PauseScreen(
     countdown: Countdown,
     onOpen: () -> Unit,
     onLeave: () -> Unit,
+    colors: OverlayColors,
 ) {
-    val colors = overlayColors()
+    val view = LocalView.current
     val name = OverlayText.name(request.target)
     var secondsLeft by remember(countdown) {
         mutableIntStateOf(countdown.secondsLeft(SystemClock.elapsedRealtime()))
@@ -79,13 +83,14 @@ internal fun PauseScreen(
         val short = maxHeight < OverlaySize.shortWindow && maxWidth > maxHeight
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = OverlaySize.margin, vertical = OverlaySize.step * 2),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BasicText(
                 text = name,
                 style = OverlayType.title.copy(color = colors.text, textAlign = TextAlign.Center),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },
             )
             if (request.reason == PauseReason.DAILY_LIMIT) {
@@ -100,11 +105,25 @@ internal fun PauseScreen(
                 text = secondsLeft.toString(),
                 style = OverlayType.countdown.copy(color = colors.text),
                 maxLines = 1,
-                // Turns into a live region as it ends, so TalkBack says so once and doesn't
-                // read out every second.
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = OverlayText.countdown(secondsLeft, name)
-                    if (secondsLeft == 0) liveRegion = LiveRegionMode.Polite
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = OverlaySize.countdownMin,
+                    maxFontSize = OverlayType.countdown.fontSize,
+                    stepSize = 2.sp,
+                ),
+                // Weighted, so it gets the height that the name and the buttons leave over.
+                modifier = Modifier.weight(1f, fill = false).clearAndSetSemantics {
+                    if (secondsLeft > 0) {
+                        contentDescription = OverlayText.wait(request.waitSeconds)
+                        onClick(OverlayText.HEAR_TIME_LEFT) {
+                            @Suppress("DEPRECATION") // An answer to a request, not a change on screen.
+                            view.announceForAccessibility(OverlayText.timeLeft(secondsLeft))
+                            true
+                        }
+                    } else {
+                        // One change, on what has just become a live region: TalkBack says it once.
+                        contentDescription = OverlayText.waitOver(name)
+                        liveRegion = LiveRegionMode.Polite
+                    }
                 },
             )
             Spacer(Modifier.height(if (short) OverlaySize.step * 2 else OverlaySize.step * 5))
