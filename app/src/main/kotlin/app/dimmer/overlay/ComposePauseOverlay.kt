@@ -32,8 +32,10 @@ class ComposePauseOverlay(
     private var leaving = false
     private var finishing = false
     private val timer = PauseTimer()
+    private val retry = WindowRetry()
     private val media = MediaPause(service)
 
+    /** Also set in the second before a refused window is tried again, so that leaving the app still hides it. */
     override val showing: Action.ShowPause? get() = shown?.request
 
     override fun show(request: Action.ShowPause, onUnlock: () -> Unit, onLeave: () -> Unit) {
@@ -48,7 +50,7 @@ class ComposePauseOverlay(
             onUnlock = onUnlock,
             onLeave = onLeave,
         )
-        if (window == null) openWindow()
+        if (window == null && !retry.waiting) retry.open(::openWindow, refused = ::hide)
     }
 
     override fun hide() {
@@ -58,19 +60,24 @@ class ComposePauseOverlay(
         if (!finishing) media.stop()
     }
 
-    private fun openWindow() {
+    private fun openWindow(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        // Time without a visible countdown doesn't count, which matters on the second try.
+        shown = shown?.let { it.copy(countdown = timer.shown(it.request, now)) } ?: return true
         val opened = OverlayWindow(service, onBack = ::leave, onGone = ::hide) {
             shown?.let { PauseScreen(it.request, it.countdown, ::unlock, ::leave, theme.colors()) }
         }
-        if (opened.open(windowParams())) {
-            window = opened
-            media.start()
-        } else {
-            hide()
+        if (!opened.open(windowParams())) {
+            timer.interrupted(now)
+            return false
         }
+        window = opened
+        media.start()
+        return true
     }
 
     private fun takeDown() {
+        retry.cancel()
         shown = null
         leaving = false
         window?.close()
