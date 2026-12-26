@@ -151,24 +151,31 @@ class BackTest {
         h.open(); h.pass(5_000); h.show(REELS_WITH_HOME); h.play(20_000)
         assertEquals(listOf("tap", "back", "back", "home"), log.map { it.first })
         val waits = log.map { it.second }.zipWithNext { a, b -> b - a }
-        assertTrue("$waits", waits[0] in 400..600 && waits[1] in 1_000..1_300 && waits[2] in 1_000..1_300)
+        assertTrue("$waits", waits[0] in 1_100..1_300 && waits[1] in 1_400..1_700 && waits[2] in 1_400..1_700)
         assertTrue(h.cover.log.isEmpty())
     }
 
-    @Test fun `a Home button that has moved or that the app doesn't let be pressed is followed by Back at once`() {
-        for (refuses in listOf(true, false)) {
-            val h = Harness(blockReels).start()
-            h.phone.onTap = { throw SecurityException("access withdrawn") }
-            h.phone.onBack = { h.show() }
-            h.open(); h.pass(5_000)
-            if (!refuses) h.phone.duringRead = {
-                h.phone.duringRead = {}
-                h.phone.sections = listOf(REELS.copy(tap = HOME_TAB.copy(bounds = Bounds(0, 2111, 216, 2237))))
-            }
-            h.show(REELS_WITH_HOME); h.play(300)
-            assertEquals("refuses: $refuses", 1, h.phone.homeTaps)
-            assertEquals("refuses: $refuses", 1, h.phone.backs)
+    @Test fun `a Home button that the app doesn't let be pressed is tried twice, and Back waits a moment`() {
+        val h = Harness(blockReels).start()
+        h.phone.onTap = { throw SecurityException("access withdrawn") }
+        h.phone.onBack = { h.show() }
+        h.open(); h.pass(5_000)
+        h.show(REELS_WITH_HOME); h.play(600)
+        assertEquals(listOf(2, 0), listOf(h.phone.homeTaps, h.phone.backs))
+        h.play(500)
+        assertEquals(listOf(2, 1), listOf(h.phone.homeTaps, h.phone.backs))
+    }
+
+    @Test fun `a Home button that has moved is pressed in its new place`() {
+        val h = Harness(blockReels).start()
+        h.phone.onTap = { h.show() }
+        h.open(); h.pass(5_000)
+        h.phone.duringRead = {
+            h.phone.duringRead = {}
+            h.phone.sections = listOf(REELS.copy(tap = HOME_TAB.copy(bounds = Bounds(0, 2111, 216, 2237))))
         }
+        h.show(REELS_WITH_HOME); h.play(300)
+        assertEquals(listOf(1, 0), listOf(h.phone.taps, h.phone.backs))
     }
 
     @Test fun `a page that opens while the button is looked for costs no try and hardly any time`() {
@@ -274,6 +281,17 @@ class BackTest {
         }
     }
 
+    @Test fun `a page whose reads are always cut short is left, and not read without a break`() {
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_200)
+        h.phone.complete = false
+        h.phone.onBack = { h.show() }
+        val before = h.phone.reads.size
+        h.show(REELS); h.play(1_000)
+        assertEquals(1, h.phone.backs)
+        assertTrue("${h.phone.reads.size - before}", h.phone.reads.size - before <= 12)
+    }
+
     @Test fun `gaps in a read that was cut short never lead to a press`() {
         for (page in listOf(REELS, REELS_WITH_HOME)) {
             val h = Harness(blockReels).start()
@@ -297,12 +315,13 @@ class BackTest {
         }
     }
 
-    @Test fun `being away gives no new Back`() {
+    @Test fun `each video that is opened quickly after another gets one Back`() {
         val h = Harness(blockReels).start()
         h.phone.sections = listOf(FEED)
         h.open(); h.pass(5_200)
-        repeat(14) { h.show(REELS); h.play(1_300); h.show(FEED); h.play(700) }
-        assertEquals(listOf(2, 1), listOf(h.phone.backs, h.phone.homes))
+        h.phone.onBack = { h.show(FEED) }
+        repeat(14) { h.show(REELS); h.play(2_000) }
+        assertEquals(listOf(14, 0), listOf(h.phone.backs, h.phone.homes))
     }
 
     // Back
@@ -358,9 +377,9 @@ class BackTest {
 
     @Test fun `a slow screen change doesn't cause a second Back`() {
         val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS); h.play(200)
+        h.open(); h.pass(5_000); h.show(REELS); h.play(300)
         assertEquals(1, h.phone.backs)
-        h.play(800)
+        h.play(1_000)
         h.show()
         h.play(10_000)
         assertEquals(1, h.phone.backs)
@@ -376,17 +395,52 @@ class BackTest {
         assertEquals(listOf(1, 1, 0), listOf(h.phone.backs, h.phone.homeTaps, h.phone.homes))
     }
 
-    @Test fun `losing the section for a moment doesn't give new tries`() {
+    @Test fun `losing and finding the page by turns leads to a few presses and then hardly any, never the phone's home`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000)
-        repeat(20) {
-            h.show(REELS_WITH_HOME); h.play(700)
-            h.show(); h.play(700)
+        for (page in listOf(REELS_WITH_HOME, REELS)) {
+            val before = h.phone.homeTaps + h.phone.backs
+            repeat(43) {
+                h.show(page); h.play(700)
+                h.show(); h.play(700)
+            }
+            val presses = h.phone.homeTaps + h.phone.backs - before
+            assertTrue("$presses in a minute", presses in 9..12)
+            assertEquals(0, h.phone.homes)
+            h.show(); h.play(10_000)
         }
-        // It could be another page that isn't known, so the Home button gets two more.
-        assertEquals(3, h.phone.homeTaps)
-        assertEquals(2, h.phone.backs)
+    }
+
+    @Test fun `a page that stays open during the rest after many presses is left in the end`() {
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_000)
+        repeat(7) { h.show(REELS); h.play(700); h.show(); h.play(700) }
+        h.phone.onHome = { h.open(LAUNCHER) }
+        h.show(REELS); h.play(20_000)
         assertEquals(1, h.phone.homes)
+    }
+
+    @Test fun `on Android versions that can't read afresh a page isn't left on gaps, and isn't read all the time`() {
+        val h = Harness(blockReels).start()
+        h.phone.neverFresh = true
+        h.open(); h.pass(5_200)
+        h.phone.hasGaps = true
+        h.show(REELS); h.play(10_000)
+        assertEquals(0, h.phone.backs + h.phone.homes)
+        assertTrue("${h.phone.reads.size}", h.phone.reads.size <= 130)
+        // It could once, and then not again for a while.
+        h.phone.neverFresh = false; h.play(300); h.phone.neverFresh = true
+        val from = h.phone.reads.size
+        h.play(2_000)
+        assertEquals(0, h.phone.backs)
+        assertTrue("${h.phone.reads.size - from}", h.phone.reads.size - from <= 25)
+        h.phone.hasGaps = false
+        h.play(1_000)
+        assertEquals(1, h.phone.backs)
+        h.show(FEED); h.pass(5_000)
+        val before = h.phone.reads.size
+        h.pass(MINUTE)
+        assertTrue("${h.phone.reads.size - before}", h.phone.reads.size - before <= 130)
     }
 
     @Test fun `incomplete reads don't give new tries quickly`() {
@@ -670,7 +724,7 @@ class BackTest {
 
     @Test fun `the notification shade gets no Back and the tries are remembered`() {
         val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS); h.play(200)
+        h.open(); h.pass(5_000); h.show(REELS); h.play(300)
         assertEquals(1, h.phone.backs)
         h.windows(shade(), app(INSTAGRAM, focused = false)); h.play(5_000)
         h.windows(shade()); h.play(5_000)
@@ -683,7 +737,7 @@ class BackTest {
 
     @Test fun `a permission question gets no Back and the tries are remembered`() {
         val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS); h.play(200)
+        h.open(); h.pass(5_000); h.show(REELS); h.play(300)
         h.windows(app("com.google.android.permissioncontroller")); h.play(5_000)
         assertEquals(1, h.phone.backs)
         h.open(); h.play(20_000)

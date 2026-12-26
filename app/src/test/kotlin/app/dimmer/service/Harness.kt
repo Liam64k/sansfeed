@@ -195,6 +195,8 @@ internal class Harness(
         val reads = mutableListOf<Long>()
         /** The reads that didn't use what Android remembers. */
         val freshReads = mutableListOf<Long>()
+        /** Android has no way to throw away what it remembers. */
+        var neverFresh = false
         var duringRead: () -> Unit = {}
         var onBack: () -> Unit = {}
         val backs get() = log.count { it == "back" }
@@ -244,7 +246,7 @@ internal class Harness(
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections
             duringRead()
-            return Reading(snapshot, hasGaps).takeIf { readable }
+            return Reading(snapshot, hasGaps, fresh && !neverFresh).takeIf { readable }
         }
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         /** Android won't press them. */

@@ -70,6 +70,23 @@ class TapSearchTest {
         assertFalse(has(tab(), pager(Bounds(0, 100, 500, 600))))
     }
 
+    @Test fun `what the last read kept is used only when the app says that it is all still there`() {
+        class Kept(name: String, bounds: Bounds, val now: Bounds? = bounds) : Node("$INSTAGRAM:id/$name", bounds) {
+            var asked = false
+            override val bounds get() = if (asked) now ?: super.bounds else super.bounds
+            override fun refresh() = now != null.also { asked = true }
+        }
+        fun find(vararg kept: Node) = TapSearch { 0L }.findKept(kept.toList(), target, setOf("pager"), SCREEN)
+        fun tab() = Kept("following_tab", place)
+        val tab = tab()
+        assertSame(tab, find(Kept("pager", SCREEN), tab))
+        assertNull("Gone", find(Kept("pager", SCREEN), Kept("following_tab", place, null)))
+        assertNull("Moved", find(Kept("pager", SCREEN), Kept("following_tab", place, place.copy(top = 101))))
+        assertNull("The page is gone", find(Kept("pager", SCREEN, null), tab()))
+        assertNull("The page was swiped away", find(Kept("pager", SCREEN, Bounds(1080, 0, 2160, 2400)), tab()))
+        assertNull("The page wasn't kept", find(tab()))
+    }
+
     @Test fun `what is inside something invisible can't be pressed`() {
         assertNull(find(page(tab(), visible = false)))
     }
@@ -81,7 +98,7 @@ class TapSearchTest {
             override fun child(index: Int): Node { asked++; now += 100; return Node() }
         }
         assertNull(find(slow))
-        assertTrue("$now ms", now <= 1_600)
+        assertTrue("$now ms", now <= 5_100)
         val endless = object : Node("root", SCREEN) {
             override val childCount = 100_000
             override fun child(index: Int): Node { asked++; return Node() }

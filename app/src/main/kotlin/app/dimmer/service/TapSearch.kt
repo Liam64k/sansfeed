@@ -16,7 +16,7 @@ internal fun ScreenSnapshot.landmarks(): Set<String> = buildSet {
     }
 }
 
-private fun Bounds.fillsMostOf(window: Bounds) = window.shareIn(within(window)) > 0.5
+internal fun Bounds.fillsMostOf(window: Bounds) = window.shareIn(within(window)) > 0.5
 
 /** Finds an element again that a rule found in a copy of the screen. */
 internal class TapSearch(private val now: () -> Long) {
@@ -50,18 +50,32 @@ internal class TapSearch(private val now: () -> Long) {
         return result()
     }
 
+    /**
+     * The same among the elements that the last read [kept], which takes a few questions instead of hundreds.
+     * Null when that isn't certain, and then only a search can tell.
+     */
+    fun <N : UiNode> findKept(kept: List<N>, target: TapTarget, landmarks: Set<String>, window: Bounds): N? {
+        fun N.isStillThere(fits: (N) -> Boolean) = fits(this) && refresh() && visible && fits(this)
+        val hasLandmarks = landmarks.all { name ->
+            kept.any { node -> node.isStillThere { it.bounds.fillsMostOf(window) && it.resourceName?.substringAfter(":id/") == name } }
+        }
+        if (!hasLandmarks) return null
+        return kept.firstOrNull { node -> node.isStillThere { it.isLike(target) && target.label.let { label -> label == null || it.says(label) } } }
+    }
+
     private fun UiNode.isLike(target: TapTarget) = bounds == target.bounds && clickable && className == target.className &&
         resourceName?.substringAfter(":id/") == target.viewId
 
     private fun UiNode.says(label: String): Boolean {
         var left = MOST_IN_BUTTON
-        fun UiNode.visit(): Boolean = --left >= 0 && (this.label == label || (0 until childCount).any { child(it)?.visit() == true })
+        fun UiNode.visit(): Boolean = --left >= 0 && (this.label?.cut() == label || (0 until childCount).any { child(it)?.visit() == true })
         return visit()
     }
 
     private companion object {
         const val MOST_IN_BUTTON = 30
         const val MOST_NODES = 3_000
-        const val MOST_MILLIS = 1_500L
+        /** As long as reading the page may take. */
+        const val MOST_MILLIS = 5_000L
     }
 }

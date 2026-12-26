@@ -35,6 +35,13 @@ internal class AndroidPhone(
 
     private var level = Listening.NOTHING
 
+    /** From the last read, by window. */
+    @Volatile private var kept: Pair<Int, List<AndroidNode>>? = null
+    /** When Android's copy was last thrown away. */
+    @Volatile private var forgotAt = 0L
+    /** The service's info is read, changed and written back, by the main thread and by the one that reads. */
+    private val infoLock = Any()
+
     private val handler = Handler(Looper.getMainLooper())
 
     private val owners = WindowOwners(
@@ -58,7 +65,10 @@ internal class AndroidPhone(
         if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
 
-    override fun forgetScreen(packageName: String) = screen.forget(packageName)
+    override fun forgetScreen(packageName: String) {
+        kept = null
+        screen.forget(packageName)
+    }
 
     private fun isActivity(packageName: String, className: String): Boolean = try {
         service.packageManager.getActivityInfo(ComponentName(packageName, className), 0)
@@ -128,10 +138,11 @@ internal class AndroidPhone(
             val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
             return AndroidNode(root).takeIf { root.packageName?.toString() == window.packageName }
         }
-        // Without a cheap way to forget, only when the reader finds that what is remembered can't be right.
+        // Without a cheap way to forget, not at every read that asks for it. The reading says so.
+        val forget = fresh && (canClearCache || SystemClock.elapsedRealtime() - forgotAt >= FORGET_EVERY_MILLIS)
         return reader.readWindow(
-            fresh && canClearCache, ::top, window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
-        )
+            forget, ::top, window.packageName, versionOf(window.packageName), window.bounds, screen.of(window), keepGoing,
+        )?.also { kept = window.id to it.kept.filterIsInstance<AndroidNode>() }
     }
 
     private fun versionOf(packageName: String): String? = versions[packageName] ?: try {
@@ -146,8 +157,9 @@ internal class AndroidPhone(
             service.clearCache()
         } else {
             // Setting the same info again also does it, but is too much work for every look and read.
-            service.serviceInfo?.let { service.serviceInfo = it }
+            synchronized(infoLock) { service.serviceInfo?.let { service.serviceInfo = it } }
         }
+        forgotAt = SystemClock.elapsedRealtime()
     }
 
     private val canClearCache get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -157,13 +169,20 @@ internal class AndroidPhone(
     override fun home(): Boolean = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
 
     override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
+        val search = TapSearch(SystemClock::elapsedRealtime)
+        kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target) }
         forgetWhatWasRead()
         val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return Found.Nothing
         if (root.packageName?.toString() != window.packageName) return Found.Nothing
-        val result = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target, landmarks, window.bounds)
+        val result = search.find(AndroidNode(root), target, landmarks, window.bounds)
         val found = result.node ?: return Found.Nothing
         if (!result.hasLandmarks) return Found.OtherPage
-        return Found.Button { found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+        return button(found, target)
+    }
+
+    /** It may be pressed some time after it was found. */
+    private fun button(found: AndroidNode, target: TapTarget) = Found.Button {
+        found.refresh() && found.visible && found.bounds == target.bounds && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     }
 
     /**
@@ -171,13 +190,15 @@ internal class AndroidPhone(
      * apps are only asked for while a controlled app is in front.
      */
     override fun listen(level: Listening): Boolean = attempt("Choosing events", otherwise = false) {
-        val info: AccessibilityServiceInfo = service.serviceInfo ?: return false
-        info.eventTypes = when (level) {
-            Listening.NOTHING -> 0
-            Listening.WINDOWS -> WINDOW_EVENTS
-            Listening.SCREEN -> WINDOW_EVENTS or SCREEN_EVENTS
+        synchronized(infoLock) {
+            val info: AccessibilityServiceInfo = service.serviceInfo ?: return false
+            info.eventTypes = when (level) {
+                Listening.NOTHING -> 0
+                Listening.WINDOWS -> WINDOW_EVENTS
+                Listening.SCREEN -> WINDOW_EVENTS or SCREEN_EVENTS
+            }
+            service.serviceInfo = info
         }
-        service.serviceInfo = info
         this.level = level
         if (level != Listening.SCREEN) {
             keepNothing()
@@ -188,6 +209,8 @@ internal class AndroidPhone(
     }
 
     companion object {
+        /** Only for Android 12 and older. */
+        private const val FORGET_EVERY_MILLIS = 500L
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
     }
@@ -208,6 +231,7 @@ private class AndroidNode(val node: AccessibilityNodeInfo) : UiNode {
     override val clickable: Boolean get() = node.isClickable
     override val childCount: Int get() = node.childCount
     override fun child(index: Int): UiNode? = node.getChild(index)?.let(::AndroidNode)
+    override fun refresh(): Boolean = node.refresh()
 }
 
 private fun Rect.toBounds() = Bounds(left, top, right, bottom)

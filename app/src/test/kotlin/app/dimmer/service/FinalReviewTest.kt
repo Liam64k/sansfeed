@@ -148,7 +148,7 @@ class FinalReviewTest {
         with(beforeReels()) {
             phone.onBack = { throw SecurityException("access withdrawn") }
             show(REELS)
-            pass(0) // Harness reports uncaught exceptions here.
+            pass(200) // Harness reports uncaught exceptions here.
             assertEquals(1, phone.backs)
         }
     }

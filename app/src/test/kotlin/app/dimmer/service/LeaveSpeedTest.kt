@@ -25,7 +25,7 @@ class LeaveSpeedTest {
 
     @Test fun `a blocked page is left before it can be watched`() {
         for ((hasHome, busyBefore, limit) in listOf(
-            Triple(true, false, 100L), Triple(true, true, 350L), Triple(false, false, 170L), Triple(false, true, 420L),
+            Triple(true, false, 100L), Triple(true, true, 350L), Triple(false, false, 320L), Triple(false, true, 570L),
         )) {
             val times = times(hasHome, busyBefore, size = 60).sorted()
             println("LEAVE Home button: $hasHome, moving before: $busyBefore: median ${times[times.size / 2]} ms, at most ${times.last()} ms")
