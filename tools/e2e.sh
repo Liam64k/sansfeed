@@ -14,9 +14,12 @@ if (( $# )); then
 fi
 
 # Build before taking the phone. Never install a release APK or use a real social package.
-tasks=(:app:assembleDebug)
-for app in "${apps[@]}"; do tasks+=(":lab:assemble${app^}Debug"); done
-bash tools/gw.sh "${tasks[@]}" >&2 || fail 'debug build'
+# DIMMER_BUILT=1 skips this when the caller has just built everything.
+if [[ ${DIMMER_BUILT:-0} != 1 ]]; then
+    tasks=(:app:assembleDebug)
+    for app in "${apps[@]}"; do tasks+=(":lab:assemble${app^}Debug"); done
+    bash tools/gw.sh "${tasks[@]}" >&2 || fail 'debug build'
+fi
 
 export MSYS_NO_PATHCONV=1
 adb="${LOCALAPPDATA//\\//}/Android/Sdk/platform-tools/adb.exe"
