@@ -122,13 +122,13 @@
           "section": "instagram_stories",
           "proven": false,
           "evidence": [
+            "left even when a part of the screen is missing: at worst that closes a story sent in a message, which is a story too",
             "reel_viewer_root, reel_viewer_media_container, reel_viewer_header_container, message_composer_container: public screen dump of 410 in taktik-bot",
             "reel_viewer_root, reel_viewer_media_container: slowth docs/view-ids.md"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
-              "needsWhole": true,
               "all": [
                 { "ids": ["reel_viewer_root"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["reel_viewer_media_container"], "minWidth": 0.5, "minHeight": 0.4 }
