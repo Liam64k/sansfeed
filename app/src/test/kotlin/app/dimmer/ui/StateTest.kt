@@ -15,6 +15,7 @@ import app.dimmer.core.model.Weekday
 import app.dimmer.core.rules.RuleSet
 import app.dimmer.data.Use
 import app.dimmer.ui.preview.Samples
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.HomeNotice
@@ -65,7 +66,7 @@ class StateTest {
 
     /** A Monday. */
     private fun at(time: String, zone: String = "Europe/London") = ZonedDateTime.parse("2027-01-04T$time:00Z[$zone]")
-    private val phone = PhoneFacts(installed = SocialApp.entries.toSet(), accessOn = true, now = at("11:30"), clock24 = true)
+    private val phone = PhoneFacts(installed = SocialApp.entries.toSet(), access = Access.ON, now = at("11:30"), clock24 = true)
     private val samples = Samples()
 
     /** Times are held together with non-breaking spaces. */
@@ -448,9 +449,13 @@ class StateTest {
         val s = samples.settings
         assertNull(homeState(s, phone, all).notice)
         assertEquals(HomeNotice.PAUSED, homeState(s.copy(enabled = false), phone, all).notice)
-        val off = phone.copy(accessOn = false)
+        val off = phone.copy(access = Access.OFF)
         assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(enabled = false), off, all).notice)
+        val stuck = phone.copy(access = Access.STUCK)
+        assertEquals(HomeNotice.ACCESS_STUCK, homeState(s.copy(enabled = false), stuck, all).notice)
+        assertNull(homeState(s, phone.copy(access = Access.STARTING), all).notice)
         // Android's switch is on, but the user never agreed.
+        assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(accessibilityConsent = false), stuck, all).notice)
         assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(accessibilityConsent = false), phone, all).notice)
         // Agreed under 0.2.0, which took no pictures.
         val before = s.copy(pictureConsent = null)

@@ -133,10 +133,19 @@ object Words {
     const val NEEDS_SETUP = "Needs a one-time setup"
     const val NEEDS_COMPUTER = "Needs a computer once"
 
+    fun isSamsung(manufacturer: String = Build.MANUFACTURER): Boolean = manufacturer.equals("samsung", ignoreCase = true)
+
+    fun access(access: Access): String = when (access) {
+        Access.OFF -> "Off"
+        Access.STARTING -> "Starting"
+        Access.STUCK -> "On, but not running"
+        Access.ON -> "On"
+    }
+
     /** For the shortcut that Dimmer presses. The names are those in Android's settings, which Samsung changed. */
     fun greyscaleSteps(manufacturer: String = Build.MANUFACTURER): List<String> = listOf(
         "Turn on Color correction, choose Grayscale, then turn it off again.",
-        if (manufacturer.equals("samsung", ignoreCase = true))
+        if (isSamsung(manufacturer))
             "In Accessibility > Accessibility shortcuts > Volume up and down buttons, choose only Color correction."
         else "Tap Color correction shortcut and choose the volume keys. Nothing else may use them.",
         "Come back. Dimmer then presses the shortcut for you.",

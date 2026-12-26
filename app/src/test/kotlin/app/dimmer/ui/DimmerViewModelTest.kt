@@ -15,6 +15,7 @@ import app.dimmer.data.UsageStore
 import app.dimmer.data.Use
 import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PartKey
@@ -37,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -98,11 +100,14 @@ class DimmerViewModelTest {
     private var allowed = false
     private var refusing = false
     private var picturesPossible = true
+    private var running = true
+    private var switchedOn = true
     private fun <T> answer(value: T): T = if (refusing) throw SecurityException("service unavailable") else value
     private val phone = object : PhoneInfo {
         override fun installed() = answer(setOf(SocialApp.INSTAGRAM))
         override fun installedIcons(): Map<SocialApp, ImageBitmap> = throw IllegalStateException("no icon can be drawn")
-        override fun accessOn() = answer(true)
+        override fun accessOn() = answer(running)
+        override fun accessSwitchedOn() = answer(switchedOn)
         override fun greyscaleAllowed() = answer(allowed)
         override fun messageMillis(millis: Long) = answer(millis)
         override fun clock24() = answer(true)
@@ -404,14 +409,45 @@ class DimmerViewModelTest {
 
     @Test fun `a phone that refuses to answer doesn't crash the app`() = test {
         val model = model()
-        assertTrue(model.snapshot.value!!.phone.accessOn)
+        assertEquals(Access.ON, model.snapshot.value!!.phone.access)
         refusing = true
         model.refresh()
         val facts = model.snapshot.value!!.phone
-        assertEquals(false to emptySet<SocialApp>(), facts.accessOn to facts.installed)
+        assertEquals(false to emptySet<SocialApp>(), (facts.access == Access.ON) to facts.installed)
         refusing = false
         model.refresh()
-        assertTrue(model.snapshot.value!!.phone.accessOn)
+        assertEquals(Access.ON, model.snapshot.value!!.phone.access)
+    }
+
+    @Test fun `a service that doesn't run gets ten seconds to come up`() = test {
+        running = false
+        val model = model()
+        fun access() = model.snapshot.value!!.phone.access
+        assertEquals(Access.STARTING, access())
+        advanceTimeBy(9_500)
+        assertEquals(Access.STARTING, access())
+        advanceTimeBy(1_000)
+        assertEquals(Access.STUCK, access())
+        // Coming back changes nothing by itself.
+        model.refresh()
+        assertEquals(Access.STUCK, access())
+        // Turned off and on again. It is noticed without leaving Dimmer.
+        running = true
+        advanceTimeBy(1_500)
+        assertEquals(Access.ON, access())
+        running = false
+        switchedOn = false
+        model.refresh()
+        assertEquals(Access.OFF, access())
+        switchedOn = true
+        model.refresh()
+        assertEquals(Access.STARTING, access())
+    }
+
+    @Test fun `Android's list names services in full or in short`() {
+        val names = arrayOf("app.dimmer/app.dimmer.service.S", "app.dimmer/.service.S")
+        names.forEach { assertTrue(isListed("a.b/.C:$it", *names)) }
+        listOf(null, "", "a.b/.C", "app.dimmer.debug/app.dimmer.service.S").forEach { assertFalse(isListed(it, *names)) }
     }
 
     @Test fun `an app without an icon is still installed`() = test {

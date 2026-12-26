@@ -12,6 +12,7 @@ import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
 import app.dimmer.ui.screens.SettingsScreen
 import app.dimmer.ui.screens.WelcomeScreen
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.GreyStatus
@@ -43,7 +44,7 @@ private val faces = samples.settings.addedApps().map { faceOf(it, samples.settin
 @Everywhere @Composable private fun Home() = DimmerTheme { HomeScreen(samples.home(), {}, {}, {}, {}, {}, {}, {}) }
 
 @Everywhere @Composable private fun HomeAccessOff() = DimmerTheme {
-    HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, {}, {})
+    HomeScreen(samples.home(facts = samples.phone.copy(access = Access.OFF)), {}, {}, {}, {}, {}, {}, {})
 }
 
 @Everywhere @Composable private fun HomeEmpty() = DimmerTheme {
@@ -58,6 +59,6 @@ private val faces = samples.settings.addedApps().map { faceOf(it, samples.settin
 
 @Everywhere @Composable private fun Settings() = DimmerTheme {
     SettingsScreen(
-        SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.3.0"), {}, {}, {}, {}, {}, {}, {},
+        SettingsState(false, Access.ON, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.3.0"), {}, {}, {}, {}, {}, {}, {}, {},
     )
 }

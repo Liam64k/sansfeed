@@ -28,6 +28,8 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         }
     }
     @Volatile var failing = false
+    /** On in Android's settings, without a service that runs. */
+    @Volatile var switchedOn = false
     /** A Monday. */
     val time = MutableStateFlow<ZonedDateTime>(ZonedDateTime.parse("2027-01-04T11:30:00Z[Europe/London]"))
     /** Null while the saved time is still being read. */
@@ -52,6 +54,7 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override fun installed() = installed
         override fun installedIcons() = installed.associateWith { ImageBitmap(8, 8) }
         override fun accessOn() = accessOn
+        override fun accessSwitchedOn() = accessOn || switchedOn
         override fun greyscaleAllowed() = true
         override fun messageMillis(millis: Long) = millis
         override fun clock24() = false

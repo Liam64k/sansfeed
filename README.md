@@ -61,7 +61,16 @@ These steps were seen on a virtual phone with Android 16, not on a real one. Nam
 4. Tap **Dimmer**, turn on **Use Dimmer** and tap **Allow**. Android warns that the app gets full control of your device. That is its standard text for this permission, and it can also list taking screenshots. What Dimmer does with it is under Privacy.
 5. For greyscale, choose it in an app's page in Dimmer. On a Samsung phone or Android 10 to 14, follow [Greyscale](#greyscale) instead. On other phones Dimmer asks for **Modes access** (on Android 15, which was not tried, it should be called Do Not Disturb access). Tap **Open settings**, turn it on and tap **Allow**. Notifications keep coming in as normal.
 
-If Dimmer says "Access is off" while its switch in Android is on, turn that switch off and on again.
+If Dimmer says it isn't running, turn its switch in Android off and on again. If access can't be turned on at all, Android's Advanced Protection may be blocking it. Then Dimmer works only with that protection off, and turning it off weakens the phone's security.
+
+**On a Samsung phone**
+
+These names come from guides, not from a phone of ours.
+
+1. Turn off **Settings**, **Security and privacy**, **Auto Blocker**. Install the APK, over the old version if there is one, and turn Auto Blocker on again.
+2. If Dimmer is grey under Accessibility, allow restricted settings as above.
+3. Turn on **Settings**, **Accessibility**, **Installed apps**, **Dimmer**.
+4. In Dimmer, open **Settings**, **Never sleeping apps** and add Dimmer. Samsung stops apps that weren't opened for 16 days, and Dimmer's switch then stays on while nothing is blocked.
 
 ## Greyscale
 
@@ -75,7 +84,7 @@ Dimmer can turn the screen grey in three ways, and uses the first one that is al
 
 1. Open Color correction. On Samsung: **Settings**, **Accessibility**, **Vision enhancements**, **Color correction**. On other phones "Open settings" in Dimmer leads there.
 2. Choose **Grayscale**. If that only works with Color correction on, turn it on first and off again afterwards.
-3. Give the shortcut with both volume keys to Color correction. On Samsung: **Accessibility**, **Accessibility shortcuts** (or **Advanced settings**), **Volume up and down buttons**. On other phones: **Color correction shortcut** on the same page, **Volume keys**.
+3. Give the shortcut with both volume keys to Color correction. It is on the same page, under **Color correction shortcut**: **Volume up and down buttons** on Samsung, **Volume keys** on other phones. Samsung also has it under **Accessibility**, **Accessibility shortcuts**.
 4. Make sure nothing else uses that shortcut, also not Dimmer itself.
 5. Go back to Dimmer. "Needs a one-time setup" is gone.
 

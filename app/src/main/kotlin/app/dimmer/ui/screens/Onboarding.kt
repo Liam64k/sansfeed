@@ -129,6 +129,7 @@ fun AccessScreen(
     title = when (state.step) {
         AccessStep.ASK -> "Let Dimmer see which screen is open"
         AccessStep.TURN_ON -> "Turn on Dimmer in Android settings"
+        AccessStep.RESTART -> "Turn Dimmer off and on again"
         AccessStep.PICTURES -> "Match each app's background"
         AccessStep.ON -> "Access is on"
     },
@@ -143,18 +144,23 @@ fun AccessScreen(
                 FilledButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
                 if (state.mayBeRestricted) OutlinedButton("Open App info", onOpenAppInfo, Modifier.fillMaxWidth())
             }
+            AccessStep.RESTART -> FilledButton("Open settings", onOpenSettings, Modifier.fillMaxWidth())
             AccessStep.ON -> OutlinedButton("Turn off in Android settings", onOpenSettings, Modifier.fillMaxWidth())
         }
     },
 ) {
     if (state.step == AccessStep.TURN_ON) {
-        Fact("Find Dimmer", "In Accessibility, tap Dimmer, then turn on its switch. If the switch is already on, turn it off and on again.")
+        Fact("Find Dimmer", "In Accessibility, tap Dimmer, then turn on its switch.")
         if (state.mayBeRestricted) Fact(
             "If Dimmer is grey there",
             "Android does this because Dimmer wasn't installed from the Play Store. Tap the grey Dimmer once and close " +
                 "Android's message. Then come back, open App info, tap the three dots in the corner and choose Allow " +
                 "restricted settings.",
         )
+    }
+    if (state.step == AccessStep.RESTART) {
+        Fact("Find Dimmer", "Its switch is on, but Dimmer isn't running. In Accessibility, tap Dimmer, then turn the switch off and on again.")
+        return@Page
     }
     if (state.step == AccessStep.PICTURES) {
         PicturesFact()

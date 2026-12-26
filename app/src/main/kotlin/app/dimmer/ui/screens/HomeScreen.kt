@@ -50,6 +50,9 @@ fun HomeScreen(
         HomeNotice.ACCESS_OFF -> Notice(
             "Access is off", "Nothing is blocked until you turn it on.", "Turn on", onAccess,
         )
+        HomeNotice.ACCESS_STUCK -> Notice(
+            "Dimmer isn't running", "Nothing is blocked until you turn its access off and on again.", "Show how", onAccess,
+        )
         HomeNotice.PAUSED -> Notice("Dimmer is paused", "Every app works as normal.", "Resume", onResume)
         HomeNotice.ASK_PICTURES -> Notice("Match each app's background", "Dimmer needs your agreement to take pictures of the screen.", "Review", onAccess)
         null -> {}
