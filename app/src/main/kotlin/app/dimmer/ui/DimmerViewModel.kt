@@ -145,10 +145,8 @@ class DimmerViewModel(
         }
     }
 
-    /** Leaves a newer removal alone. */
-    fun endUndo(removal: Removal) {
-        _removal.compareAndSet(removal, null)
-    }
+    /** Leaves a newer removal alone. True if [removal] could still be undone until now. */
+    fun endUndo(removal: Removal): Boolean = _removal.compareAndSet(removal, null)
 
     /** For when putting it back would no longer be right. */
     fun endUndo() {
@@ -156,7 +154,8 @@ class DimmerViewModel(
     }
 
     fun undo(removal: Removal) {
-        endUndo(removal)
+        // A screen can still show one that is over.
+        if (!endUndo(removal)) return
         save { update { SettingsEdits.putBack(it, removal.app, removal.old) } }
     }
 
@@ -192,8 +191,16 @@ class DimmerViewModel(
         null
     }
 
-    /** Follows the calendar day, so it starts again at midnight and after a clock or time zone change. */
-    fun usedToday(app: SocialApp): Flow<Long> = phone.today.flatMapLatest { day -> services().usage.used(app, day) }
+    /**
+     * Follows the calendar day, so it starts again at midnight and after a clock or time zone change. Null until
+     * the number of that day has been read.
+     */
+    fun usedToday(app: SocialApp): Flow<Long?> = phone.today.flatMapLatest { day ->
+        flow {
+            emit(null)
+            emitAll(services().usage.used(app, day))
+        }
+    }
 
     fun edit(app: SocialApp?, edit: Edit) = save { update { applyEdit(it, app, edit, support::supports) } }
 
@@ -206,7 +213,12 @@ class DimmerViewModel(
      * Unlocks go first. If they can't be, the app stays, so an old unlock never outlives a removed app. They go
      * again afterwards, because the service may have saved one in between and only stops once the app is gone.
      */
-    fun remove(page: String, app: SocialApp) = submit(page) {
+    fun remove(page: String, app: SocialApp) {
+        val before = wipes
+        submit(page) { remove(page, app, canUndo = { wipes == before }) }
+    }
+
+    private suspend fun UiServices.remove(page: String, app: SocialApp, canUndo: () -> Boolean): Done? {
         unlocks.revoke(app)
         var old: AppSettings? = null
         update {
@@ -220,8 +232,8 @@ class DimmerViewModel(
         } catch (_: Exception) {
             // The app is gone, which is what was asked. An unlock left behind ends by itself within the hour.
         }
-        old?.let {
-            offerUndo(Removal(app, it))
+        return old?.let {
+            if (canUndo()) offerUndo(Removal(app, it))
             Done.Removed(page)
         }
     }
@@ -242,9 +254,16 @@ class DimmerViewModel(
         Done.SetUp(page, agreed)
     }
 
-    fun removeData(page: String) = submit(page, Problem.DATA_NOT_REMOVED) {
-        removeAllData(settings, unlocks, usage)
-        Done.DataRemoved(page)
+    /** How often all data was removed. An app removed before that can't be put back after it. Main thread only. */
+    private var wipes = 0
+
+    fun removeData(page: String) {
+        wipes++
+        endUndo()
+        submit(page, Problem.DATA_NOT_REMOVED) {
+            removeAllData(settings, unlocks, usage)
+            Done.DataRemoved(page)
+        }
     }
 
     private suspend fun UiServices.update(change: (DimmerSettings) -> DimmerSettings) = settings.update(change)

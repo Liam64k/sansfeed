@@ -101,6 +101,15 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
     val picked = chosen.filterTo(mutableSetOf()) { it in facts.installed }
     // Decided once. Finishing setup navigates by itself.
     val start = rememberSaveable { if (s.onboardingDone) Route.HOME else Route.WELCOME }
+    // Android can bring back a page from before the settings were damaged. Only Welcome says what happened.
+    var knowsDamage by rememberSaveable { mutableStateOf(false) }
+    val damaged = s.resetAfterDamage && !s.onboardingDone
+    LaunchedEffect(damaged) {
+        if (damaged && !knowsDamage && nav.currentDestination?.route != Route.WELCOME) {
+            nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
+        }
+        knowsDamage = damaged
+    }
     val toggle = { app: SocialApp -> chosen = if (app in picked) picked - app else picked + app }
 
     fun home() = nav.navigate(Route.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -143,8 +152,6 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 }
                 is Done.Removed -> leave(done.page)
                 is Done.DataRemoved -> {
-                    // Undo would bring something back.
-                    model.endUndo()
                     messages.currentSnackbarData?.dismiss()
                     chosen = emptySet()
                     nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -260,15 +267,14 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
         }
         composable(Route.APP) { entry ->
             val app = SocialApp.entries.find { it.name == entry.arguments?.getString("name") } ?: return@composable
-            // Null until the saved time has been read.
-            val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle<Long?>(null)
+            val used by remember(app) { model.usedToday(app) }.collectAsStateWithLifecycle(null)
             // Kept while the page slides away after its app was removed.
             var last by remember { mutableStateOf(appState(app, s, facts, support, used)) }
             appState(app, s, facts, support, used)?.let { last = it }
             val state = last
             if (state == null) {
-                // Android brought back the page of an app that is gone.
-                LaunchedEffect(Unit) { home() }
+                // Android brought back the page of an app that is gone. After damage Welcome may be on its way already.
+                LaunchedEffect(Unit) { if (isOn(entry.id)) home() }
                 return@composable
             }
             RulesScreen(

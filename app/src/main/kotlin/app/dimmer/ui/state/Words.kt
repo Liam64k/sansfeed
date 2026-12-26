@@ -92,13 +92,12 @@ object Words {
     /** What every app has in common. Parts that only some apps have are left out, so it is true of all of them. */
     fun summary(all: RulesState): String {
         fun named(mode: SectionMode) = all.parts.filter { it.inEveryApp && it.mode.valueOrNull == mode }.map { it.name }
-        val videosOnlyMeansNothing = all.shortVideosBlocked || all.shortVideoGreyscaleSkipsApps
         return phrases(
             blocked = named(SectionMode.BLOCK),
             waits = named(SectionMode.WAIT),
             waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
             greyscale = greyscale(
-                all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && videosOnlyMeansNothing }
+                all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && !all.shortVideosCanBeGrey }
                     ?: GreyscaleMode.OFF,
                 all.greyscaleStatus,
             ),

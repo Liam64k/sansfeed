@@ -57,6 +57,7 @@ fun shots(s: Samples): List<Shot> {
 
     return listOf(
         Shot("welcome") { WelcomeScreen {} },
+        Shot("welcome-after-damage") { WelcomeScreen(resetAfterDamage = true) {} },
         Shot("load-failed") { LoadFailedScreen(false) {} },
         Shot("choose-apps") {
             PickAppsScreen(pickLines(DimmerSettings(), s.phone, s.support), setOf(SocialApp.INSTAGRAM, SocialApp.YOUTUBE), true, {}, {}, {})

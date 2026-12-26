@@ -75,6 +75,8 @@ data class RulesState(
     val shortVideoGreyscaleSkipsApps: Boolean,
     /** While they all are, "only in short videos" has nothing to turn grey. */
     val shortVideosBlocked: Boolean,
+    /** True when "only in short videos" would turn something grey in every app here. */
+    val shortVideosCanBeGrey: Boolean,
     val greyscaleStatus: GreyStatus,
     val dailyLimitMinutes: Shared<Int?>,
     /** Shown only while a limit is set and once it is known. */

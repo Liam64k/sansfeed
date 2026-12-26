@@ -40,6 +40,9 @@ private fun shortVideosBlocked(apps: Map<SocialApp, AppSettings>, support: Secti
     return modes.isNotEmpty() && modes.all { it == SectionMode.BLOCK }
 }
 
+private fun shortVideosCanBeGrey(app: SocialApp, s: AppSettings, support: SectionSupport): Boolean =
+    SettingsEdits.hasShortVideos(app, support::supports) && !shortVideosBlocked(mapOf(app to s), support)
+
 fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = HomeState(
     notice = when {
         // Nothing to turn on for yet.
@@ -86,6 +89,7 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
         },
         shortVideoGreyscaleSkipsApps = false,
         shortVideosBlocked = shortVideosBlocked(mapOf(app to s), support),
+        shortVideosCanBeGrey = shortVideosCanBeGrey(app, s, support),
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
         usedTodayMinutes = usedMillis?.takeIf { s.dailyLimitMinutes != null }?.let { (it / 60_000).toInt() },
@@ -130,6 +134,7 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
         },
         shortVideoGreyscaleSkipsApps = all.apps.keys.any { !SettingsEdits.hasShortVideos(it, support::supports) },
         shortVideosBlocked = shortVideosBlocked(all.apps, support),
+        shortVideosCanBeGrey = all.apps.all { (app, s) -> shortVideosCanBeGrey(app, s, support) },
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = shared { it.dailyLimitMinutes },
         usedTodayMinutes = null,
