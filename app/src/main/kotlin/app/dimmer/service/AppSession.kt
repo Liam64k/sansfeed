@@ -53,7 +53,7 @@ internal class AppSession(
     private val readContext: CoroutineContext,
 ) {
     /** @param change the number of the last change Android had reported when this read started. */
-    private class Read(
+    private data class Read(
         val snapshot: ScreenSnapshot?,
         val detections: List<Detection>,
         val startedAt: Long,
@@ -77,11 +77,14 @@ internal class AppSession(
     private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromAnotherApp: Boolean) {
         val scope = CoroutineScope(this@AppSession.scope.coroutineContext + SupervisorJob(this@AppSession.scope.coroutineContext.job))
         val sections = SectionVisits()
+        val startedAt = clock.elapsed()
 
         /** The last read of the window as it is now, or null after it changed. */
         var read: Read? = null
         /** The one before [read], of the same window. */
         var readBefore: Read? = null
+        /** The last read of all, also when nothing came of it. */
+        var lastTry: Read? = null
         /** Counts the changes Android reports inside the app. */
         var change = 0
         /** When the last change was reported, and when the changes began after a quiet time. */
@@ -135,7 +138,7 @@ internal class AppSession(
         var unclearSince: Long? = if (scene == Scene.Unclear) clock.elapsed() else null
         /** What the cover hides now. */
         var covered = emptySet<Section>()
-        /** The first read of a screen without this section, so there is something to go back to. */
+        /** The first read of a real screen without this section, so there is something to go back to. */
         val seenWithout = mutableMapOf<Section, Read>()
         var wake: Job? = null
     }
@@ -459,29 +462,29 @@ internal class AppSession(
         val read = try {
             withContext(readContext) {
                 val began = clock.elapsed()
-                phone.capture(here.window, fresh) { isActive && !visit.outdated }?.let { reading ->
-                    val ended = clock.elapsed()
-                    val snapshot = reading.snapshot.let { it.copy(packageName = AppPackages.realName(it.packageName)) }
+                val reading = attempt("Reading the screen", null) {
+                    phone.capture(here.window, fresh) { isActive && !visit.outdated }
+                }
+                val ended = clock.elapsed()
+                val nothing = Read(null, emptyList(), startedAt, change, fresh, page = page, endedAt = ended, cost = ended - began)
+                attempt("Finding the sections", nothing) {
+                    val snapshot = reading?.snapshot?.let { it.copy(packageName = AppPackages.realName(it.packageName)) }
+                        ?: return@withContext nothing
                     val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
-                    Read(snapshot, found, startedAt, change, fresh || goesOn, reading.hasGaps, page, ended, ended - began)
+                    nothing.copy(snapshot = snapshot, detections = found, fresh = fresh || goesOn, hasGaps = reading.hasGaps)
                 }
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            logProblem("Reading the screen failed", e)
-            null
         } finally {
             visit.reading = false
         }
-        if (fresh) visit.freshTook = read?.cost ?: 0L
+        if (fresh) visit.freshTook = if (read.snapshot == null) 0L else read.cost
         look()
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
         // If the window moved or the phone was turned meanwhile, another read has already been asked for.
         if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
-            accept(visit, read ?: Read(null, emptyList(), startedAt, change, fresh, page = page), here.window.id)
+            accept(visit, read, here.window.id)
         }
         if (again != null) requestRead(visit, again)
     }
@@ -490,6 +493,13 @@ internal class AppSession(
         val snapshot = read.snapshot
         // The window is in front, so an invisible one is a mistake or about to change. Nothing was learned.
         val seen = snapshot?.root?.visible == true
+        val last = visit.lastTry
+        visit.lastTry = read
+        if (last != null && last.page == read.page && read.page == visit.page && last.detections == read.detections &&
+            minOf(last.cost, read.cost) > NORMAL_READ_MILLIS
+        ) {
+            visit.restUntil = read.endedAt + read.cost
+        }
         if (!seen) {
             visit.failedReads++
             // Android doesn't always report that a window can be read again.
@@ -513,9 +523,6 @@ internal class AppSession(
                 if (!read.fresh) requestRead(visit, maxOf(read.startedAt + PAGE_SETTLES_MILLIS, nextFreshAt(visit)))
             }
         }
-        if (same && minOf(read.cost, visit.read?.cost ?: 0L) > NORMAL_READ_MILLIS && read.page == visit.page) {
-            visit.restUntil = read.endedAt + read.cost
-        }
         visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
@@ -525,9 +532,7 @@ internal class AppSession(
                     isScreen = snapshot.windowClass != null, endedAt = read.endedAt,
                 ),
             ) { section -> arrival(visit, section, read.startedAt) }
-            // A start screen with a logo isn't a place to go back to.
-            // Nor is one that was changing while it was read: that can be the section on its way.
-            if (read.provesAbsence && isUnchanged(visit, read) && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
+            if (isRealScreen(visit, read)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
             }
@@ -538,6 +543,13 @@ internal class AppSession(
         }
         apply(visit, justRead = true)
     }
+
+    /** Something to go back to, not a start screen, an app that is still loading, or the section on its way. */
+    private fun isRealScreen(visit: Visit, read: Read): Boolean =
+        read.provesAbsence && isUnchanged(visit, read) && read.snapshot?.root?.hasAtLeast(REAL_SCREEN_NODES) == true &&
+            (read.detections.isNotEmpty() || isLoaded(visit, read))
+
+    private fun isLoaded(visit: Visit, read: Read) = read.startedAt >= visit.startedAt + LOADED_MILLIS
 
     /** Nothing was reported since it began. */
     private fun isUnchanged(visit: Visit, read: Read) = read.change == visit.change && read.page == visit.page
@@ -553,7 +565,7 @@ internal class AppSession(
         // A page that comes without any reported change is the app still opening.
         val elsewhere = visit.seenWithout[section]?.takeUnless { isUnchanged(visit, it) }
         return when {
-            elsewhere != null && now - elsewhere.endedAt >= SETTLED_IN_MILLIS -> Arrival.INSIDE
+            elsewhere != null && (isLoaded(visit, elsewhere) || now - elsewhere.endedAt >= SETTLED_IN_MILLIS) -> Arrival.INSIDE
             visit.fromAnotherApp -> Arrival.LINK
             else -> Arrival.OPENED
         }
@@ -601,11 +613,16 @@ internal class AppSession(
         count(visit)
         val used = usage.usedToday()
         val open = unlocks.current() ?: return
+        val found = detections(visit)
         val decision = graph.engine.decide(
-            EngineInput(visit.app, appSettings, detections(visit), open, used ?: 0L, usage.epochDay, clock.elapsed()),
+            EngineInput(visit.app, appSettings, found, open, used ?: 0L, usage.epochDay, clock.elapsed()),
         )
         // Blocking a section doesn't depend on it, everything else may.
-        if (used == null && (overlays.pause.showing != null || !decision.action.blocks())) return
+        if (used == null && (overlays.pause.showing != null || !decision.action.blocks())) {
+            // Nor does the end of it.
+            if (visit.covered.any { section -> found.none { it.section == section } }) hideCover(visit)
+            return
+        }
         val scene = sceneNow(visit)
         val wanted = wanted(visit, decision.action, call)
 
@@ -779,19 +796,21 @@ internal class AppSession(
 
     /**
      * A new cover needs an area that was seen just now. After a slow read the page may be another one if something
-     * changed meanwhile. It is believed when the read before it found the same, or a slow page that keeps changing
-     * would stay open.
+     * changed meanwhile. It is believed when the read before it found the same on this page, or a slow page that keeps
+     * changing would stay open.
      */
     private fun mayLand(visit: Visit, stay: SectionVisit): Boolean {
         val read = visit.read ?: return false
         val now = clock.elapsed()
         if (now >= stay.regionAt + COVER_LASTS_MILLIS) return false
         val quick = read.page == visit.page && now - read.startedAt <= NORMAL_READ_MILLIS
-        return quick || isUnchanged(visit, read) || visit.readBefore.found(stay)
+        if (quick || isUnchanged(visit, read)) return true
+        val before = visit.readBefore ?: return false
+        return before.page == visit.page && before.detections.any { it.section == stay.detection.section }
     }
 
-    private fun Read?.found(stay: SectionVisit): Boolean =
-        this != null && detections.any { it.section == stay.detection.section }
+    private fun Read?.lacks(section: Section): Boolean =
+        this != null && provesAbsence && detections.none { it.section == section }
 
     /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
@@ -799,8 +818,14 @@ internal class AppSession(
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
         val ends = if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
         else maxOf(stay.regionAt, visit.stillUntil) + COVER_LASTS_MILLIS
-        // A slow app is still being asked whether the area is there.
-        return if (visit.reading) maxOf(ends, visit.readingSince + READ_LASTS_MILLIS) else maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS)
+        return when {
+            // Whatever is being read or waited for now, two reads have said that it is gone.
+            visit.read.lacks(section) && visit.readBefore.lacks(section) -> stay.regionAt + COVER_LASTS_MILLIS
+            // A slow app is still being asked whether the area is there.
+            visit.reading -> maxOf(ends, visit.readingSince + READ_LASTS_MILLIS)
+            there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS)
+            else -> ends
+        }
     }
 
     private fun setGrey(on: Boolean) {
@@ -902,7 +927,7 @@ internal class AppSession(
         // A slow read may have found it before they went to another page.
         if (clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS) return false
         val before = visit.readBefore ?: return false
-        return before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
+        return before.page == visit.page && before.startedAt >= visit.settledAt && read.startedAt - before.startedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
     }
 
@@ -1015,7 +1040,9 @@ internal class AppSession(
         const val NORMAL_READ_MILLIS = 400L
         /** As long as a [SnapshotReader] may take. */
         const val READ_LASTS_MILLIS = 5_000L
-        val FIRST_READS_MILLIS = listOf(300L, 1_000L, 3_000L)
+        val FIRST_READS_MILLIS = listOf(300L, 1_000L, 3_000L, 5_000L)
+        /** Whatever an app shows after this long, it has finished opening. */
+        const val LOADED_MILLIS = 5_000L
         /** Without a change for this long, the next one is news. */
         const val QUIET_MILLIS = 2_000L
         const val CONFIRM_WITHIN_MILLIS = 1_500L

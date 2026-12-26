@@ -32,7 +32,7 @@ class FinalReviewTest {
 
     private fun beforeReels() = Harness(blocked(INSTAGRAM_REELS)).start().apply {
         open()
-        pass(2000)
+        pass(5_500)
         assertTrue(phone.reads.isNotEmpty())
     }
 
@@ -488,12 +488,12 @@ class FinalReviewTest {
 
     @Test fun `with a small pop-up window over the app, everything works as usual`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.windows(app(INSTAGRAM), popUp); h.pass(3_000)
+        h.windows(app(INSTAGRAM), popUp); h.pass(5_500)
         h.phone.onBack = { h.phone.sections = emptyList() }
         h.show(REELS); h.pass(500)
         assertEquals(1, h.phone.backs)
         h.open(LAUNCHER); h.pass(0)
-        assertEquals(3_500, h.usage.on("2026-03-10"))
+        assertEquals(6_000, h.usage.on("2026-03-10"))
 
         val waits = Harness(opening).start()
         waits.windows(app(INSTAGRAM), popUp)
@@ -504,7 +504,7 @@ class FinalReviewTest {
 
     @Test fun `while the pop-up window is being used, nothing is pressed and it isn't covered`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.windows(app(INSTAGRAM), popUp); h.pass(3_000)
+        h.windows(app(INSTAGRAM), popUp); h.pass(5_500)
         h.windows(popUp.copy(focused = true), app(INSTAGRAM, focused = false))
         h.show(REELS); h.play(2_000)
         assertEquals(0, h.phone.backs)
@@ -564,7 +564,7 @@ class FinalReviewTest {
 
     @Test fun `Reels that Android first reports as invisible is still left, without any event`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.open(); h.pass(3_000)
+        h.open(); h.pass(5_500)
         h.phone.onBack = { h.phone.sections = emptyList() }
         val screen = h.phone.screen
         h.phone.screen = ScreenNode(visible = false)
@@ -633,7 +633,7 @@ class FinalReviewTest {
 
     @Test fun `a section that Android's copy lacks is found once the screen is still, and then reading stops`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.open(); h.play(3_000)
+        h.open(); h.play(5_500)
         h.phone.onBack = { h.phone.sections = emptyList() }
         h.phone.sectionsRemembered = emptyList()
         h.show(REELS); h.pass(1_500)

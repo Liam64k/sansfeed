@@ -93,10 +93,19 @@ internal class SnapshotReader(
                         break@copying
                     }
                     asked++
-                    // It can be gone for a moment while the page changes.
-                    val child = parent.source.child(index) ?: parent.source.child(index)
+                    var child = parent.source.child(index)
+                    if (child == null) {
+                        if (now() >= stopAt || !keepGoing()) {
+                            complete = false
+                            break@copying
+                        }
+                        // It can be gone for a moment while the page changes.
+                        child = parent.source.child(index)
+                    }
                     if (child == null) {
                         hasGaps = true
+                        // Rules can ask for the first tab, so the ones after it keep their places.
+                        parent.children += null
                         continue
                     }
                     val copy = Copy(child)
@@ -121,13 +130,15 @@ internal class SnapshotReader(
             scrollable = source.scrollable,
             clickable = source.clickable,
         )
-        val children = mutableListOf<Copy>()
+        /** Null for one that is missing. */
+        val children = mutableListOf<Copy?>()
 
-        fun build(): ScreenNode = if (children.isEmpty()) node else node.copy(children = children.map { it.build() })
+        fun build(): ScreenNode = if (children.isEmpty()) node else node.copy(children = children.map { it?.build() ?: MISSING })
     }
 
     private companion object {
         /** Rules match how a label starts. The rest could be someone's post. */
         const val MAX_LABEL = 80
+        val MISSING = ScreenNode(visible = false)
     }
 }

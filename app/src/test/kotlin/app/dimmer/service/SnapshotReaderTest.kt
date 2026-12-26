@@ -1,5 +1,8 @@
 package app.dimmer.service
 
+import app.dimmer.core.model.Section
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenNode
 import org.junit.Assert.assertEquals
@@ -15,10 +18,10 @@ class SnapshotReaderTest {
         override val label: String? = null,
         override val editable: Boolean = false,
         override val visible: Boolean = true,
+        override val bounds: Bounds = Bounds(0, 0, 10, 10),
+        override val selected: Boolean = false,
     ) : UiNode {
         override val className = "android.view.View"
-        override val bounds = Bounds(0, 0, 10, 10)
-        override val selected = false
         override val scrollable = false
         override val clickable = false
         override val childCount get() = children.size
@@ -74,7 +77,45 @@ class SnapshotReaderTest {
         reader.read(page(9), INSTAGRAM, null, SCREEN).let {
             assertTrue(it.snapshot.complete && it.hasGaps)
             assertEquals(2, calls)
+            assertEquals("Its place is kept", listOf(false, true), it.snapshot.root.children.map { child -> child.visible })
         }
+    }
+
+    @Test fun `the tabs after a missing one keep their places`() {
+        fun tab(index: Int, selected: Boolean) = Node(bounds = Bounds(index * 360, 2200, index * 360 + 360, 2300), selected = selected)
+        fun homeFound(vararg tabs: Node?): Boolean {
+            val bar = Bounds(0, 2200, 1080, 2300)
+            val page = Node(
+                "$YOUTUBE:id/root", bounds = SCREEN,
+                children = listOf(
+                    Node("$YOUTUBE:id/toolbar_container", listOf(Node("$YOUTUBE:id/youtube_logo")), bounds = Bounds(0, 0, 1080, 200)),
+                    Node("$YOUTUBE:id/results", bounds = Bounds(0, 200, 1080, 2200)),
+                    Node("$YOUTUBE:id/pivot_bar", listOf(Node(children = tabs.toList(), bounds = bar)), bounds = bar),
+                ),
+            )
+            val reading = SnapshotReader({ now }).read(page, YOUTUBE, null, SCREEN)
+            assertEquals(null in tabs, reading.hasGaps)
+            return RuleDetector(RuleSet.bundled()).detect(reading.snapshot).any { it.section == Section.YOUTUBE_HOME }
+        }
+        assertTrue(homeFound(tab(0, true), tab(1, false), tab(2, false)))
+        assertFalse(homeFound(tab(0, false), tab(1, true), tab(2, false)))
+        assertFalse("Shorts or Subscriptions is open", homeFound(null, tab(1, true), tab(2, false)))
+        assertTrue("Another tab is missing", homeFound(tab(0, true), null, tab(2, false)))
+    }
+
+    @Test fun `a missing element isn't asked for again when the time is up or nobody waits for the answer`() {
+        fun callsWhen(each: Long, keepGoing: () -> Boolean): Pair<Int, Boolean> {
+            var calls = 0
+            val page = object : UiNode by Node("root") {
+                override val childCount = 5
+                override fun child(index: Int): UiNode? { calls++; now += each; return null }
+            }
+            val shot = SnapshotReader({ now }).read(page, INSTAGRAM, null, SCREEN, keepGoing = keepGoing).snapshot
+            return calls to shot.complete
+        }
+        assertEquals(1 to false, callsWhen(6_000) { true })
+        val start = now
+        assertEquals(1 to false, callsWhen(100) { now == start })
     }
 
     @Test fun `a slow app and a cancelled read are incomplete`() {

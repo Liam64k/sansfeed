@@ -233,7 +233,7 @@ class BackTest {
         h.phone.sections = emptyList()
         h.windows(app(INSTAGRAM, id = 78)); h.play(3_000)
         h.phone.sections = listOf(REELS)
-        h.open(); h.play(300)
+        h.open(); h.play(400)
         assertEquals(3, h.phone.backs)
     }
 

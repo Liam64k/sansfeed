@@ -453,7 +453,7 @@ private val shipped = RuleDetector(RuleSet.bundled())
 
 /**
  * A page of Instagram with [size] elements below the top one, that takes [millisEach] to answer for every element
- * that Android has no copy of. It is the Reels tab, or the feed.
+ * that Android has no copy of. It is the Reels tab, the feed, or a page the rules don't know.
  */
 internal class SlowPage(
     private val size: Int,
@@ -463,6 +463,7 @@ internal class SlowPage(
     private val sectionAt: Int = size - 1,
     /** Whether it is Reels now. Android's copy can still say otherwise. */
     var hasSection: Boolean = true,
+    private val isFeed: Boolean = false,
     /** Elements that don't exist for now, although their parent counts them. */
     var missing: Set<Int> = emptySet(),
     /** Window checks forget Android's copy this often, also in the middle of a read. */
@@ -476,8 +477,12 @@ internal class SlowPage(
     private var rememberedVisible: Boolean? = null
     private var forgottenAt = 0L
 
-    fun top(fresh: Boolean, now: Long): UiNode {
+    /** The app takes this long, and then gives nothing at all. */
+    var refusesAfter: Long? = null
+
+    fun top(fresh: Boolean, now: Long): UiNode? {
         if (fresh) forget()
+        refusesAfter?.let { spent += it; sleep(it); return null }
         val visible = rememberedVisible ?: (now >= visibleFrom).also { rememberedVisible = it }
         return Element("root", SCREEN, size, visible)
     }
@@ -490,24 +495,32 @@ internal class SlowPage(
     private fun now(index: Int) = when (index) {
         0 -> Element("tab_bar", Bounds(0, 2211, 1080, 2337))
         1 -> Element("clips_tab", Bounds(216, 2211, 432, 2337), selected = hasSection)
-        sectionAt -> if (hasSection) Element("clips_viewer_view_pager", VIDEO) else Element("list", VIDEO)
+        2 -> Element("feed_tab", Bounds(0, 2211, 216, 2337), selected = isFeed)
+        sectionAt -> when {
+            hasSection -> Element("clips_viewer_view_pager", VIDEO)
+            isFeed -> Element("sticky_header_list", VIDEO, inside = Element("list", VIDEO, scrollable = true))
+            else -> Element("list", VIDEO)
+        }
         else -> Element("item$index", Bounds(0, 300, 1080, 400))
     }
 
     private inner class Element(
         name: String,
         override val bounds: Bounds,
-        override val childCount: Int = 0,
+        private val children: Int = 0,
         override val visible: Boolean = true,
         override val selected: Boolean = false,
+        override val scrollable: Boolean = false,
+        private val inside: UiNode? = null,
     ) : UiNode {
+        override val childCount = if (inside == null) children else 1
         override val resourceName = "$INSTAGRAM:id/$name"
         override val className = "android.view.View"
         override val label: String? = null
         override val editable = false
-        override val scrollable = false
         override val clickable = false
         override fun child(index: Int): UiNode? {
+            if (inside != null) return inside
             if (spent - forgottenAt >= forgottenEvery) { forget(); forgottenAt = spent }
             copied[index]?.let { return it }
             asked++
