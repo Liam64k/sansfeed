@@ -16,11 +16,11 @@ private const val LIMIT = 200
 // and so is a name with a long number, which could be an account or post id.
 private val resourceName = Regex("[a-z][a-z0-9]*(_[a-z0-9]+)*")
 private val longNumber = Regex("[0-9]{4,}")
-private val javaClass = Regex("([a-z][a-z0-9_]*[.])+[A-Z][A-Za-z0-9_$]*")
+private val qualifiedClassName = Regex("([a-z][a-z0-9_]*[.])+[A-Z][A-Za-z0-9_$]*")
 private const val LONGEST_NAME = 80
 
 private fun String.isResourceName() = length <= LONGEST_NAME && matches(resourceName) && !contains(longNumber)
-private fun String.isClassName() = length <= 2 * LONGEST_NAME && matches(javaClass)
+private fun String.isClassName() = length <= 2 * LONGEST_NAME && matches(qualifiedClassName)
 
 private val version = Regex("[0-9]{1,5}([.][0-9]{1,5}){1,4}")
 
