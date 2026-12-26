@@ -14,7 +14,14 @@ until mkdir "$lock" 2>/dev/null; do
   owner="$(cat "$lock/pid" 2>/dev/null || true)"
   # A lock whose owner is gone was left by a stopped build.
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-    rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null
+    # Only one waiting build may clear it, and only if it's still the same one. Otherwise a second one
+    # could remove the lock that the first has just taken.
+    if mkdir "$lock.clearing" 2>/dev/null; then
+      [ "$(cat "$lock/pid" 2>/dev/null)" = "$owner" ] && { rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null; }
+      rmdir "$lock.clearing"
+    else
+      sleep 1
+    fi
     continue
   fi
   [ "$waited" -eq 0 ] && echo "waiting for another build to finish" >&2
