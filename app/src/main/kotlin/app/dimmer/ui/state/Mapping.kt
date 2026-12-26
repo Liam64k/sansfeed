@@ -46,13 +46,16 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
 
 fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long): RulesState? {
     val s = all.apps[app] ?: return null
+    val shown = app.sections.filter(support::supports)
+    val noneProven = shown.isNotEmpty() && shown.none(support::isProven)
     return RulesState(
         app = faceOf(app, s, phone, support),
-        parts = app.sections.filter(support::supports).map { section ->
+        noneProven = noneProven,
+        parts = shown.map { section ->
             PartLine(
                 key = PartKey.One(section),
                 name = section.displayName,
-                note = if (support.isProven(section)) null else "Not fully tested",
+                note = if (noneProven || support.isProven(section)) null else "Not fully tested",
                 mode = Shared.Same(s.modeOf(section)),
             )
         },
@@ -71,8 +74,10 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
 
 fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport): RulesState {
     fun <T> shared(selector: (AppSettings) -> T): Shared<T> = Shared.of(all.apps.values.map(selector))
+    val shown = all.apps.keys.flatMap { it.sections }.filter(support::supports)
     return RulesState(
         app = null,
+        noneProven = shown.isNotEmpty() && shown.none(support::isProven),
         parts = SectionGroup.all.mapNotNull { group ->
             val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
             if (here.isEmpty()) return@mapNotNull null

@@ -58,6 +58,8 @@ data class PartLine(val key: PartKey, val name: String, val note: String?, val m
 data class RulesState(
     val app: AppFace?,
     val parts: List<PartLine>,
+    /** Said once under the parts, instead of on every line. */
+    val noneProven: Boolean,
     val waitBeforeOpening: Shared<Boolean>,
     val waitSeconds: Shared<Int>,
     val unlockMinutes: Shared<Int>,

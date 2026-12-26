@@ -79,8 +79,14 @@ fun RulesScreen(
         if (state.parts.isNotEmpty()) {
             Parts(state.parts) { key, mode -> onEdit(Edit.Mode(key, mode)) }
             Paragraph(
-                "Wait shows a short pause first. Block takes you back to where you were.",
+                "Wait shows a short pause first. Block takes you back to where you were." +
+                    if (state.noneProven) " These are not fully tested yet and may sometimes miss." else "",
                 Modifier.padding(top = 12.dp, bottom = 16.dp),
+            )
+        } else if (state.app != null) {
+            Paragraph(
+                "Dimmer can't tell the parts of ${state.app.name} apart yet. Everything below works for the whole app.",
+                Modifier.padding(bottom = 16.dp),
             )
         }
         SwitchRow(

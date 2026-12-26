@@ -9,7 +9,6 @@ import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.SectionSupport
-import app.dimmer.ui.standin.StandIns
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
@@ -17,7 +16,20 @@ import app.dimmer.ui.state.homeState
 
 /** Realistic settings for previews and tests. Not used by the app itself. */
 class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
-    val support: SectionSupport = StandIns.services.support
+    /** Every section, some proven and some not. The real rules are a mix like this once they've been checked. */
+    val support = object : SectionSupport {
+        private val proven = setOf(
+            Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.YOUTUBE_SHORTS, Section.TIKTOK_FEED,
+        )
+        override fun supports(section: Section) = true
+        override fun isProven(section: Section) = section in proven
+    }
+
+    /** Nothing proven, and no rules at all for Reddit. */
+    val earlySupport = object : SectionSupport {
+        override fun supports(section: Section) = section.app != SocialApp.REDDIT
+        override fun isProven(section: Section) = false
+    }
 
     val phone = PhoneFacts(icons = icons, installed = SocialApp.entries.toSet(), accessOn = true)
 
@@ -51,6 +63,9 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
 
     fun home(s: DimmerSettings = settings, facts: PhoneFacts = phone) = homeState(s, facts, support)
     fun all(s: DimmerSettings = settings) = allAppsState(s, phone, support)
-    fun app(app: SocialApp, greyscale: GreyscaleAvailability = GreyscaleAvailability.READY) =
-        appState(app, settings, phone.copy(greyscale = greyscale), support, usedMillis = 24 * 60_000L)!!
+    fun app(
+        app: SocialApp,
+        greyscale: GreyscaleAvailability = GreyscaleAvailability.READY,
+        rules: SectionSupport = support,
+    ) = appState(app, settings, phone.copy(greyscale = greyscale), rules, usedMillis = 24 * 60_000L)!!
 }

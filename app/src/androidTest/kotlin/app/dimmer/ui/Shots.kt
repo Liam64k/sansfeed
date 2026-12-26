@@ -59,6 +59,8 @@ fun shots(s: Samples, withIcon: Set<SocialApp>): List<Shot> {
         Shot("home-empty") { HomeScreen(s.home(s.settings.copy(apps = emptyMap())), {}, {}, {}, {}, {}, {}) },
         Shot("app") { Rules(s, SocialApp.INSTAGRAM) },
         Shot("app-bottom", bottom) { Rules(s, SocialApp.INSTAGRAM) },
+        Shot("app-untested") { RulesScreen(s.app(SocialApp.INSTAGRAM, rules = s.earlySupport), emptyList(), {}, {}, {}, {}) },
+        Shot("app-no-parts") { RulesScreen(s.app(SocialApp.REDDIT, rules = s.earlySupport), emptyList(), {}, {}, {}, {}) },
         Shot("app-one-part") { Rules(s, SocialApp.TIKTOK) },
         Shot("app-greyscale-needs-access", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.NEEDS_ACCESS) },
         Shot("app-greyscale-unsupported", up("Daily limit")) { Rules(s, SocialApp.INSTAGRAM, GreyscaleAvailability.UNSUPPORTED) },

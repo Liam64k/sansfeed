@@ -107,7 +107,19 @@ class StateTest {
             SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, without(Section.INSTAGRAM_FEED), 0,
         )!!
         assertEquals(3, hidden.parts.size)
-        assertTrue(hidden.parts.all { it.note == "Not fully tested" })
+        val mixed = appState(SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), phone, samples.support, 0)!!
+        assertEquals(listOf("Home feed", "Explore"), mixed.parts.filter { it.note == "Not fully tested" }.map { it.name })
+        assertFalse(mixed.noneProven)
+    }
+
+    @Test fun `when nothing is proven it is said once`() {
+        val s = settings(SocialApp.INSTAGRAM to AppSettings(), SocialApp.REDDIT to AppSettings())
+        val page = appState(SocialApp.INSTAGRAM, s, phone, samples.earlySupport, 0)!!
+        assertTrue(page.noneProven)
+        assertTrue(page.parts.all { it.note == null })
+        assertTrue(allAppsState(s, phone, samples.earlySupport).noneProven)
+        // An app without any rules has nothing to call untested.
+        assertFalse(appState(SocialApp.REDDIT, s, phone, samples.earlySupport, 0)!!.noneProven)
     }
 
     @Test fun `an app that was removed has no page`() {
