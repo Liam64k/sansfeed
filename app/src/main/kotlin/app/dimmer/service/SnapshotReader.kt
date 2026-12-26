@@ -37,6 +37,9 @@ internal class SnapshotReader(
      * Reads a window that is in front. If its top element says it is invisible, Android's remembered copy is out of
      * date, so it is asked once more. [top] gives that element, without using the copy when told so.
      * When it is still invisible the snapshot is incomplete, because nothing was learned.
+     *
+     * Without the copy a big page can take longer than [maxMillis]. What was read by then is in the copy again, so a
+     * second try from there gets further.
      */
     fun readWindow(
         fresh: Boolean,
@@ -47,9 +50,14 @@ internal class SnapshotReader(
         windowClass: String? = null,
         keepGoing: () -> Boolean = { true },
     ): ScreenSnapshot? {
-        val first = top(fresh) ?: return null
-        val root = if (fresh || first.visible) first else top(true) ?: return null
-        return read(root, packageName, appVersion, window, windowClass, keepGoing)
+        fun readFrom(root: UiNode) = read(root, packageName, appVersion, window, windowClass, keepGoing)
+
+        val remembered = if (fresh) null else top(false) ?: return null
+        if (remembered?.visible == true) return readFrom(remembered)
+        val startedAt = now()
+        val shot = readFrom(top(true) ?: return null)
+        if (shot.complete || now() - startedAt < maxMillis || !keepGoing()) return shot
+        return top(false)?.let(::readFrom) ?: shot
     }
 
     fun read(

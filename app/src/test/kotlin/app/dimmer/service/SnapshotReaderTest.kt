@@ -118,6 +118,57 @@ class SnapshotReaderTest {
         assertEquals("Asking again right away tells nothing new", listOf(true), asked)
     }
 
+    /** 50 elements that take 10 ms each to ask the app for, and nothing once Android has a copy of them. */
+    private inner class SlowPage {
+        val copied = mutableSetOf<Int>()
+        val asked = mutableListOf<Boolean>()
+        fun top(fresh: Boolean): UiNode {
+            asked += fresh
+            if (fresh) copied.clear()
+            return object : UiNode by Node("root") {
+                override val childCount = 50
+                override fun child(index: Int): UiNode {
+                    if (copied.add(index)) now += 10
+                    return Node("item$index")
+                }
+            }
+        }
+        fun read(fresh: Boolean, keepGoing: () -> Boolean = { true }) =
+            SnapshotReader({ now }).readWindow(fresh, ::top, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)!!
+    }
+
+    @Test fun `a fresh read that runs out of time goes on from what it has just copied`() {
+        val page = SlowPage()
+        val shot = page.read(fresh = true)
+        assertTrue(shot.complete)
+        assertEquals(51, shot.root.count())
+        assertEquals(listOf(true, false), page.asked)
+    }
+
+    @Test fun `it goes on only once, and not after a read of the copy or when stopped`() {
+        val slow = SlowPage()
+        assertFalse(slow.read(fresh = false).complete)
+        assertEquals(listOf(false), slow.asked)
+        val stopped = SlowPage()
+        assertFalse(stopped.read(fresh = true, keepGoing = { false }).complete)
+        assertEquals(listOf(true), stopped.asked)
+        val asked = mutableListOf<Boolean>()
+        val endless = object : UiNode by Node("root") {
+            override val childCount = 500
+            override fun child(index: Int): UiNode { now += 10; return Node() }
+        }
+        val shot = SnapshotReader({ now }).readWindow(true, { asked += it; endless }, INSTAGRAM, "1.0", SCREEN)!!
+        assertFalse(shot.complete)
+        assertEquals(listOf(true, false), asked)
+    }
+
+    @Test fun `a page with too many elements isn't read twice`() {
+        val asked = mutableListOf<Boolean>()
+        val huge = Node("root", List(700) { Node() })
+        assertFalse(SnapshotReader({ now }).readWindow(true, { asked += it; huge }, INSTAGRAM, "1.0", SCREEN)!!.complete)
+        assertEquals(listOf(true), asked)
+    }
+
     @Test fun `a visible window is asked for once`() {
         val asked = mutableListOf<Boolean>()
         assertTrue(readWindow(Node("root"), null, asked = asked)!!.complete)
