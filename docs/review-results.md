@@ -31,7 +31,7 @@ Codex read 110ed36 (small windows of other apps) and 3bce597 (change of theme) a
 
 ## How the screen is read, reviewed again
 
-After a bug with slow phones and its fix (4f8bf36), Codex reviewed all changes to the reading since 1842e9f. All four findings are accepted.
+After a bug with slow phones and its fix (4f8bf36), Codex reviewed all changes to the reading since 1842e9f. Shortened report: `D:/AndroidDev/research/reading-review.md`. All four findings are accepted.
 
 | Finding | State |
 |---|---|

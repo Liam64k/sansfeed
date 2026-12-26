@@ -300,7 +300,11 @@ class LabChecks : Instrumentation() {
                 await { snapshot("menu") != null }
             }
             navigate(page)
-            test(page) { await { verify(page) && (page != "conversation" || ime()) } }
+            test(page) {
+                if (page != "conversation") await { verify(page) }
+                // Android can call the page hidden for as long as the keyboard is open. It is checked once that is closed.
+                else await { ime() && (verify(page) || current?.page == page && unreadable?.startsWith("page name missing") == true) }
+            }
             if (page == "conversation") {
                 test("conversation dismiss keyboard") { back() && await { !ime() && verify(page) } }
             }
