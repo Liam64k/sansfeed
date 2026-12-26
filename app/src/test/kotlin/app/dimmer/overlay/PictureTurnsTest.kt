@@ -31,9 +31,9 @@ class PictureTurnsTest {
         assertEquals(3, taken)
     }
 
-    @Test fun `it gives up after three failed pictures`() {
+    @Test fun `it tries again soon after a failed picture, and gives up after four`() {
         turns.coverAppeared()
-        assertEquals(3, (0L until 100_000L step 100).count { turns.take(it) })
+        assertEquals(listOf(0L, 1000L, 2000L, 3000L), (0L until 100_000L step 100).filter { turns.take(it) })
     }
 
     @Test fun `a cover that appears while a picture is being read gets its own`() {
@@ -47,7 +47,7 @@ class PictureTurnsTest {
 
     @Test fun `after a switch to dark the app gets time to redraw`() {
         turns.coloursChange(10_000)
-        assertFalse(turns.take(10_000))
-        assertTrue(turns.take(14_000))
+        assertFalse(turns.take(10_900))
+        assertTrue(turns.take(11_000))
     }
 }
