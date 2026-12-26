@@ -630,7 +630,9 @@ internal class AppSession(
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
-            area.copy(region = region).takeUnless { region.isEmpty }
+            // Never over a pop-up window that is being used. Split screen windows may share an edge.
+            val inTheWay = scene.inUse?.let { region.shareIn(it) > SHARED_EDGE } ?: false
+            area.copy(region = region).takeUnless { region.isEmpty || inTheWay }
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.covered = visible.mapTo(mutableSetOf()) { it.section }
@@ -852,6 +854,7 @@ internal class AppSession(
         /** The limit doesn't come closer while no time is counted. */
         const val SHORTEST_IDLE_WAKE_MILLIS = 1_000L
         const val COVER_LASTS_MILLIS = 1_200L
+        const val SHARED_EDGE = 0.02
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L

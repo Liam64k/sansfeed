@@ -19,6 +19,8 @@ internal sealed interface Scene {
         /** The app surely receives Back. Neither Back nor Home may be pressed when this is false. */
         val focused: Boolean,
         val keyboard: Bounds?,
+        /** The window of the other app in use, when [standing] is [Standing.BESIDE]. */
+        val inUse: Bounds? = null,
     ) : Scene
 }
 
@@ -52,7 +54,7 @@ internal object SceneReader {
             val behind = apps.firstOrNull { it.packageName == current && current in controlled }
                 ?: apps.firstOrNull { it.packageName in controlled }
             return when {
-                behind != null && !behind.isUnder(focus) -> behind.here(windows, Standing.BESIDE)
+                behind != null && !behind.isUnder(focus) -> behind.here(windows, Standing.BESIDE).copy(inUse = focus.bounds)
                 current != null && (behind?.packageName == current || focus.mayBeDialog()) -> Scene.Behind
                 else -> Scene.Away(focus.packageName)
             }
@@ -84,13 +86,8 @@ internal object SceneReader {
         keyboard = windows.firstOrNull { it.kind == WindowKind.KEYBOARD && it.bounds.height * 10 > bounds.height }?.bounds,
     )
 
-    /** Split screen windows can share an edge or rounded corners, so a sliver doesn't count. */
-    private fun WindowFacts.isUnder(other: WindowFacts): Boolean {
-        val shared = bounds.within(other.bounds)
-        return shared.area * 10 > bounds.area
-    }
-
-    private val Bounds.area: Long get() = width.toLong() * height
+    /** Mostly hidden by [other]. Someone with a small pop-up window over the app is still using it. */
+    private fun WindowFacts.isUnder(other: WindowFacts): Boolean = bounds.shareIn(other.bounds) > 0.5
 
     /** Permission questions, "open with" and share lists run as apps, but answering one isn't leaving. */
     private val DIALOG_PACKAGES = setOf(
@@ -102,6 +99,12 @@ internal object SceneReader {
         "com.android.intentresolver",
         "com.android.credentialmanager",
     )
+}
+
+/** How much of this area lies inside [other], from 0 to 1. */
+internal fun Bounds.shareIn(other: Bounds): Double {
+    val shared = within(other)
+    return if (isEmpty || shared.isEmpty) 0.0 else shared.width.toDouble() * shared.height / (width.toDouble() * height)
 }
 
 /** The part of this area inside [other]. Empty when they don't meet. */
