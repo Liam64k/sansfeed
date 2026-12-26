@@ -27,7 +27,7 @@ class DataStoreUnlockStore internal constructor(
 
     /** While something is unlocked and this is watched, the time left is saved every minute in case of a restart. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    override val unlocks: Flow<Map<Target, Long>> = data.safeData().transformLatest { saved ->
+    override val unlocks: Flow<Map<Target, Long>> = data.safeData(SavedUnlocks()).transformLatest { saved ->
         while (true) {
             val moment = now()
             val live = saved.liveAt(moment)
@@ -45,12 +45,17 @@ class DataStoreUnlockStore internal constructor(
         }
     }.distinctUntilChanged()
 
+    /**
+     * Never shortens an unlock that already lasts longer. Time left is compared, not clock times, and it is never
+     * more than the longest choice, so a clock change can't leave behind an end time that blocks new ones.
+     */
     override suspend fun unlock(targets: Set<Target>, durationMillis: Long) {
         val length = durationMillis.coerceAtMost(LONGEST_UNLOCK_MILLIS)
         data.safeUpdate { saved ->
             val moment = now()
-            val others = saved.savedAt(moment).byTarget - targets
-            SavedUnlocks(if (length <= 0) others else others + targets.associateWith { SavedUnlock(length, moment) })
+            val live = saved.savedAt(moment).byTarget
+            val new = targets.filter { length > (live[it]?.remaining ?: 0) }.associateWith { SavedUnlock(length, moment) }
+            SavedUnlocks(live + new)
         }
     }
 

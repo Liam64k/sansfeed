@@ -22,10 +22,14 @@ internal fun <T> defaultsWhenCorrupted(serializer: Serializer<T>) = ReplaceFileC
     serializer.defaultValue
 }
 
-/** Tries again if the file can't be read, instead of crashing or acting as if nothing was saved. */
-internal fun <T> DataStore<T>.safeData(): Flow<T> = data.retryWhen { cause, _ ->
+/**
+ * Gives [fallback] if the file can't be read, and keeps trying. Waiting in silence would hang the app at start, for
+ * example when a damaged file can't be replaced because the disk is full. The fallback is never saved by this.
+ */
+internal fun <T> DataStore<T>.safeData(fallback: T): Flow<T> = data.retryWhen { cause, _ ->
     if (cause !is IOException) return@retryWhen false
     logStorageProblem("Reading failed", cause)
+    emit(fallback)
     delay(RETRY_MILLIS)
     true
 }

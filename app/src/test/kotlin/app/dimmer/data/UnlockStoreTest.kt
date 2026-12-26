@@ -20,10 +20,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnlockStoreTest {
     @get:Rule val folder = TemporaryFolder()
+    @get:Rule val timeout: Timeout = Timeout.seconds(20)
 
     private val minute = 60_000L
     private val app = Target.WholeApp(SocialApp.INSTAGRAM)
@@ -95,18 +97,31 @@ class UnlockStoreTest {
         assertEquals(listOf(mapOf(app to startElapsed + 5 * minute), emptyMap()), seen)
     }
 
-    @Test fun `a length of zero or less ends the unlock`() = phone { p ->
-        for (length in listOf(0, -1, Long.MIN_VALUE)) {
-            p.store.unlock(setOf(app, reels), 5 * minute)
-            p.store.unlock(setOf(app), length)
-            assertEquals(setOf(reels), p.left().keys)
-        }
+    @Test fun `a length of zero or less changes nothing`() = phone { p ->
+        p.store.unlock(setOf(app), 5 * minute)
+        for (length in listOf(0, -1, Long.MIN_VALUE)) p.store.unlock(setOf(app, reels), length)
+        assertEquals(mapOf(app to 5 * minute), p.left())
     }
 
-    @Test fun `the latest unlock replaces the one before`() = phone { p ->
+    @Test fun `a new unlock never shortens a longer one`() = phone { p ->
         p.store.unlock(setOf(app), 60 * minute)
+        pass(10 * minute)
+        p.store.unlock(setOf(app, reels), 30 * minute)
+        assertEquals(mapOf(app to 50 * minute, reels to 30 * minute), p.left())
+        pass(25 * minute)
+        p.store.unlock(setOf(app), 30 * minute)
+        assertEquals("30 minutes is now longer than what was left", mapOf(app to 30 * minute, reels to 5 * minute), p.left())
+    }
+
+    @Test fun `an end time that cannot be real does not stand in the way of a new unlock`() = phone { p ->
+        p.store.unlock(setOf(app), 60 * minute)
+        p.wallOffset -= 600 * minute
+        pass(50 * minute)
+        p.store.unlock(setOf(app), 15 * minute)
+        assertEquals("clock moved back", mapOf(app to 15 * minute), p.left())
+        p.reboot(clockMove = -600 * minute)
         p.store.unlock(setOf(app), 5 * minute)
-        assertEquals(mapOf(app to 5 * minute), p.left())
+        assertEquals("clock moved back during a restart", mapOf(app to 5 * minute), p.left())
     }
 
     @Test fun `no unlock is longer than the longest choice`() = phone { p ->

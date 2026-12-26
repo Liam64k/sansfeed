@@ -1,17 +1,25 @@
 package app.dimmer.data
 
+import androidx.datastore.core.DataStoreFactory
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import app.dimmer.core.engine.Target
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.ZoneOffset
 
 /** Runs the real queries and files on a phone. The rules themselves are tested on the PC. */
@@ -35,6 +43,25 @@ class StorageDeviceTest {
         assertEquals(0L, usage.usedMillis(SocialApp.YOUTUBE, 110))
         usage.clear()
         assertEquals(0L, usage.used(app, 110).first())
+    }
+
+    /** The file phones use, damaged. It must give the defaults, never hang, and be replaced by the next save. */
+    @Test fun damagedSettingsAreReplaced() = runBlocking {
+        val file = File(context.cacheDir, "damaged.json")
+        for (bad in listOf("", "{", "not json", "[]")) {
+            file.writeText(bad)
+            val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+            val data = DataStoreFactory.create(SettingsSerializer, defaultsWhenCorrupted(SettingsSerializer), scope = scope) { file }
+            val store = DataStoreSettingsStore(data)
+            withTimeout(5_000) {
+                assertEquals(DimmerSettings(), store.settings.first())
+                store.update { it.copy(onboardingDone = true) }
+                assertTrue(store.settings.first().onboardingDone)
+            }
+            scope.coroutineContext.job.cancelAndJoin()
+            assertTrue("\"onboardingDone\":true" in file.readText())
+        }
+        file.delete()
     }
 
     @Test fun settingsAndUnlocksAreSaved() = runBlocking {

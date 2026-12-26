@@ -13,14 +13,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
 
 class SettingsStoreTest {
     @get:Rule val folder = TemporaryFolder()
+    @get:Rule val timeout: Timeout = Timeout.seconds(20)
     private val file by lazy { folder.root.resolve("settings.json") }
 
     private val full = DimmerSettings(
@@ -144,6 +149,12 @@ class SettingsStoreTest {
         open { store -> store.update { full } }
         assertThrows(IllegalStateException::class.java) { open { store -> store.update { error("bug") } } }
         assertEquals(full, open { it.settings.first() })
+    }
+
+    @Test fun `a file that cannot be read gives the defaults at once, then the settings when it can`() = runTest {
+        val store = DataStoreSettingsStore(FailingReads(full, failures = 3))
+        assertEquals(listOf(DimmerSettings(), full), store.settings.take(2).toList())
+        assertEquals(DimmerSettings(), DataStoreSettingsStore(FailingReads(full, Int.MAX_VALUE)).settings.first())
     }
 
     @Test fun `a full disk does not crash and keeps the last saved settings`() = runBlocking {

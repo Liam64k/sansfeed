@@ -17,13 +17,16 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UsageStoreTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(20)
     private val london = ZoneId.of("Europe/London")
     private val minute = 60_000L
     private val hour = 60 * minute
