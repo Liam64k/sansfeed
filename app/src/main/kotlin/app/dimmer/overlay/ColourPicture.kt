@@ -27,10 +27,13 @@ internal class Look(
  * memory and only until its colours are counted. It is never kept, saved or logged.
  */
 internal class ColourPicture(private val service: AccessibilityService) {
-    /** [found] gets the places with a clear colour, on the main thread. [stillWanted] is asked before the picture is read. It isn't called if Android refuses the picture. */
-    fun take(look: Look, stillWanted: () -> Boolean, found: (Map<Place, Int>) -> Unit) {
+    /**
+     * [found] gets the places with a clear colour, on the main thread. Null if Android refused the picture.
+     * [stillWanted] is asked before the picture is read.
+     */
+    fun take(look: Look, stillWanted: () -> Boolean, found: (Map<Place, Int>?) -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        attempt("Asking for a picture") {
+        val asked = attempt("Asking for a picture") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 service.takeScreenshotOfWindow(look.windowId, background, Reader(look, look.window, stillWanted, found))
             } else {
@@ -39,7 +42,11 @@ internal class ColourPicture(private val service: AccessibilityService) {
                 service.takeScreenshot(Display.DEFAULT_DISPLAY, background, Reader(look, whole, stillWanted, found))
             }
         }
+        if (asked == null) report(null, found)
     }
+
+    private fun report(colours: Map<Place, Int>?, found: (Map<Place, Int>?) -> Unit) =
+        service.mainExecutor.execute { found(colours) }
 
     /** [pictured] is the part of the screen in the picture. */
     @RequiresApi(Build.VERSION_CODES.R)
@@ -47,28 +54,29 @@ internal class ColourPicture(private val service: AccessibilityService) {
         private val look: Look,
         private val pictured: Bounds,
         private val stillWanted: () -> Boolean,
-        private val found: (Map<Place, Int>) -> Unit,
+        private val found: (Map<Place, Int>?) -> Unit,
     ) : TakeScreenshotCallback {
         override fun onSuccess(screenshot: ScreenshotResult) {
             if (!stillWanted()) return screenshot.hardwareBuffer.close()
-            val colours = attempt("Reading a picture") { screenshot.readable()?.let(::coloursIn) } ?: return
-            service.mainExecutor.execute { found(colours) }
+            val colours = attempt("Reading a picture") { screenshot.readable()?.let(::coloursIn) }
+            report(colours.orEmpty(), found)
         }
 
         /** Too soon after the last one, a protected window, or a window that has gone. */
         override fun onFailure(errorCode: Int) {
             Log.w("DimmerOverlay", "Picture refused: $errorCode")
+            report(null, found)
         }
 
         private fun coloursIn(picture: Bitmap): Map<Place, Int> = try {
             look.areas.mapNotNull { (place, areas) ->
-                val pixels = sample(areas, look.covers) { x, y ->
+                val seen = sample(areas, look.covers) { x, y ->
                     // The picture can be smaller than the window.
                     val column = (x - pictured.left) * picture.width / pictured.width
                     val row = (y - pictured.top) * picture.height / pictured.height
                     picture.getPixel(column.coerceIn(0, picture.width - 1), row.coerceIn(0, picture.height - 1))
                 }
-                backgroundIn(pixels)?.let { place to it }
+                backgroundIn(seen)?.let { place to it }
             }.toMap()
         } finally {
             picture.recycle()
