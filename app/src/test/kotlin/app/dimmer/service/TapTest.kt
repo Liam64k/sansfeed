@@ -22,7 +22,6 @@ class TapTest {
         assertEquals(1, h.phone.taps)
         assertEquals(listOf(FOLLOWING_TAB), h.phone.tapsTried)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.single() <= 200)
-        assertEquals("The page says it all", 0, h.notices.size)
         assertTrue("Nothing flashes up", h.cover.log.isEmpty())
         assertEquals(0, h.phone.backs)
     }
@@ -339,7 +338,6 @@ class TapTest {
         assertEquals(listOf(MENU), h.phone.tapsTried)
         assertEquals(1, h.phone.backs)
         assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
-        assertTrue(h.notices.isEmpty())
     }
 
     @Test fun `a menu that ignores the press is closed as well`() {

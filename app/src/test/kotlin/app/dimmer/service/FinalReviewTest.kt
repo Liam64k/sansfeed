@@ -6,6 +6,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
@@ -288,7 +289,7 @@ class FinalReviewTest {
     @Test fun `a cover makes way when a pop-up in use overlaps only a corner of it`() {
         val video = REELS.copy(region = Bounds(0, 200, 1000, 2000))
         fun coveredWith(popUp: Bounds): Boolean {
-            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            val h = Harness(blocked(INSTAGRAM_REELS)).apply { reelsEscape = Escape.COVER }.start()
             h.windows(app(CHROME, popUp, layer = 2), app(INSTAGRAM, focused = false))
             h.show(video); h.play(1_000)
             return h.cover.areas.isNotEmpty()
@@ -298,7 +299,7 @@ class FinalReviewTest {
     }
 
     @Test fun `in split screen a shared edge or rounded corner doesn't take the cover away`() {
-        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val h = Harness(blocked(INSTAGRAM_REELS)).apply { reelsEscape = Escape.COVER }.start()
         val top = Bounds(0, 0, 1080, 1210)
         h.windows(app(CHROME, Bounds(0, 1190, 1080, 2400), layer = 2), app(INSTAGRAM, top, focused = false))
         h.show(REELS.copy(region = Bounds(0, 200, 1080, 1210))); h.play(1_000)
@@ -335,7 +336,7 @@ class FinalReviewTest {
     }
 
     @Test fun `a window that stays invisible is not read over and over`() {
-        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        val h = Harness(blocked(INSTAGRAM_REELS)).apply { reelsEscape = Escape.COVER }.start()
         h.phone.screen = ScreenNode(visible = false)
         h.open(); h.pass(60_000)
         assertTrue("${h.phone.reads.size} reads", h.phone.reads.size <= 35)

@@ -2,14 +2,131 @@ package app.dimmer.service
 
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
-import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Back is pressed at most twice for one stay in a section, and never at the wrong app. */
+/**
+ * A blocked page is left with the app's own Home button, or else Back, or else the phone's home. Each is pressed only a
+ * few times for one stay, and never at the wrong app. The page is never covered.
+ */
 class BackTest {
     private val blockReels = blocked(Section.INSTAGRAM_REELS)
+
+    // The app's own Home button
+
+    @Test fun `with the app's Home button in sight that is pressed at once, and nothing else`() {
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_000)
+        h.phone.onTap = { assertEquals(HOME_TAB, it); h.show() }
+        h.show(REELS_WITH_HOME); h.pass(0)
+        assertEquals(1, h.phone.homeTaps)
+        h.pass(10_000)
+        assertEquals(1, h.phone.taps)
+        assertEquals(0, h.phone.backs + h.phone.homes)
+        assertTrue(h.cover.log.isEmpty())
+    }
+
+    @Test fun `a Home button that does nothing is followed by two Backs and the phone's home`() {
+        val h = Harness(blockReels).start()
+        val log = mutableListOf<Pair<String, Long>>()
+        h.phone.onTap = { log += "tap" to h.now() }
+        h.phone.onBack = { log += "back" to h.now() }
+        h.phone.onHome = { log += "home" to h.now(); h.open(LAUNCHER) }
+        h.open(); h.pass(5_000); h.show(REELS_WITH_HOME); h.play(20_000)
+        assertEquals(listOf("tap", "back", "back", "home"), log.map { it.first })
+        val waits = log.map { it.second }.zipWithNext { a, b -> b - a }
+        assertTrue("$waits", waits[0] in 400..600 && waits[1] in 1_000..1_300 && waits[2] in 1_000..1_300)
+        assertTrue(h.cover.log.isEmpty())
+    }
+
+    @Test fun `a Home button that has moved or that the app doesn't let be pressed is followed by Back at once`() {
+        for (refuses in listOf(true, false)) {
+            val h = Harness(blockReels).start()
+            h.phone.onTap = { throw SecurityException("access withdrawn") }
+            h.phone.onBack = { h.show() }
+            h.open(); h.pass(5_000)
+            if (!refuses) h.phone.duringRead = {
+                h.phone.duringRead = {}
+                h.phone.sections = listOf(REELS.copy(tap = HOME_TAB.copy(bounds = Bounds(0, 2111, 216, 2237))))
+            }
+            h.show(REELS_WITH_HOME); h.play(300)
+            assertEquals("refuses: $refuses", 1, h.phone.homeTaps)
+            assertEquals("refuses: $refuses", 1, h.phone.backs)
+        }
+    }
+
+    @Test fun `a page that opens while the button is looked for costs no try and hardly any time`() {
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_000)
+        h.phone.onTap = { h.show() }
+        h.phone.tapTakes = 80
+        h.show(REELS_WITH_HOME); h.pass(40)
+        h.session.onWindows(fresh = true)
+        h.pass(360)
+        assertEquals(1, h.phone.taps)
+        h.pass(5_000)
+        assertEquals(1, h.phone.taps)
+        assertEquals(0, h.phone.backs)
+    }
+
+    @Test fun `it lands on a feed that is blocked as well, which is empty at once`() {
+        val h = Harness(blocked(Section.INSTAGRAM_REELS, Section.INSTAGRAM_FEED)).start()
+        h.phone.sections = listOf(FEED)
+        h.open(); h.pass(5_000)
+        h.phone.onTap = { h.show(FEED) }
+        h.show(REELS_WITH_HOME); h.pass(0)
+        assertEquals(1, h.phone.taps)
+        h.pass(110)
+        assertEquals(setOf(Section.INSTAGRAM_FEED), h.cover.sections)
+        h.play(10_000)
+        assertEquals(1, h.phone.taps)
+        assertEquals(0, h.phone.backs + h.phone.homes)
+    }
+
+    @Test fun `the Home button is pressed in no other app, and not while typing or ringing`() {
+        val places = mapOf(
+            "typing" to arrayOf(app(INSTAGRAM), keyboard()),
+            "shade" to arrayOf(shade(), app(INSTAGRAM, focused = false)),
+            "permission" to arrayOf(app("com.google.android.permissioncontroller", layer = 2), app(INSTAGRAM, focused = false)),
+            "dialer on top" to arrayOf(app(INSTAGRAM), app(DIALER, layer = 2, focused = false)),
+            "no focus" to arrayOf(app(INSTAGRAM, focused = false)),
+            "other overlay" to arrayOf(ownOverlay(), app(INSTAGRAM, focused = false)),
+        )
+        for ((what, windows) in places) {
+            val h = Harness(blockReels).start()
+            h.open(); h.pass(5_000)
+            h.windows(*windows)
+            h.show(REELS_WITH_HOME); h.play(40_000)
+            assertEquals(what, 0, h.phone.tapsTried.size + h.phone.backs + h.phone.homes)
+            h.phone.onTap = { h.show() }
+            h.open(); h.play(1_500)
+            assertEquals("After $what", 1, h.phone.taps)
+        }
+        val h = Harness(blockReels).start()
+        h.open(); h.pass(5_000)
+        h.phone.windowsWhenFresh = listOf(app(DIALER))
+        h.show(REELS_WITH_HOME); h.pass(5_000)
+        assertEquals("Android's list was out of date", 0, h.phone.taps + h.phone.backs + h.phone.homes)
+        val ringing = Harness(blockReels).start()
+        ringing.open(); ringing.pass(5_000)
+        ringing.phone.ringing = true
+        ringing.show(REELS_WITH_HOME); ringing.play(40_000)
+        assertEquals("ringing", 0, ringing.phone.tapsTried.size + ringing.phone.backs + ringing.phone.homes)
+    }
+
+    @Test fun `a page with something missing in it is never left`() {
+        for (page in listOf(REELS, REELS_WITH_HOME)) {
+            val h = Harness(blockReels).start()
+            h.open(); h.pass(5_000)
+            h.phone.hasGaps = true
+            h.show(page); h.play(20_000); h.pass(MINUTE)
+            assertEquals(0, h.phone.tapsTried.size + h.phone.backs + h.phone.homes)
+            assertTrue(h.cover.log.isEmpty())
+        }
+    }
+
+    // Back
 
     @Test fun `a blocked section is left with one Back`() {
         val h = Harness(blockReels).start()
@@ -17,25 +134,37 @@ class BackTest {
         h.phone.onBack = { h.show() }
         h.show(REELS); h.pass(10_000)
         assertEquals(1, h.phone.backs)
-        assertEquals(listOf(Section.INSTAGRAM_REELS), h.notices)
-        assertTrue(h.cover.areas.isEmpty())
+        assertEquals(0, h.phone.homes)
+        assertTrue(h.cover.log.isEmpty())
     }
 
-    @Test fun `Back that doesn't leave is tried twice, then the section is covered for good`() {
-        val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS)
-        h.play(60_000)
-        assertEquals(2, h.phone.backs)
-        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
-        assertEquals("Said once", 1, h.notices.size)
+    @Test fun `Back that doesn't leave is tried twice, then the app is left`() {
+        for (section in listOf(REELS, REELS_NO_REGION)) {
+            val h = Harness(blockReels).start()
+            h.open(); h.pass(5_000)
+            h.phone.onHome = { h.open(LAUNCHER) }
+            h.show(section)
+            h.play(60_000)
+            assertEquals(2, h.phone.backs)
+            assertEquals(1, h.phone.homes)
+            assertEquals("home", h.phone.log.last { it == "home" || it == "back" })
+            assertTrue(h.cover.log.isEmpty())
+        }
     }
 
-    @Test fun `with nothing to cover it stops after two tries`() {
-        val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS_NO_REGION)
-        h.play(60_000)
-        assertEquals(2, h.phone.backs)
-        assertTrue(h.cover.areas.isEmpty())
+    @Test fun `when nothing at all helps, only the phone's home is pressed again, twice a minute`() {
+        for (events in listOf(true, false)) {
+            val h = Harness(blockReels).start()
+            val times = mutableListOf<Long>()
+            h.phone.onHome = { times += h.now() }
+            h.open(); h.pass(5_000); h.show(REELS_WITH_HOME)
+            if (events) h.play(125_000) else h.pass(125_000)
+            assertEquals("events: $events", 1, h.phone.homeTaps)
+            assertEquals("events: $events", 2, h.phone.backs)
+            assertEquals("events: $events, $times", 5, times.size)
+            assertTrue("$times", times.zipWithNext { a, b -> b - a }.min() >= 30_000)
+            assertTrue(h.cover.log.isEmpty())
+        }
     }
 
     @Test fun `the second try waits for the screen to settle and is judged on a newer read`() {
@@ -44,54 +173,79 @@ class BackTest {
         h.phone.onBack = { times += h.now() }
         h.open(); h.pass(5_000); h.show(REELS)
         h.play(5_000)
-        assertTrue("$times", times[1] - times[0] >= 600)
-        assertTrue(h.phone.reads.any { it >= times[0] + 600 && it <= times[1] })
+        assertTrue("$times", times[1] - times[0] >= 1_000)
+        assertTrue(h.phone.reads.any { it >= times[0] + 1_000 && it <= times[1] })
     }
 
     @Test fun `a slow screen change doesn't cause a second Back`() {
         val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS)
-        h.play(200)
+        h.open(); h.pass(5_000); h.show(REELS); h.play(200)
         assertEquals(1, h.phone.backs)
-        h.play(300)
+        h.play(800)
         h.show()
         h.play(10_000)
         assertEquals(1, h.phone.backs)
+    }
+
+    @Test fun `Back from a link that lands on the Reels tab is followed by the Home button there`() {
+        val h = Harness(blockReels).start()
+        h.open(CHROME); h.pass(5_000)
+        h.phone.onBack = { h.show(REELS_WITH_HOME) }
+        h.phone.onTap = { h.show() }
+        h.phone.sections = listOf(REELS)
+        h.open(); h.play(10_000)
+        assertEquals(listOf(1, 1, 0), listOf(h.phone.backs, h.phone.homeTaps, h.phone.homes))
     }
 
     @Test fun `losing the section for a moment doesn't give new tries`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000)
         repeat(20) {
-            h.show(REELS); h.play(700)
+            h.show(REELS_WITH_HOME); h.play(700)
             h.show(); h.play(700)
         }
+        assertEquals(1, h.phone.homeTaps)
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
     }
 
     @Test fun `incomplete reads don't give new tries quickly`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000)
-        repeat(10) {
+        repeat(7) {
             h.phone.complete = true
             h.show(REELS); h.play(700)
             h.phone.complete = false
             h.show(); h.play(3_000)
         }
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
     }
 
     @Test fun `failed reads are neither proof nor a reason to act`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
         h.phone.readable = false
-        h.play(20_000)
-        assertEquals(2, h.phone.backs)
-        assertTrue("A cover that can't be checked is taken down", h.cover.areas.isEmpty())
+        h.play(40_000)
+        assertEquals("Not without seeing it", 1, h.phone.homes)
         h.phone.readable = true
         h.play(6_000)
-        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+        assertEquals(2, h.phone.backs)
+        assertEquals(2, h.phone.homes)
+    }
+
+    @Test fun `a cover that can't be checked is taken down`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.play(5_000)
+        h.phone.readable = false
+        h.play(20_000)
+        assertTrue(h.cover.areas.isEmpty())
+        h.phone.readable = true
+        h.play(6_000)
+        assertEquals(listOf(EXPLORE.region), h.cover.areas.map { it.region })
     }
 
     @Test fun `an app that can't be read is tried less and less often`() {
@@ -105,7 +259,7 @@ class BackTest {
         h.phone.readable = true
         h.show(REELS); h.play(1_000)
         assertTrue("The next change is read again", h.phone.reads.size > before)
-        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+        assertEquals(1, h.phone.backs)
     }
 
     @Test fun `when nothing is blocked any more, only the slow reads for usage are left`() {
@@ -130,28 +284,36 @@ class BackTest {
             h.play(4_000)
         }
         assertEquals(3, h.phone.backs)
-        assertEquals(3, h.notices.size)
+        h.phone.onTap = { h.show() }
+        repeat(3) {
+            h.show(REELS_WITH_HOME); h.play(5_000)
+        }
+        assertEquals(3, h.phone.homeTaps)
+        assertEquals(3, h.phone.backs)
+        assertEquals(0, h.phone.homes)
     }
 
     @Test fun `leaving the section takes the cover down`() {
-        val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.open(); h.pass(5_000); h.show(EXPLORE); h.play(5_000)
         assertTrue(h.cover.areas.isNotEmpty())
         h.show(); h.play(1_300)
         assertTrue(h.cover.areas.isEmpty())
     }
 
-    @Test fun `a link from another app gets one Back, never a second`() {
+    @Test fun `a link from another app gets one Back, never a second, and then the phone's home`() {
         val h = Harness(blockReels).start()
         h.open(CHROME); h.pass(5_000)
         h.phone.sections = listOf(REELS)
         h.open(); h.play(10_000)
         assertEquals(1, h.phone.backs)
-        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
+        assertEquals(1, h.phone.homes)
         // Somewhere else in the app first, so the usual two tries apply again.
         h.show(); h.play(3_000)
         h.show(REELS); h.play(10_000)
         assertEquals(3, h.phone.backs)
+        assertEquals(2, h.phone.homes)
+        assertTrue(h.cover.log.isEmpty())
     }
 
     @Test fun `a link whose Back returns to the other app ends there`() {
@@ -177,53 +339,62 @@ class BackTest {
         assertEquals(0, h.phone.backs)
     }
 
-    @Test fun `a new window of the same app takes the cover down but gives no new tries`() {
+    @Test fun `a new window of the same app gives no new tries`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
-        assertTrue(h.cover.areas.isNotEmpty())
         h.windows(app(INSTAGRAM, layer = 2, id = 77), app(INSTAGRAM, focused = false))
-        assertTrue(h.cover.areas.isEmpty())
         h.play(5_000); h.open(); h.play(5_000)
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
     }
 
-    @Test fun `an app that opens on the section is covered, because Back would close it every time`() {
+    @Test fun `a new window of the same app takes the cover down`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.play(5_000)
+        h.windows(app(INSTAGRAM, layer = 2, id = 77), app(INSTAGRAM, focused = false))
+        assertTrue(h.cover.areas.isEmpty())
+    }
+
+    @Test fun `an app that opens on the section gets one Back, because there is nothing to go back to`() {
         val h = Harness(blockReels).start()
         // A start screen first, then the section.
         h.phone.screen = app.dimmer.core.screen.ScreenNode()
         h.open(); h.play(4_000)
         h.phone.screen = app.dimmer.core.screen.ScreenNode(children = List(40) { app.dimmer.core.screen.ScreenNode() })
         h.show(REELS); h.play(10_000)
-        assertEquals(0, h.phone.backs)
-        assertEquals(listOf(VIDEO), h.cover.areas.map { it.region })
-        // The tabs still work. After another screen there is something to go back to.
-        h.show(); h.play(3_000)
-        assertTrue(h.cover.areas.isEmpty())
-        h.phone.onBack = { h.show() }
-        h.show(REELS); h.play(5_000)
         assertEquals(1, h.phone.backs)
+        assertEquals(1, h.phone.homes)
+        // After another screen there is something to go back to.
+        h.show(); h.play(3_000)
+        h.show(REELS); h.play(5_000)
+        assertEquals(3, h.phone.backs)
+        assertTrue(h.cover.log.isEmpty())
     }
 
-    @Test fun `without an area to cover, an app that opens on the section stays open`() {
+    @Test fun `an app that opens on the section goes to its own home when it can`() {
         val h = Harness(blockReels).start()
-        h.phone.sections = listOf(REELS_NO_REGION)
+        h.phone.sections = listOf(REELS_WITH_HOME)
+        h.phone.onTap = { h.show() }
         h.open(); h.play(10_000)
-        assertEquals(0, h.phone.backs)
+        assertEquals(1, h.phone.homeTaps)
+        assertEquals(0, h.phone.backs + h.phone.homes)
     }
+
 
     @Test fun `a dialog over the section gives no new tries`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
-        repeat(5) {
+        repeat(3) {
             h.phone.windowClass = null
             h.phone.sections = emptyList()
             h.windows(app(INSTAGRAM, layer = 2, id = 77)); h.play(4_000)
-            assertTrue(h.cover.areas.isEmpty())
             h.phone.windowClass = "MainActivity"
             h.phone.sections = listOf(REELS)
             h.open(); h.play(4_000)
         }
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
     }
 
     @Test fun `another screen of the app in its own window does end the stay`() {
@@ -324,8 +495,10 @@ class BackTest {
         h.windows(shade(), app(INSTAGRAM, focused = false)); h.play(5_000)
         h.windows(shade()); h.play(5_000)
         assertEquals(1, h.phone.backs)
+        assertEquals(0, h.phone.homes)
         h.open(); h.play(20_000)
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
     }
 
     @Test fun `a permission question gets no Back and the tries are remembered`() {
@@ -337,18 +510,20 @@ class BackTest {
         assertEquals(2, h.phone.backs)
     }
 
-    @Test fun `split screen next to another app covers instead of pressing Back there`() {
-        val h = Harness(blockReels).start()
-        h.phone.sections = listOf(REELS)
-        h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
-        h.play(5_000)
-        assertEquals(0, h.phone.backs)
-        assertEquals(VIDEO.within(TOP_HALF), h.cover.areas.single().region)
-        // Going back there by using this half works as usual.
-        h.show(); h.windows(app(INSTAGRAM, TOP_HALF), app(CHROME, BOTTOM_HALF, layer = 2, focused = false))
-        h.play(4_000)
-        h.show(REELS); h.play(500)
-        assertEquals(1, h.phone.backs)
+    @Test fun `in split screen next to another app nothing is pressed and nothing covered`() {
+        for (page in listOf(REELS, REELS_WITH_HOME)) {
+            val h = Harness(blockReels).start()
+            h.phone.sections = listOf(page)
+            h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
+            h.play(60_000)
+            assertEquals(0, h.phone.backs + h.phone.homes + h.phone.tapsTried.size)
+            assertTrue(h.cover.log.isEmpty())
+            // Going back there by using this half works as usual.
+            h.show(); h.windows(app(INSTAGRAM, TOP_HALF), app(CHROME, BOTTOM_HALF, layer = 2, focused = false))
+            h.play(4_000)
+            h.show(page); h.play(500)
+            assertEquals(1, h.phone.backs + h.phone.homeTaps)
+        }
     }
 
     @Test fun `picture in picture is not being in the app`() {
@@ -363,14 +538,28 @@ class BackTest {
     @Test fun `turning the phone many times doesn't add tries`() {
         val h = Harness(blockReels).start()
         h.open(); h.pass(5_000); h.show(REELS); h.play(5_000)
-        repeat(10) {
-            val wide = Bounds(0, 0, 2400, 1080)
-            h.phone.windows = emptyList(); h.session.onScreenChanged()
-            assertTrue("The old area is wrong now", h.cover.areas.isEmpty())
-            h.pass(100)
-            h.windows(app(INSTAGRAM, if (it % 2 == 0) wide else SCREEN)); h.play(1_000)
-        }
+        repeat(10) { h.turn(it) }
         assertEquals(2, h.phone.backs)
+        assertEquals(1, h.phone.homes)
+    }
+
+    @Test fun `turning the phone takes a cover away until its new place is known`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.play(5_000)
+        repeat(4) {
+            h.turn(it)
+            assertTrue(h.cover.areas.isNotEmpty())
+        }
+    }
+
+    private fun Harness.turn(times: Int) {
+        val wide = Bounds(0, 0, 2400, 1080)
+        phone.windows = emptyList(); session.onScreenChanged()
+        assertTrue("The old area is wrong now", cover.areas.isEmpty())
+        pass(100)
+        windows(app(INSTAGRAM, if (times % 2 == 0) wide else SCREEN))
+        play(1_000)
     }
 
     @Test fun `a rule that fails does nothing`() {

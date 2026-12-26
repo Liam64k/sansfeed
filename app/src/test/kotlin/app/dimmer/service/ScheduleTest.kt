@@ -49,7 +49,6 @@ class ScheduleTest {
         h.play(1_500)
         assertEquals(1, h.phone.backs)
         assertTrue(h.phone.reads.size > reads)
-        assertEquals(listOf(INSTAGRAM_REELS), h.notices)
     }
 
     @Test fun `following only and hidden buttons follow a schedule as well`() {
