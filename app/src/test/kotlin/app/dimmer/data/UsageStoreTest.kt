@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -121,16 +122,41 @@ class UsageStoreTest {
         assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
     }
 
-    @Test fun `a full or broken database does not crash the service`() = runTest {
-        val broken = object : FakeDao() {
-            override suspend fun record(rows: List<UsageRow>, keep: Int) = throw SQLException()
-            override suspend fun millis(day: Long, app: String) = throw SQLException()
-            override suspend fun clear() = throw SQLException()
+    @Test fun `a broken database throws, and trying again counts the time once`() = runTest {
+        val flaky = object : FakeDao() {
+            var broken = true
+            private fun check() { if (broken) throw SQLException() }
+            override suspend fun record(rows: List<UsageRow>, keep: Int) { check(); super.record(rows, keep) }
+            override suspend fun millis(day: Long, app: String): Long? { check(); return super.millis(day, app) }
+            override suspend fun clear() { check(); super.clear() }
         }
-        val store = RoomUsageStore(broken) { london }
+        val store = RoomUsageStore(flaky) { london }
+        assertWriteFails { store.add(INSTAGRAM, noon, minute) }
+        assertWriteFails { store.clear() }
+        // A made-up zero would look like the daily limit had not been reached.
+        assertWriteFails { store.usedMillis(INSTAGRAM, today) }
+        flaky.broken = false
         store.add(INSTAGRAM, noon, minute)
-        store.clear()
-        assertEquals(0L, store.usedMillis(INSTAGRAM, today))
+        assertEquals(minute, store.usedMillis(INSTAGRAM, today))
+    }
+
+    @Test fun `watching keeps the last value when a later read fails`() = runTest {
+        var broken = false
+        val changes = MutableStateFlow(minute)
+        val flaky = object : FakeDao() {
+            override fun watch(day: Long, app: String): Flow<Long?> =
+                changes.map { if (broken) throw SQLException() else it }
+        }
+        val seen = mutableListOf<Long>()
+        backgroundScope.launch { RoomUsageStore(flaky) { london }.used(INSTAGRAM, today).toList(seen) }
+        runCurrent()
+        broken = true
+        changes.value = 2 * minute
+        advanceTimeBy(minute); runCurrent()
+        assertEquals(listOf(minute), seen)
+        broken = false
+        advanceTimeBy(minute); runCurrent()
+        assertEquals(listOf(minute, 2 * minute), seen)
     }
 
     @Test fun `watching tries again after a read fails`() = runTest {

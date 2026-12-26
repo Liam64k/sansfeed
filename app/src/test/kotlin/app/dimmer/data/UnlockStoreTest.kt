@@ -5,12 +5,12 @@ import app.dimmer.core.engine.Target
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -21,6 +21,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.rules.Timeout
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UnlockStoreTest {
@@ -37,10 +38,15 @@ class UnlockStoreTest {
 
     private class MemoryStore(initial: SavedUnlocks = SavedUnlocks()) : DataStore<SavedUnlocks> {
         var writes = 0
+        var slowness = 0L
+        var broken = false
         private val state = MutableStateFlow(initial)
         override val data: Flow<SavedUnlocks> = state
-        override suspend fun updateData(transform: suspend (t: SavedUnlocks) -> SavedUnlocks) =
-            transform(state.value).also { state.value = it; writes++ }
+        override suspend fun updateData(transform: suspend (t: SavedUnlocks) -> SavedUnlocks): SavedUnlocks {
+            if (broken) throw IOException()
+            delay(slowness)
+            return transform(state.value).also { state.value = it; writes++ }
+        }
     }
 
     /** A phone whose clock can be changed and which can be restarted. */
@@ -263,11 +269,35 @@ class UnlockStoreTest {
         }
     }
 
-    @Test fun `a full disk does not crash`() = runBlocking {
-        val store = DataStoreUnlockStore(FailingWrites(SavedUnlocks()), { now })
-        store.unlock(setOf(app), minute)
-        store.revoke(SocialApp.INSTAGRAM)
-        store.clear()
-        assertTrue(store.unlocks.first().isEmpty())
+    // Disk problems
+
+    @Test fun `a failed save throws and unlocks nothing`() {
+        val disk = TestDisk()
+        withFileStore(file, UnlocksSerializer, disk) {
+            val store = DataStoreUnlockStore(it, { now })
+            store.unlock(setOf(youtube), minute)
+            disk.full = true
+            assertWriteFails { store.unlock(setOf(app), minute) }
+            assertWriteFails { store.revoke(SocialApp.YOUTUBE) }
+            assertWriteFails { store.clear() }
+            assertEquals(setOf<Target>(youtube), store.unlocks.first().keys)
+        }
+    }
+
+    @Test fun `failing to save the time left does not disturb someone watching`() = phone { p ->
+        p.store.unlock(setOf(app), 5 * minute)
+        val seen = p.watch()
+        p.saved.broken = true
+        pass(5 * minute)
+        assertEquals(listOf(mapOf(app to startElapsed + 5 * minute), emptyMap()), seen)
+    }
+
+    @Test fun `a slow save does not lengthen an unlock`() = phone { p ->
+        p.saved.slowness = 2 * minute
+        p.store.unlock(setOf(app), 5 * minute)
+        assertEquals(mapOf(app to 3 * minute), p.left())
+        p.saved.slowness = 10 * minute
+        p.store.unlock(setOf(reels), 5 * minute)
+        assertTrue("over before it was saved", p.left().isEmpty())
     }
 }

@@ -8,14 +8,14 @@ import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -143,7 +143,7 @@ class SettingsStoreTest {
     }
 
     private fun SettingsStore.edit(change: (DimmerSettings) -> DimmerSettings) =
-        kotlinx.coroutines.CoroutineScope(Dispatchers.Default).launch { update(change) }
+        CoroutineScope(Dispatchers.Default).launch { update(change) }
 
     @Test fun `a mistake inside an edit reaches the caller and changes nothing`() {
         open { store -> store.update { full } }
@@ -151,15 +151,46 @@ class SettingsStoreTest {
         assertEquals(full, open { it.settings.first() })
     }
 
-    @Test fun `a file that cannot be read gives the defaults at once, then the settings when it can`() = runTest {
-        val store = DataStoreSettingsStore(FailingReads(full, failures = 3))
-        assertEquals(listOf(DimmerSettings(), full), store.settings.take(2).toList())
-        assertEquals(DimmerSettings(), DataStoreSettingsStore(FailingReads(full, Int.MAX_VALUE)).settings.first())
+    // Disk problems
+
+    private val disk = TestDisk()
+    private fun <T> onDisk(block: suspend (SettingsStore) -> T): T =
+        withFileStore(file, SettingsSerializer, disk) { block(DataStoreSettingsStore(it)) }
+
+    @Test fun `a failed save throws and keeps the last saved settings`() = onDisk { store ->
+        store.update { full }
+        disk.full = true
+        assertWriteFails { store.update { DimmerSettings() } }
+        assertEquals(full, store.settings.first())
+        disk.full = false
+        store.update { it.copy(theme = ThemeMode.LIGHT) }
+        assertEquals("a second try works", full.copy(theme = ThemeMode.LIGHT), store.settings.first())
     }
 
-    @Test fun `a full disk does not crash and keeps the last saved settings`() = runBlocking {
-        val store = DataStoreSettingsStore(FailingWrites(full))
-        store.update { DimmerSettings() }
-        assertEquals(full, store.settings.first())
+    @Test fun `settings that cannot be read for a moment never look like the defaults`() {
+        open { store -> store.update { full } }
+        disk.unreadable = true
+        onDisk { store ->
+            val seen = mutableListOf<DimmerSettings>()
+            val watching = CoroutineScope(Dispatchers.Default).launch { store.settings.take(1).toList(seen) }
+            delay(1_000)
+            assertEquals(emptyList<DimmerSettings>(), seen)
+            assertWriteFails { store.update { it.copy(enabled = true) } }
+            disk.unreadable = false
+            watching.join()
+            assertEquals(listOf(full), seen)
+        }
+    }
+
+    @Test fun `corrupted settings on a full disk give the defaults instead of hanging`() {
+        file.writeText("{")
+        disk.full = true
+        onDisk { store ->
+            assertEquals(DimmerSettings(), store.settings.first())
+            assertWriteFails { store.update { full } }
+            disk.full = false
+            store.update { full }
+            assertEquals(full, store.settings.first { it == full })
+        }
     }
 }

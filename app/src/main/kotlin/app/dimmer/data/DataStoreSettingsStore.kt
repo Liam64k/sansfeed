@@ -14,9 +14,9 @@ private val Context.settingsData by dataStore("settings.json", SettingsSerialize
 class DataStoreSettingsStore internal constructor(private val data: DataStore<DimmerSettings>) : SettingsStore {
     constructor(context: Context) : this(context.applicationContext.settingsData)
 
-    override val settings: Flow<DimmerSettings> = data.safeData(DimmerSettings()).distinctUntilChanged()
+    override val settings: Flow<DimmerSettings> = data.dataWithRetry(whenCorrupted = DimmerSettings()).distinctUntilChanged()
 
     override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) {
-        data.safeUpdate { SettingsEdits.valid(transform(it)) }
+        data.updateData { SettingsEdits.valid(transform(it)) }
     }
 }
