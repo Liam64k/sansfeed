@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown by Android in its list of modes. -->
+    <string name="greyscale_mode_name">Dimmer greyscale</string>
+    <string name="greyscale_mode_trigger">While you use the apps you chose</string>
+    <string name="greyscale_mode_on">On</string>
+    <string name="greyscale_mode_off">Off</string>
+</resources>
