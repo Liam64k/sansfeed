@@ -183,7 +183,8 @@ internal class Harness(
 
     class FakeCover : CoverOverlay {
         var areas = emptyList<CoverArea>()
-        override fun show(areas: List<CoverArea>) { this.areas = areas }
+        var onOpen: (Section) -> Unit = {}
+        override fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit) { this.areas = areas; this.onOpen = onOpen }
         override fun hide() { areas = emptyList() }
     }
 

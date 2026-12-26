@@ -65,9 +65,12 @@ class WindowNotice(
     }
 
     /** People can ask Android to keep messages up for longer. */
-    private fun visibleMillis(): Long = service.getSystemService(AccessibilityManager::class.java)
-        .getRecommendedTimeoutMillis(VISIBLE_MILLIS, AccessibilityManager.FLAG_CONTENT_TEXT)
-        .toLong()
+    private fun visibleMillis(): Long = (
+        attempt("Notice time") {
+            service.getSystemService(AccessibilityManager::class.java)
+                ?.getRecommendedTimeoutMillis(VISIBLE_MILLIS, AccessibilityManager.FLAG_CONTENT_TEXT)
+        } ?: VISIBLE_MILLIS
+        ).toLong()
 
     private companion object {
         const val VISIBLE_MILLIS = 2000

@@ -25,6 +25,8 @@ android {
             applicationIdSuffix = ".debug"
         }
         release {
+            // Signed with this PC's debug key, so it can be installed directly. Updates must come from the same PC.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

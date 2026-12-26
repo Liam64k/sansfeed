@@ -43,7 +43,7 @@ internal class OverlayWindow(
     private val onGone: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    private val windowManager = service.getSystemService(WindowManager::class.java)
+    private val windowManager: WindowManager? = attempt("Window manager") { service.getSystemService(WindowManager::class.java) }
     private val owners = Owners()
     private val handler = Handler(Looper.getMainLooper())
     private var backCallback: Any? = null
@@ -92,27 +92,17 @@ internal class OverlayWindow(
     fun open(params: LayoutParams): Boolean {
         check(!closed) { "An overlay window is used once" }
         owners.start()
-        return try {
-            windowManager.addView(root, params)
-            opened = true
-            this.params = params
-            true
-        } catch (e: RuntimeException) {
-            // BadTokenException, or IllegalStateException while the service is shutting down.
-            Log.w(TAG, "Window refused: ${e.javaClass.simpleName}")
-            release()
-            false
-        }
+        // BadTokenException, or IllegalStateException while the service is shutting down.
+        opened = attempt("Opening a window") { windowManager?.addView(root, params) } != null
+        if (opened) this.params = params else release()
+        return opened
     }
 
     fun update(params: LayoutParams) {
         if (closed) return
         this.params = params
-        try {
-            windowManager.updateViewLayout(root, params)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Window was already gone")
-            release()
+        if (attempt("Changing a window") { windowManager?.updateViewLayout(root, params) } == null) {
+            close()
             onGone()
         }
     }
@@ -150,40 +140,43 @@ internal class OverlayWindow(
     fun close() {
         if (closed) return
         closed = true
-        try {
-            // Not removeView: that leaves the window up until the next frame.
-            windowManager.removeViewImmediate(root)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "Window was already gone")
-        }
+        // Not removeView: that leaves the window up until the next frame.
+        attempt("Removing a window") { windowManager?.removeViewImmediate(root) }
         release()
     }
 
     @Suppress("DEPRECATION") // The replacement, a live region, isn't read out when it is new on screen.
-    fun announce(text: String) = root.announceForAccessibility(text)
+    fun announce(text: String) {
+        attempt("Announcing") { root.announceForAccessibility(text) }
+    }
 
     private fun release() {
         closed = true
         afterFocus = null
         handler.removeCallbacksAndMessages(null)
         stopListeningForBack()
-        composeView.disposeComposition()
-        owners.stop()
+        try {
+            composeView.disposeComposition()
+        } finally {
+            owners.stop()
+        }
     }
 
     private fun listenForBack() {
         val onBack = onBack ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback != null) return
         val callback = OnBackInvokedCallback { onBack() }
-        root.findOnBackInvokedDispatcher()
-            ?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-        backCallback = callback
+        attempt("Listening for Back") {
+            root.findOnBackInvokedDispatcher()
+                ?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            backCallback = callback
+        }
     }
 
     private fun stopListeningForBack() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         (backCallback as? OnBackInvokedCallback)?.let {
-            root.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(it)
+            attempt("Ending Back") { root.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(it) }
         }
         backCallback = null
     }
@@ -208,7 +201,6 @@ internal class OverlayWindow(
     }
 
     companion object {
-        private const val TAG = "OverlayWindow"
         private const val FOCUS_SETTLE_MILLIS = 50L
         private const val FOCUS_TIMEOUT_MILLIS = 300L
 
@@ -236,11 +228,15 @@ internal class OverlayWindow(
         /**
          * The screen without the status bar and the navigation buttons. Accessibility windows sit
          * above both, so covering them would leave the user without Home. The gesture bar isn't
-         * left out, because gestures work through any window.
+         * left out, because gestures work through any window. Null if the display can't be read.
          */
         @SuppressLint("NewApi")
-        fun usableScreen(service: AccessibilityService): Bounds {
-            val windowManager = service.getSystemService(WindowManager::class.java)
+        fun usableScreen(service: AccessibilityService): Bounds? = attempt("Measuring the screen") {
+            service.getSystemService(WindowManager::class.java)?.let(::usableScreen)
+        }
+
+        @SuppressLint("NewApi")
+        private fun usableScreen(windowManager: WindowManager): Bounds {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                 val size = android.graphics.Point()
                 @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(size)
@@ -265,3 +261,14 @@ internal fun Bounds.clipTo(other: Bounds) = Bounds(
     right = minOf(right, other.right),
     bottom = minOf(bottom, other.bottom),
 )
+
+/**
+ * Runs a call into Android that may fail for reasons Dimmer can't control, such as a service that
+ * was just switched off. Null means it failed. Only the kind of failure is logged.
+ */
+internal inline fun <T : Any> attempt(what: String, call: () -> T?): T? = try {
+    call()
+} catch (e: RuntimeException) {
+    Log.w("DimmerOverlay", "$what failed: ${e.javaClass.simpleName}")
+    null
+}

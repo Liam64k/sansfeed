@@ -51,7 +51,8 @@ class LabChecks : Instrumentation() {
     override fun onStart() {
         try {
             social = SocialApp.valueOf(targetContext.packageName.substringAfterLast('.').uppercase())
-            ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            // Unless Dimmer itself is being checked, Android suspends it here. Otherwise it blocks what this pass opens.
+            ui = getUiAutomation(if (live) UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES else 0)
             ui.serviceInfo = ui.serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
@@ -62,6 +63,9 @@ class LabChecks : Instrumentation() {
                     storyWindow = true
                 }
             }
+            // A first start takes over 5 seconds on a busy virtual phone and says nothing about the checks.
+            launch("menu")
+            test("starts") { await(limit = 20_000) { snapshot("menu") != null } }
             if (live) checkService() else walk()
         } catch (_: Throwable) {
             report("runner", false)
@@ -80,8 +84,8 @@ class LabChecks : Instrumentation() {
     }
 
     // Wake on window/content changes, with a bounded polling fallback for layout and IME changes.
-    private fun await(stable: Boolean = false, condition: () -> Boolean): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + 3200
+    private fun await(stable: Boolean = false, limit: Long = 3200, condition: () -> Boolean): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + limit
         var since = 0L
         do {
             val now = SystemClock.elapsedRealtime()

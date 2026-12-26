@@ -17,8 +17,8 @@ interface PauseOverlay {
 
 /** Hides areas of another app, such as a video feed, and leaves the rest usable. */
 interface CoverOverlay {
-    /** Replaces what is covered now. Regions are screen pixels. */
-    fun show(areas: List<CoverArea>)
+    /** Replaces what is covered now. Regions are screen pixels. [onOpen] is for areas that are waiting: show their pause. */
+    fun show(areas: List<CoverArea>, onOpen: (Section) -> Unit = {})
     fun hide()
 }
 

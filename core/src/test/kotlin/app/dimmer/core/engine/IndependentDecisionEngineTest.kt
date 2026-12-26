@@ -230,7 +230,14 @@ class IndependentDecisionEngineTest {
     }
 
     // Rank candidates in insertion order within each priority. Recheck times are checked separately.
-    private fun reference(input: EngineInput): Decision = with(input) {
+    /** Added after the final review: a blocked X home feed makes its For You tab irrelevant. */
+    private fun withoutHiddenTab(input: EngineInput): EngineInput {
+        val feedIsBlocked = input.settings?.sections?.get(Section.X_HOME) == SectionMode.BLOCK &&
+            Section.X_HOME in input.detections.map { it.section }
+        return if (feedIsBlocked) input.copy(detections = input.detections.filter { it.section != Section.X_FOR_YOU }) else input
+    }
+
+    private fun reference(original: EngineInput): Decision = with(withoutHiddenTab(original)) {
         val config = settings ?: return Decision.NOTHING
         val app = Target.WholeApp(app)
         val carryOn = Target.PastLimit(app.app, epochDay)
