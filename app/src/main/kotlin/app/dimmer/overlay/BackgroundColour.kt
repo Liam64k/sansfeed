@@ -31,7 +31,7 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
     SocialApp.TIKTOK -> BLACK
     SocialApp.INSTAGRAM -> if (dark) 0xFF0C1014.toInt() else WHITE
     SocialApp.THREADS -> if (dark) 0xFF101010.toInt() else WHITE
-    SocialApp.FACEBOOK -> if (dark) 0xFF242526.toInt() else WHITE
+    SocialApp.FACEBOOK -> if (dark) 0xFF252728.toInt() else WHITE
     SocialApp.YOUTUBE -> if (dark) 0xFF0F0F0F.toInt() else WHITE
     SocialApp.REDDIT -> if (dark) 0xFF0E1113.toInt() else WHITE
     SocialApp.SNAPCHAT -> if (dark) 0xFF121212.toInt() else WHITE
