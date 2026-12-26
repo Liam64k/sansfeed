@@ -118,7 +118,7 @@ class SectionUsageTest {
             assertTrue("${h.phone.reads}", h.phone.reads.zipWithNext { a, b -> b - a }.min() >= 2_000)
             assertTrue("${h.phone.reads.size}", h.phone.reads.size in 20..31)
             assertEquals(0, h.phone.backs + h.phone.tapsTried.size)
-            assertTrue(h.cover.log.isEmpty() && h.notices.isEmpty())
+            assertTrue(h.cover.log.isEmpty())
         }
     }
 
@@ -205,12 +205,13 @@ class SectionUsageTest {
     }
 
     @Test fun `in split screen the section counts, unless it is covered`() {
-        for (isBlocked in listOf(false, true)) {
-            val h = Harness(if (isBlocked) blocked(INSTAGRAM_REELS) else AppSettings()).start()
-            h.phone.sections = listOf(REELS)
+        for ((settings, page) in listOf(AppSettings() to REELS, blocked(INSTAGRAM_REELS) to REELS, blocked(INSTAGRAM_EXPLORE) to EXPLORE)) {
+            val h = Harness(settings).start()
+            h.phone.sections = listOf(page)
             h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2)); h.play(20_000)
             h.leave()
-            assertAbout("blocked: $isBlocked", if (isBlocked) 0 else 20_000, h.usage.of(INSTAGRAM_REELS), within = 1_000)
+            // Beside another app a blocked page can be watched, because nothing is pressed there.
+            assertAbout("$settings", if (page == EXPLORE) 0 else 20_000, h.usage.of(page.section), within = 1_000)
             assertEquals(20_000L, h.usage.total())
         }
     }

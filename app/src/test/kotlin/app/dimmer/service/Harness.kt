@@ -2,6 +2,8 @@ package app.dimmer.service
 
 import app.dimmer.AppGraph
 import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.CoverStyle
+import app.dimmer.core.engine.DecisionEngine
 import app.dimmer.core.engine.DefaultDecisionEngine
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
@@ -68,6 +70,9 @@ internal val REELS = Detection(Section.INSTAGRAM_REELS, Escape.GO_BACK, VIDEO)
 internal val REELS_NO_REGION = Detection(Section.INSTAGRAM_REELS, Escape.GO_BACK)
 internal val EXPLORE = Detection(Section.INSTAGRAM_EXPLORE, Escape.COVER, Bounds(0, 300, 1080, 2200))
 internal val FEED = Detection(Section.INSTAGRAM_FEED, Escape.COVER, Bounds(0, 200, 1080, 2200))
+/** The app's own Home button, in sight while Reels is open. */
+internal val HOME_TAB = TapTarget("feed_tab", "android.widget.FrameLayout", Bounds(0, 2211, 216, 2337))
+internal val REELS_WITH_HOME = REELS.copy(tap = HOME_TAB)
 internal val STORY = Detection(Section.INSTAGRAM_STORIES, Escape.GO_BACK, VIDEO)
 internal val REELS_BUTTON = Detection(Section.INSTAGRAM_REELS_BUTTON, Escape.COVER, Bounds(216, 2211, 432, 2337))
 
@@ -194,6 +199,7 @@ internal class Harness(
         /** When something was really pressed. */
         val tapTimes = mutableListOf<Long>()
         val taps get() = tapTimes.size
+        val homeTaps get() = tapsTried.count { it == HOME_TAB }
         /** What the app does when it is pressed. Nothing, unless a test says so. */
         var onTap: (TapTarget) -> Unit = {}
         /** A slow app holds up the thread that reads. */
@@ -252,7 +258,7 @@ internal class Harness(
             tapsTried += target
             if (tapTakes > 0) reader.sleep(tapTakes)
             // Like TapSearch, it presses only what is still there.
-            if (windows.none { it.id == window.id } || sections.none { it.tap == target }) return null
+            if (windows.none { it.id == window.id } || (if (page != null) homeOnPage != target else sections.none { it.tap == target })) return null
             return {
                 log += "tap"
                 tapTimes += now()
@@ -268,14 +274,17 @@ internal class Harness(
     }
 
     inner class FakeCover : CoverOverlay {
+        /** Guards don't count, because the user doesn't see them. */
         var firstShownAt: Long? = null
         var areas = emptyList<CoverArea>()
         var failsToHide = false
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
         val sections get() = areas.mapTo(mutableSetOf()) { it.section }
+        /** What the user can't see. */
+        val blank get() = areas.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         override fun show(areas: List<CoverArea>, over: CoveredApp) {
-            if (firstShownAt == null) firstShownAt = clock.elapsed()
+            if (firstShownAt == null && areas.any { it.style == CoverStyle.BLANK }) firstShownAt = clock.elapsed()
             set(areas)
         }
         override fun hide() {
@@ -357,7 +366,10 @@ internal class Harness(
     val usage = FakeUsage()
     val grey = FakeGreyscale()
     val captures = FakeCaptures()
-    val notices = mutableListOf<Section>()
+    /** With [Escape.COVER] Reels stands for a page that is covered, to see when it is found and lost on a [SlowPage]. */
+    var reelsEscape = Escape.GO_BACK
+    /** The Home button on a [SlowPage]. */
+    var homeOnPage: TapTarget? = null
     var detected = listOf<Detection>()
     /** The package names the detector was given. */
     val detectedIn = mutableListOf<String>()
@@ -379,12 +391,24 @@ internal class Harness(
             detectedIn += it.packageName
             when {
                 detectorFails -> error("bad rule")
-                phone.page != null -> shipped.detect(it)
+                phone.page != null -> shipped.detect(it).map { found -> if (found.escape == Escape.GO_BACK) found.copy(tap = homeOnPage) else found }
                 else -> detected
+            }.map { found ->
+                if (found.section == Section.INSTAGRAM_REELS && reelsEscape == Escape.COVER) found.copy(escape = Escape.COVER, region = found.region ?: VIDEO, tap = null)
+                else found
             }
         }
         private val real = DefaultDecisionEngine()
-        override val engine = app.dimmer.core.engine.DecisionEngine { decisions++; real.decide(it) }
+        override val engine = DecisionEngine { input ->
+            decisions++
+            val decision = real.decide(input)
+            // The button of a blocked page is guarded, unless it is hidden or the engine has done so already.
+            val button = input.detections.firstOrNull { it.section == Section.INSTAGRAM_REELS_BUTTON }?.region
+            if (button == null || input.settings?.blocks(Section.INSTAGRAM_REELS) != true ||
+                decision.buttons.any { it.section == Section.INSTAGRAM_REELS_BUTTON }
+            ) decision
+            else decision.copy(buttons = decision.buttons + CoverArea(Section.INSTAGRAM_REELS_BUTTON, button, CoverStyle.GUARD))
+        }
     }
 
     var session = newSession()

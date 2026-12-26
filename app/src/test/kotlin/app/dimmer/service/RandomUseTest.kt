@@ -1,5 +1,6 @@
 package app.dimmer.service
 
+import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Schedule
@@ -23,14 +24,16 @@ class RandomUseTest {
         var backs = 0
         var taps = 0
         var covers = 0
+        var homes = 0
         repeat(300) { seed ->
             val h = run(seed)
             backs += h.phone.backs
             taps += h.phone.taps
             covers += h.cover.log.size
+            homes += h.phone.homes
         }
-        println("RANDOM $backs times Back, $taps taps, $covers changes of covers")
-        assertTrue("It must really do something: $backs, $taps, $covers", backs > 100 && taps > 100 && covers > 500)
+        println("RANDOM $backs times Back, $taps taps, $homes times the phone's home, $covers changes of covers")
+        assertTrue("It must really do something: $backs, $taps, $homes, $covers", backs > 100 && taps > 100 && homes > 50 && covers > 500)
     }
 
     private val choices = listOf(
@@ -49,6 +52,13 @@ class RandomUseTest {
             greyscale = nextBoolean(), enabled = nextInt(4) > 0)
     }
 
+    /** What was pressed since [page] opened, counted from the outside. */
+    private class Stay(val page: Section?) {
+        var homeButton = 0
+        var backs = 0
+        val homes = mutableListOf<Long>()
+    }
+
     private fun run(seed: Int): Harness {
         val random = Random(seed)
         val h = Harness(random.settings()).start()
@@ -61,9 +71,31 @@ class RandomUseTest {
             return all.enabled && Schedules.effective(all.schedules, SocialApp.INSTAGRAM, normal, h.clock.now()).settings.blocks(section)
         }
         fun mayAct() = h.phone.usable && !h.phone.ringing && h.phone.windows.none { it.kind == WindowKind.KEYBOARD } &&
-            h.phone.windows.any { it.packageName == INSTAGRAM && it.focused }
+            h.phone.windows.any { it.packageName == INSTAGRAM && it.focused } &&
+            h.phone.windows.none { it.packageName != INSTAGRAM && it.focused }
 
+        var stay = Stay(null)
+        fun follow() {
+            val inApp = h.phone.usable && h.settings.value.enabled && h.settings.value.apps.isNotEmpty() &&
+                h.phone.windows.any { it.packageName == INSTAGRAM }
+            val page = h.phone.sections.firstOrNull { it.escape == Escape.GO_BACK }?.section.takeIf { inApp }
+            if (page != stay.page) stay = Stay(page)
+        }
+        fun isBlockedPage() = h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) }
+
+        h.phone.onHome = {
+            assertTrue("Home outside the app, seed $seed", mayAct())
+            assertTrue("Home from ${h.phone.sections}, seed $seed", isBlockedPage())
+            follow()
+            val last = stay.homes.lastOrNull()
+            assertTrue("Home again after ${last?.let { h.now() - it }} ms, seed $seed", last == null || h.now() - last >= 30_000)
+            stay.homes += h.now()
+            if (random.nextInt(3) > 0) h.phone.windows = listOf(app(LAUNCHER))
+            follow()
+        }
         h.phone.onBack = {
+            follow()
+            if (isBlockedPage()) assertTrue("Back ${stay.backs + 1} times, seed $seed", ++stay.backs <= 2)
             assertTrue("Back outside the app, seed $seed", mayAct())
             assertTrue("Back from ${h.phone.sections}, seed $seed",
                 h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) || it.tap == FOLLOWING_ROW } ||
@@ -73,20 +105,24 @@ class RandomUseTest {
                 0 -> h.show()
                 1 -> h.phone.windows = listOf(app(LAUNCHER))
             }
+            follow()
         }
         h.phone.onTap = { target: TapTarget ->
             if (target == MENU) menuAt = h.now()
             assertTrue("Tap outside the app, seed $seed", mayAct())
             assertTrue("Tap on ${h.phone.sections}, seed $seed",
-                h.phone.sections.any { it.escape == Escape.TAP && it.tap == target && blockedNow(it.section) })
+                h.phone.sections.any { it.escape != Escape.COVER && it.tap == target && blockedNow(it.section) })
+            follow()
+            if (target == HOME_TAB) assertTrue("The Home button again, seed $seed", ++stay.homeButton <= 1)
             when (random.nextInt(4)) {
                 0 -> h.show()
                 1 -> h.show(SUGGESTED.copy(tap = FOLLOWING_ROW))
                 2 -> h.show(FEED)
             }
+            follow()
         }
         val pages = listOf(
-            listOf(REELS), listOf(REELS_NO_REGION), listOf(EXPLORE), listOf(FEED, SUGGESTED), listOf(FEED, SUGGESTED),
+            listOf(REELS), listOf(REELS_NO_REGION), listOf(REELS_WITH_HOME), listOf(REELS_WITH_HOME), listOf(EXPLORE), listOf(FEED, SUGGESTED), listOf(FEED, SUGGESTED),
             listOf(SUGGESTED.copy(tap = MENU)), listOf(SUGGESTED.copy(tap = null)), listOf(FEED), listOf(FEED, STORY), emptyList(),
         )
         val waits = listOf(1L, 20, 90, 160, 400, 900, 900, 2_500, 20_000, 70_000)
@@ -114,6 +150,7 @@ class RandomUseTest {
                 22 -> { h.clock.wallOffset += random.nextLong(-30 * MINUTE, 30 * MINUTE); h.session.onClockOrCallChanged() }
                 23 -> h.session.onScreenChanged()
             }
+            follow()
             h.phone.complete = random.nextInt(5) > 0
             h.phone.readable = random.nextInt(8) > 0
             h.phone.hasGaps = random.nextInt(8) == 0
@@ -126,7 +163,10 @@ class RandomUseTest {
             val left = !h.phone.usable || !isOn || h.phone.windows.isNotEmpty() && !here
             if (left || h.phone.ringing) assertTrue("Cover after leaving, seed $seed", h.cover.areas.isEmpty())
             if (left) assertFalse("Grey after leaving, seed $seed", h.grey.on)
-            for (area in h.cover.areas) assertTrue("${area.section} is covered but allowed, seed $seed", blockedNow(area.section))
+            for (area in h.cover.areas) {
+                val blocks = if (area.style == CoverStyle.GUARD) Section.INSTAGRAM_REELS else area.section
+                assertTrue("${area.section} is covered but allowed, seed $seed", blockedNow(blocks))
+            }
             val wait = waits.random(random)
             if (here) inFront += wait
             if (random.nextBoolean() && wait <= 2_500) h.play(wait) else h.pass(wait)
@@ -135,9 +175,11 @@ class RandomUseTest {
         h.windows(app(LAUNCHER)); h.pass(1_000)
         assertTrue("Counted ${h.usage.total()} of $inFront, seed $seed", h.usage.total() <= inFront)
         assertTrue(h.cover.areas.isEmpty())
-        val done = h.phone.backs + h.phone.tapsTried.size
+        val pagesCovered = h.cover.log.flatten().filter { it == Section.INSTAGRAM_REELS || it == Section.INSTAGRAM_STORIES }
+        assertTrue("A page was covered, seed $seed", pagesCovered.isEmpty())
+        val done = h.phone.backs + h.phone.tapsTried.size + h.phone.homes
         h.pass(600_000)
-        assertEquals(done, h.phone.backs + h.phone.tapsTried.size)
+        assertEquals(done, h.phone.backs + h.phone.tapsTried.size + h.phone.homes)
         h.session.stop(); h.pass(0)
         return h
     }

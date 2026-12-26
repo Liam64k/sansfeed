@@ -4,14 +4,21 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 
-/** How the user got into a section, which decides whether Back is a way out of it. */
+/** How the user got into a section, which decides how often Back can be a way out of it. */
 internal enum class Arrival(val mostBackTries: Int) {
     /** From another screen of the app. */
     INSIDE(2),
-    /** By a link in another app. Back returns there, and once is enough. */
-    LINK(1),
-    /** The app opened on it, so Back would close the app every time. */
-    OPENED(0),
+    /** The app opened on it, or a link in another app led there. Back closes the app or returns to the other one. */
+    OUTSIDE(1),
+}
+
+/** The ways out of a blocked page, in the order in which they are tried. */
+internal enum class Exit {
+    /** The app's own. */
+    HOME_BUTTON,
+    BACK,
+    /** Leaves the app. */
+    PHONE_HOME,
 }
 
 /** One read of the screen, as far as sections care. */
@@ -40,15 +47,26 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         private set
     var seenAt = 0L
         private set
+    /** When the first of the reads began that have all found it. Null when the last one didn't. */
+    var foundSince: Long? = null
+        private set
+    var homeTried = false
     var backTries = 0
-    val canGoBack: Boolean get() = backTries < arrival.mostBackTries
+    /** Not before this. */
+    var phoneHomeAgainAt = 0L
+    fun nextExit(hasHomeButton: Boolean): Exit = when {
+        hasHomeButton && !homeTried -> Exit.HOME_BUTTON
+        backTries < arrival.mostBackTries -> Exit.BACK
+        else -> Exit.PHONE_HOME
+    }
     /** How often the app's own way out was pressed. */
     var taps = 0
     fun mayTap(times: Int): Boolean = taps + times <= MOST_TAPS
     /** A menu led to the other feed, and this one hasn't been away since. So it is that one, in the same place. */
     var ledAway = false
     private var windowId = sighting.windowId
-    private var missingSince: Long? = null
+    var missingSince: Long? = null
+        private set
     private var missingForSure = false
 
     init { seen(first, sighting) }
@@ -58,6 +76,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         if (missingForSure) ledAway = false
         windowId = sighting.windowId
         seenAt = sighting.endedAt
+        if (foundSince == null) foundSince = sighting.readAt
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
             regionAt = sighting.endedAt
@@ -67,6 +86,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     }
 
     fun missed(sighting: Sighting) {
+        foundSince = null
         // A dialog in its own window says nothing about the screen behind it.
         if (sighting.windowId != windowId && !sighting.isScreen) return
         if (!sighting.complete) return

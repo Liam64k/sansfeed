@@ -1,6 +1,8 @@
 package app.dimmer.service
 
+import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.INSTAGRAM_EXPLORE
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
@@ -28,7 +30,7 @@ class HiddenButtonTest {
         val h = Harness(hidden()).openWithButton()
         h.play(30_000); h.pass(30_000)
         assertTrue("It never flickers: ${h.cover.log}", h.cover.log.isEmpty())
-        assertEquals(0, h.phone.backs + h.phone.tapsTried.size + h.notices.size)
+        assertEquals(0, h.phone.backs + h.phone.tapsTried.size + h.phone.homes)
     }
 
     @Test fun `it stays through Back`() {
@@ -47,13 +49,56 @@ class HiddenButtonTest {
         assertTrue("${h.cover.log}", h.cover.log.isEmpty())
     }
 
-    @Test fun `it stays next to the cover of a page, also when Back and taps didn't help`() {
-        for ((section, found) in listOf(INSTAGRAM_EXPLORE to EXPLORE, INSTAGRAM_REELS to REELS, INSTAGRAM_SUGGESTED to SUGGESTED)) {
+    @Test fun `it stays next to the cover of a page, also when taps didn't help`() {
+        for ((section, found) in listOf(INSTAGRAM_EXPLORE to EXPLORE, INSTAGRAM_SUGGESTED to SUGGESTED)) {
             val h = Harness(hidden(section)).openWithButton()
             h.show(found, REELS_BUTTON); h.play(10_000)
             assertEquals(button + section, h.cover.sections)
             h.show(REELS_BUTTON); h.play(5_000)
             assertEquals("Only once each way: ${h.cover.log}", listOf(button + section, button), h.cover.log)
+        }
+    }
+
+    @Test fun `hidden or guarded, it stays through every way out of a page`() {
+        for (settings in listOf(hidden(INSTAGRAM_REELS), blocked(INSTAGRAM_REELS))) {
+            val h = Harness(settings).openWithButton()
+            h.show(REELS_WITH_HOME, REELS_BUTTON); h.play(20_000)
+            assertEquals(listOf(1, 2, 1), listOf(h.phone.homeTaps, h.phone.backs, h.phone.homes))
+            assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+            h.show(REELS_BUTTON); h.play(5_000)
+            assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+        }
+    }
+
+    @Test fun `a guard doesn't flicker when the button is lost for a moment, and hides nothing`() {
+        val h = Harness(blocked(INSTAGRAM_REELS).copy(greyscale = GreyscaleMode.WHOLE_APP))
+        h.phone.sections = listOf(FEED, REELS_BUTTON)
+        h.start(); h.open(); h.play(5_000)
+        assertEquals(listOf(CoverStyle.GUARD), h.cover.areas.map { it.style })
+        h.cover.log.clear()
+        repeat(10) {
+            h.show(FEED); h.play(700)
+            h.show(FEED, REELS_BUTTON); h.play(700)
+        }
+        assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+        assertEquals(listOf("recover", "on"), h.grey.log)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals("Counts for the feed", 19_000L, h.usage.of(Section.INSTAGRAM_FEED))
+    }
+
+    @Test fun `hidden or guarded, it is back at once after the shade and a dialog`() {
+        for (settings in listOf(hidden(), blocked(INSTAGRAM_REELS))) {
+            val h = Harness(settings).openWithButton()
+            for (over in listOf(arrayOf(shade(), app(INSTAGRAM, focused = false)), arrayOf(app(INSTAGRAM, layer = 2, id = 77), app(INSTAGRAM, focused = false)))) {
+                h.phone.sections = emptyList()
+                h.windows(*over); h.pass(5_000)
+                assertTrue(h.cover.areas.isEmpty())
+                h.phone.sections = listOf(REELS_BUTTON)
+                h.phone.windows = listOf(app(INSTAGRAM)); h.session.onWindows()
+                assertEquals(button, h.cover.sections)
+                h.cover.log.clear(); h.pass(5_000)
+                assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+            }
         }
     }
 

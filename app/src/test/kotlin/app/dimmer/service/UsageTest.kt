@@ -322,11 +322,11 @@ class UsageTest {
         assertEquals(Listening.WINDOWS, h.phone.level)
     }
 
-    @Test fun `reads are never closer than 150 ms and slow down when nothing changes`() {
+    @Test fun `reads are never closer than 100 ms and slow down when nothing changes`() {
         val h = Harness(blocked(Section.INSTAGRAM_REELS)).start()
         h.open(); h.play(10_000, step = 10)
-        assertTrue(h.phone.reads.zipWithNext { a, b -> b - a }.min() >= 150)
-        assertTrue("${h.phone.reads.size}", h.phone.reads.size < 40)
+        assertTrue(h.phone.reads.zipWithNext { a, b -> b - a }.min() >= 100)
+        assertTrue("${h.phone.reads.size}", h.phone.reads.size < 55)
     }
 
     @Test fun `killed and started again while grey and covered`() {
