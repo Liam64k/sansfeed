@@ -243,9 +243,10 @@ internal class AppSession(
     private fun onSettings(new: DimmerSettings) {
         val removed = settings?.apps?.keys.orEmpty() - new.apps.keys
         settings = new
+        // The interface revokes the unlocks and may clear saved time. Nothing may be written after that.
         for (app in removed) {
             newUnlocks.keys.removeAll { it.app == app }
-            saveQueue.add { graph.unlocks.revoke(app) }
+            usage.discard(app)
         }
         look()
         val visit = visit ?: return
@@ -256,14 +257,14 @@ internal class AppSession(
 
     private fun onUnlocks(new: Map<Target, Long>) {
         savedUnlocks = new
-        newUnlocks.keys.removeAll(new.keys)
+        newUnlocks.entries.removeAll { (target, end) -> new[target].let { it != null && it >= end - SAVED_WITHIN_MILLIS } }
         visit?.let(::apply)
     }
 
     private fun unlocks(): Map<Target, Long>? {
         val saved = savedUnlocks ?: return null
         newUnlocks.values.removeAll { it <= clock.elapsed() }
-        return if (newUnlocks.isEmpty()) saved else saved + newUnlocks
+        return saved + newUnlocks.filter { (target, end) -> end > (saved[target] ?: 0L) }
     }
 
     // Reading the screen
@@ -338,7 +339,7 @@ internal class AppSession(
         visit.sameReads = if (same) visit.sameReads + 1 else 0
         visit.read = read
         val arriving = visit.fromAnotherApp && startedAt - visit.startedAt < ARRIVAL_MILLIS
-        visit.sections.update(read.detections, read.complete, startedAt, leadsOutside = arriving)
+        visit.sections.update(read.detections, read.complete, startedAt, fromAnotherApp = arriving)
         result?.snapshot?.let { captures.onCapture(it, read.detections) }
         apply(visit, justRead = true)
     }
@@ -371,7 +372,9 @@ internal class AppSession(
 
         // Until the changed window has been read, short videos are neither there nor gone.
         val unread = visit.read == null && appSettings.greyscale == GreyscaleMode.SHORT_VIDEOS
-        setGrey(scene != Scene.Behind && (decision.greyscale || unread && grey))
+        // Grey affects the whole display, so not while another app is being used beside this one.
+        val beside = scene is Scene.Here && scene.standing == Standing.BESIDE
+        setGrey(scene != Scene.Behind && !beside && (decision.greyscale || unread && grey))
         if (scene is Scene.Here && call != CallState.RINGING) {
             when (scene.standing) {
                 Standing.IN_FRONT -> carryOut(visit, wanted, scene, justRead)
@@ -430,6 +433,10 @@ internal class AppSession(
         overlays.cover.hide()
     }
 
+    /**
+     * Showing the newest request each time means its buttons grant what is on screen now. The overlay carries the
+     * countdown over from the last one, so it must not be hidden in between.
+     */
     private fun showPause(visit: Visit, request: Action.ShowPause) {
         if (overlays.pause.showing == request) return
         overlays.pause.show(request, onUnlock = { onUnlock(visit, request) }, onLeave = { onLeave(visit, request) })
@@ -463,14 +470,13 @@ internal class AppSession(
         }
     }
 
-    /** Back at most twice for one stay in a section, then its cover. Null when there is nothing left to try. */
+    /** Back at most twice for one stay in a section, or once after a link from another app, then its cover. Null when there is nothing left to try. */
     private fun waysOut(visit: Visit, section: Section, region: Bounds?, announce: Boolean): Wanted? {
         val stay = visit.sections[section] ?: return null
         val cover = region?.takeUnless { it.isEmpty }?.let { Wanted.Cover(listOf(CoverArea(section, it))) }
         return when {
             stay.detection.escape == Escape.COVER -> cover
-            stay.leadsOutside && cover != null -> cover
-            stay.backTries < SectionVisit.MAX_BACK_TRIES -> Wanted.Back(section, region, announce)
+            stay.canGoBack -> Wanted.Back(section, region, announce)
             else -> cover
         }
     }
@@ -515,9 +521,15 @@ internal class AppSession(
         if (visit !== this.visit) return
         overlays.pause.hide()
         val duration = request.unlockMinutes * MINUTE_MILLIS
-        val targets = request.grants + request.target
-        targets.forEach { newUnlocks[it] = clock.elapsed() + duration }
-        saveQueue.add { graph.unlocks.unlock(targets, duration) }
+        val end = clock.elapsed() + duration
+        // A section unlocked for longer earlier keeps its own end.
+        val targets = (request.grants + request.target).filterTo(mutableSetOf()) { (unlocks()?.get(it) ?: 0L) < end }
+        targets.forEach { newUnlocks[it] = end }
+        saveQueue.add {
+            // The unlock started with the tap, however long this waited. The app may have been removed since.
+            val left = end - clock.elapsed()
+            if (left > 0 && settings?.apps?.containsKey(visit.app) == true) graph.unlocks.unlock(targets, left)
+        }
         apply(visit)
     }
 
@@ -577,6 +589,8 @@ internal class AppSession(
         /** A section found this soon after coming from another app was opened by a link. */
         const val ARRIVAL_MILLIS = 3_000L
         const val GOING_HOME_MILLIS = 2_000L
+        /** Allows for the store's own rounding. */
+        const val SAVED_WITHIN_MILLIS = 1_000L
         const val STUCK_MILLIS = 3_000L
         const val CALL_CHECK_MILLIS = 1_000L
         const val SHORTEST_WAKE_MILLIS = 50L

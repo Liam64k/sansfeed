@@ -19,16 +19,16 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Answers [Phone] through the running accessibility service. */
 internal class AndroidPhone(private val service: AccessibilityService) : Phone {
-    private val power = service.getSystemService(PowerManager::class.java)
-    private val keyguard = service.getSystemService(KeyguardManager::class.java)
-    private val audio = service.getSystemService(AudioManager::class.java)
+    private val power: PowerManager? = service.getSystemService(PowerManager::class.java)
+    private val keyguard: KeyguardManager? = service.getSystemService(KeyguardManager::class.java)
+    private val audio: AudioManager? = service.getSystemService(AudioManager::class.java)
     private val reader = SnapshotReader(SystemClock::elapsedRealtime)
     private val versions = ConcurrentHashMap<String, String>()
 
     /** Which app a window belongs to never changes, so other apps are asked at most once, and only for their name. */
     private val windowOwners = mutableMapOf<Int, String>()
 
-    override fun usable(): Boolean = power.isInteractive && !keyguard.isKeyguardLocked
+    override fun usable(): Boolean = power?.isInteractive != false && keyguard?.isKeyguardLocked != true
 
     /** Events name the app, which saves asking. */
     fun rememberOwner(windowId: Int, packageName: String) {
@@ -70,7 +70,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         return root?.packageName?.toString()?.also { rememberOwner(window.id, it) }
     }
 
-    override fun call(): CallState = when (audio.mode) {
+    override fun call(): CallState = when (audio?.mode) {
         AudioManager.MODE_RINGTONE -> CallState.RINGING
         AudioManager.MODE_IN_COMMUNICATION -> CallState.INTERNET_CALL
         else -> CallState.NONE

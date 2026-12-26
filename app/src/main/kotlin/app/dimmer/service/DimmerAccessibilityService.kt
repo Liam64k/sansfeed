@@ -57,10 +57,10 @@ class DimmerAccessibilityService : AccessibilityService() {
                 this@DimmerAccessibilityService, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED,
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val audio = getSystemService(AudioManager::class.java)
+                val audio: AudioManager? = getSystemService(AudioManager::class.java)
                 val listener = AudioManager.OnModeChangedListener { session.onClockOrCallChanged() }
-                audio.addOnModeChangedListener(mainExecutor, listener)
-                stopCallUpdates = { audio.removeOnModeChangedListener(listener) }
+                audio?.addOnModeChangedListener(mainExecutor, listener)
+                stopCallUpdates = { audio?.removeOnModeChangedListener(listener) }
             }
         }
 

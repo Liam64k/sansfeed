@@ -23,17 +23,22 @@ internal class UsageMeter(
         /** Null until read. */
         var saved: Long? = null
         var unsaved = 0L
+        var discarded = false
         var watching: Job? = null
     }
 
     /** A running stretch. The wall time is taken at its start, so a clock change in the middle can't move it. */
     private class Stretch(val startElapsed: Long, val startWall: Long)
 
-    private class Lost(val app: SocialApp, val endWall: Long, val duration: Long, val day: Day)
+    private class Piece(val endWall: Long, val duration: Long, val day: Day) {
+        var tries = 0
+    }
 
     private var day: Day? = null
     private var stretch: Stretch? = null
-    private val lost = mutableListOf<Lost>()
+    /** Days that may still have something waiting to be saved. */
+    private val opened = mutableListOf<Day>()
+    private val lost = mutableListOf<Piece>()
 
     val counting: Boolean get() = stretch != null
 
@@ -58,6 +63,16 @@ internal class UsageMeter(
         day = null
     }
 
+    /** The app was removed. What isn't saved yet never will be, so it can't undo a "remove data". */
+    fun discard(app: SocialApp) {
+        opened.forEach { if (it.app == app) it.discarded = true }
+        if (day?.app == app) {
+            stretch = null
+            close()
+        }
+        lost.removeAll { it.day.discarded }
+    }
+
     fun setCounting(on: Boolean) {
         if (day == null || on == counting) return
         if (on) stretch = Stretch(clock.elapsed(), clock.wall()) else { save(); stretch = null }
@@ -80,6 +95,8 @@ internal class UsageMeter(
     private fun start(app: SocialApp) {
         val day = Day(app, clock.epochDay())
         this.day = day
+        opened.removeAll { it.unsaved == 0L }
+        opened += day
         load(day)
         // Another part of Dimmer can clear saved time. The value itself may be older than our last save, so read again.
         day.watching = scope.launch {
@@ -108,26 +125,29 @@ internal class UsageMeter(
         again.forEach(::record)
         if (duration > 0) {
             day.unsaved += duration
-            record(Lost(day.app, done.startWall + duration, duration, day))
+            record(Piece(done.startWall + duration, duration, day))
         }
     }
 
-    private fun record(piece: Lost) = saves.add {
+    private fun record(piece: Piece) = saves.add {
+        if (piece.day.discarded) return@add
         try {
-            store.add(piece.app, piece.endWall, piece.duration)
+            store.add(piece.day.app, piece.endWall, piece.duration)
         } catch (e: Exception) {
-            lost += piece
+            // Still counted for this visit after the last try, only no longer saved.
+            if (++piece.tries < MOST_TRIES) lost += piece
             throw e
         }
         val before = piece.day.saved ?: 0L
         piece.day.unsaved -= piece.duration
         // The larger one, in case saving quietly failed. Time is only ever cleared through the watched flow.
         piece.day.saved = before + piece.duration
-        piece.day.saved = maxOf(before + piece.duration, store.usedMillis(piece.app, piece.day.epochDay))
+        piece.day.saved = maxOf(before + piece.duration, store.usedMillis(piece.day.app, piece.day.epochDay))
     }
 
     companion object {
         const val SAVE_EVERY_MILLIS = 60_000L
+        private const val MOST_TRIES = 10
         private const val CLOCK_CHANGE_MILLIS = 2_000L
     }
 }

@@ -1,0 +1,307 @@
+package app.dimmer.service
+
+import app.dimmer.AppGraph
+import app.dimmer.core.engine.Action
+import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.DefaultDecisionEngine
+import app.dimmer.core.engine.Target
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.ScreenSnapshot
+import app.dimmer.core.screen.SectionDetector
+import app.dimmer.data.SettingsStore
+import app.dimmer.data.UnlockStore
+import app.dimmer.data.UsageStore
+import app.dimmer.greyscale.Greyscale
+import app.dimmer.greyscale.GreyscaleAvailability
+import app.dimmer.overlay.CoverOverlay
+import app.dimmer.overlay.PauseOverlay
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import org.junit.Assert.assertEquals
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+internal const val INSTAGRAM = "com.instagram.android"
+internal const val YOUTUBE = "com.google.android.youtube"
+internal const val LAUNCHER = "com.example.launcher"
+internal const val CHROME = "com.android.chrome"
+internal const val DIALER = "com.google.android.dialer"
+internal const val MINUTE = 60_000L
+
+internal val SCREEN = Bounds(0, 0, 1080, 2400)
+internal val TOP_HALF = Bounds(0, 0, 1080, 1190)
+internal val BOTTOM_HALF = Bounds(0, 1210, 1080, 2400)
+internal val VIDEO = Bounds(0, 100, 1080, 2200)
+
+internal val REELS = Detection(Section.INSTAGRAM_REELS, Escape.GO_BACK, VIDEO)
+internal val REELS_NO_REGION = Detection(Section.INSTAGRAM_REELS, Escape.GO_BACK)
+internal val EXPLORE = Detection(Section.INSTAGRAM_EXPLORE, Escape.COVER, Bounds(0, 300, 1080, 2200))
+
+internal fun app(packageName: String, bounds: Bounds = SCREEN, layer: Int = 1, focused: Boolean = true, pip: Boolean = false, id: Int = packageName.hashCode()) =
+    WindowFacts(id, WindowKind.APP, packageName, bounds, layer, focused, pip)
+
+internal fun shade(focused: Boolean = true) = WindowFacts(900, WindowKind.SYSTEM, null, SCREEN, 90, focused)
+internal fun ownOverlay(focused: Boolean = true) = WindowFacts(901, WindowKind.OVERLAY, null, SCREEN, 100, focused)
+internal fun keyboard() = WindowFacts(902, WindowKind.KEYBOARD, null, Bounds(0, 1500, 1080, 2400), 50)
+
+/** A session with a fake phone, run on a clock the test moves. The decision engine is the real one. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class Harness(
+    settings: AppSettings = AppSettings(),
+    others: Map<SocialApp, AppSettings> = emptyMap(),
+    private val startAt: String = "2026-03-10T12:00",
+    val zone: ZoneId = ZoneId.of("Europe/London"),
+) {
+    val scheduler = TestCoroutineScheduler()
+    private val problems = mutableListOf<Throwable>()
+    private val dispatcher = StandardTestDispatcher(scheduler)
+    private fun newScope() = CoroutineScope(dispatcher + SupervisorJob() + CoroutineExceptionHandler { _, e -> problems += e })
+
+    inner class Clock : SessionClock {
+        var zoneNow = zone
+        var wallOffset = LocalDateTime.parse(this@Harness.startAt).atZone(zone).toInstant().toEpochMilli() - BOOTED
+        override fun elapsed() = BOOTED + scheduler.currentTime
+        override fun wall() = elapsed() + wallOffset
+        override fun zone() = zoneNow
+    }
+
+    inner class FakePhone : Phone {
+        val log = mutableListOf<String>()
+        var usable = true
+        var windows = listOf(app(LAUNCHER))
+        /** What a fresh look finds, when Android's remembered list is out of date. */
+        var windowsWhenFresh: List<WindowFacts>? = null
+        var call = CallState.NONE
+        var sections = listOf<Detection>()
+        var complete = true
+        var readable = true
+        var level = Listening.NOTHING
+        var windowLooks = 0
+        val reads = mutableListOf<Long>()
+        var duringRead: () -> Unit = {}
+        var onBack: () -> Unit = {}
+        var onHome: () -> Unit = {}
+        val backs get() = log.count { it == "back" }
+        val homes get() = log.count { it == "home" }
+
+        override fun usable() = usable
+        override fun windows(fresh: Boolean): List<WindowFacts> {
+            windowLooks++
+            val real = (if (fresh) windowsWhenFresh else null) ?: windows
+            if (pause.showing == null) return real
+            return listOf(ownOverlay()) + real.map { it.copy(focused = false) }
+        }
+        override fun call() = call
+        override fun isHome(packageName: String) = packageName == LAUNCHER
+        override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+            reads += scheduler.currentTime
+            val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete, ScreenNode())
+            detected = sections
+            duringRead()
+            return snapshot.takeIf { readable }
+        }
+        override fun back() { log += "back"; onBack() }
+        override fun home() { log += "home"; onHome() }
+        override fun listen(level: Listening) { this.level = level }
+    }
+
+    inner class FakePause : PauseOverlay {
+        override var showing: Action.ShowPause? = null
+        private var callbacks: Pair<() -> Unit, () -> Unit>? = null
+        var countdownStart = 0L
+        var shown = 0
+        override fun show(request: Action.ShowPause, onUnlock: () -> Unit, onLeave: () -> Unit) {
+            val before = showing
+            if (before == null || before.target.app != request.target.app || before.waitSeconds != request.waitSeconds) {
+                countdownStart = scheduler.currentTime
+                shown++
+            }
+            showing = request
+            callbacks = onUnlock to onLeave
+        }
+        override fun hide() { showing = null }
+        fun tapOpen() = tap { it.first }
+        fun tapNotNow() = tap { it.second }
+        /** Like the real one, it goes away before the callback runs. */
+        private fun tap(which: (Pair<() -> Unit, () -> Unit>) -> () -> Unit) {
+            check(showing != null) { "No pause to tap" }
+            showing = null
+            which(callbacks!!)()
+        }
+        /** A tap that was already on its way when the overlay was hidden. */
+        fun lateTapOpen() = callbacks!!.first()
+        fun lateTapNotNow() = callbacks!!.second()
+    }
+
+    class FakeCover : CoverOverlay {
+        var areas = emptyList<CoverArea>()
+        override fun show(areas: List<CoverArea>) { this.areas = areas }
+        override fun hide() { areas = emptyList() }
+    }
+
+    inner class FakeUsage : UsageStore {
+        val saved = MutableStateFlow(mapOf<Pair<SocialApp, Long>, Long>())
+        val adds = mutableListOf<Long>()
+        var slow = 0L
+        var failing = false
+        override fun used(app: SocialApp, epochDay: Long) = saved.map { it[app to epochDay] ?: 0L }
+        override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long {
+            delay(slow)
+            return saved.value[app to epochDay] ?: 0L
+        }
+        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) {
+            delay(slow)
+            if (failing) throw java.io.IOException("disk full")
+            adds += durationMillis
+            var at = endMillis - durationMillis
+            while (at < endMillis) {
+                val day = Instant.ofEpochMilli(at).atZone(clock.zone()).toLocalDate()
+                val next = minOf(endMillis, day.plusDays(1).atStartOfDay(clock.zone()).toInstant().toEpochMilli())
+                val key = app to day.toEpochDay()
+                val piece = next - at
+                saved.update { it + (key to (it[key] ?: 0L) + piece) }
+                at = next
+            }
+        }
+        override suspend fun clear() { saved.value = emptyMap() }
+        fun on(date: String, app: SocialApp = SocialApp.INSTAGRAM) =
+            saved.value[app to java.time.LocalDate.parse(date).toEpochDay()] ?: 0L
+    }
+
+    inner class FakeUnlocks : UnlockStore {
+        override val unlocks = MutableStateFlow(mapOf<Target, Long>())
+        var slow = 0L
+        var failing = false
+        val log = mutableListOf<String>()
+        override suspend fun unlock(targets: Set<Target>, durationMillis: Long) {
+            delay(slow)
+            if (failing) throw java.io.IOException("disk full")
+            log += "unlock"
+            unlocks.update { it + targets.associateWith { clock.elapsed() + durationMillis } }
+        }
+        override suspend fun revoke(app: SocialApp) {
+            log += "revoke"
+            unlocks.update { all -> all.filterKeys { it.app != app } }
+        }
+        override suspend fun clear() { unlocks.value = emptyMap() }
+    }
+
+    class FakeGreyscale : Greyscale {
+        override val availability = MutableStateFlow(GreyscaleAvailability.READY)
+        val log = mutableListOf<String>()
+        val on get() = log.lastOrNull { it != "recover" } == "on"
+        override fun refresh() = Unit
+        override fun set(enabled: Boolean) { log += if (enabled) "on" else "off" }
+        override fun recover() { log += "recover" }
+    }
+
+    class FakeCaptures : ScreenCaptureSink {
+        val log = mutableListOf<String>()
+        override var wantsScreen = false
+        override fun onCapture(snapshot: ScreenSnapshot, detections: List<Detection>) { log += "capture" }
+        override fun onLeft() { log += "left" }
+        override fun close() { log += "close" }
+    }
+
+    val clock = Clock()
+    val pause = FakePause()
+    val cover = FakeCover()
+    val phone = FakePhone()
+    val usage = FakeUsage()
+    val unlocks = FakeUnlocks()
+    val grey = FakeGreyscale()
+    val captures = FakeCaptures()
+    val notices = mutableListOf<Section>()
+    var detected = listOf<Detection>()
+    var detectorFails = false
+    val settings = MutableStateFlow(
+        DimmerSettings(mapOf(SocialApp.INSTAGRAM to settings) + others, accessibilityConsent = true),
+    )
+    private val saves = newScope()
+
+    private val graph = object : AppGraph {
+        override val settings = object : SettingsStore {
+            override val settings get() = this@Harness.settings
+            override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) = this@Harness.settings.update(transform)
+        }
+        override val usage get() = this@Harness.usage
+        override val unlocks get() = this@Harness.unlocks
+        override val greyscale get() = grey
+        override val detector = SectionDetector { if (detectorFails) error("bad rule") else detected }
+        override val engine = DefaultDecisionEngine()
+    }
+
+    var session = newSession()
+
+    private fun newSession() = AppSession(
+        graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, dispatcher,
+    )
+
+    fun start() = apply { session.start(); pass(0) }
+
+    /** As when Android kills the service and starts it again: nothing gets to clean up in memory. */
+    fun restart() {
+        session = newSession()
+        start()
+    }
+
+    fun pass(millis: Long) {
+        scheduler.advanceTimeBy(millis)
+        scheduler.runCurrent()
+        assertEquals("Errors in the session", emptyList<Throwable>(), problems)
+    }
+
+    /** Passes time in steps while the app keeps reporting changes, as a playing video does. */
+    fun play(millis: Long, step: Long = 50, packageName: String = INSTAGRAM) {
+        var left = millis
+        while (left > 0) {
+            session.onContent(packageName)
+            pass(minOf(step, left))
+            left -= step
+        }
+    }
+
+    /** What is on screen changes and Android reports it. */
+    fun windows(vararg windows: WindowFacts) {
+        phone.windows = windows.toList()
+        session.onWindows()
+        pass(0)
+    }
+
+    fun open(packageName: String = INSTAGRAM) = windows(app(packageName))
+
+    fun show(vararg sections: Detection) {
+        phone.sections = sections.toList()
+        session.onContent(INSTAGRAM)
+    }
+
+    fun change(transform: (AppSettings) -> AppSettings) {
+        settings.update { it.copy(apps = it.apps + (SocialApp.INSTAGRAM to transform(it.apps.getValue(SocialApp.INSTAGRAM)))) }
+        pass(0)
+    }
+
+    private companion object {
+        /** The phone has been on for a while. */
+        const val BOOTED = 10_000_000L
+    }
+}
+
+internal fun blocked(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.BLOCK })
+internal fun waiting(vararg sections: Section) = AppSettings(sections.associateWith { SectionMode.WAIT })

@@ -6,10 +6,12 @@ import app.dimmer.core.screen.Detection
 /** One stay in a section, however often the detector loses sight of it for a moment. */
 internal class SectionVisit(
     var detection: Detection,
-    /** The app opened straight into this section from another app, so Back would leave the app. */
-    val leadsOutside: Boolean,
+    /** The app opened straight into this section from another app, so Back returns there. Once is enough. */
+    fromAnotherApp: Boolean,
 ) {
+    private val mostBackTries = if (fromAnotherApp) 1 else MAX_BACK_TRIES
     var backTries = 0
+    val canGoBack: Boolean get() = backTries < mostBackTries
     /** When the user chose "Not now" here, or null. */
     var leavingSince: Long? = null
     private var missingSince: Long? = null
@@ -48,12 +50,12 @@ internal class SectionVisits {
 
     operator fun get(section: Section): SectionVisit? = visits[section]
 
-    fun update(detections: List<Detection>, complete: Boolean, readAt: Long, leadsOutside: Boolean) {
+    fun update(detections: List<Detection>, complete: Boolean, readAt: Long, fromAnotherApp: Boolean) {
         val seen = detections.associateBy { it.section }
         for ((section, visit) in visits) if (section !in seen) visit.missed(readAt, complete)
         for ((section, detection) in seen) {
             val visit = visits[section]
-            if (visit == null || visit.isOver(readAt)) visits[section] = SectionVisit(detection, leadsOutside)
+            if (visit == null || visit.isOver(readAt)) visits[section] = SectionVisit(detection, fromAnotherApp)
             else visit.seen(detection, readAt)
         }
     }
