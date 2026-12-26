@@ -1,0 +1,88 @@
+package app.dimmer.data
+
+import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.Serializer
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SettingsEdits
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.model.ThemeMode
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import java.io.InputStream
+import java.io.OutputStream
+
+/** Defaults are written out, so changing a default in a later version doesn't change what someone already has. */
+internal val storageJson = Json { encodeDefaults = true }
+
+/**
+ * Settings as JSON. Reading goes value by value: anything this version doesn't know or can't use is skipped and
+ * the rest is kept. Only a file that isn't a JSON object at all counts as corrupted.
+ */
+internal object SettingsSerializer : Serializer<DimmerSettings> {
+    override val defaultValue = DimmerSettings()
+
+    override suspend fun readFrom(input: InputStream): DimmerSettings {
+        val root = input.readJsonObject()
+        val defaults = DimmerSettings()
+        return SettingsEdits.valid(
+            DimmerSettings(
+                apps = root.objectAt("apps").mapKnown(SocialApp.serializer(), ::readApp),
+                enabled = root.booleanAt("enabled") ?: defaults.enabled,
+                onboardingDone = root.booleanAt("onboardingDone") ?: defaults.onboardingDone,
+                accessibilityConsent = root.booleanAt("accessibilityConsent") ?: defaults.accessibilityConsent,
+                theme = root["theme"].decodeOrNull(ThemeMode.serializer()) ?: defaults.theme,
+            ),
+        )
+    }
+
+    override suspend fun writeTo(t: DimmerSettings, output: OutputStream) =
+        output.write(storageJson.encodeToString(DimmerSettings.serializer(), t).encodeToByteArray())
+
+    private fun readApp(element: JsonElement): AppSettings {
+        val app = element as? JsonObject ?: return AppSettings()
+        val defaults = AppSettings()
+        return AppSettings(
+            sections = app.objectAt("sections").mapKnown(Section.serializer()) { it.decodeOrNull(SectionMode.serializer()) },
+            waitBeforeOpening = app.booleanAt("waitBeforeOpening") ?: defaults.waitBeforeOpening,
+            waitSeconds = app.intAt("waitSeconds") ?: defaults.waitSeconds,
+            unlockMinutes = app.intAt("unlockMinutes") ?: defaults.unlockMinutes,
+            greyscale = app["greyscale"].decodeOrNull(GreyscaleMode.serializer()) ?: defaults.greyscale,
+            dailyLimitMinutes = app.intAt("dailyLimitMinutes"),
+        )
+    }
+}
+
+/** Throws [CorruptionException] if the file isn't a JSON object. */
+internal fun InputStream.readJsonObject(): JsonObject = try {
+    storageJson.parseToJsonElement(readBytes().decodeToString()) as? JsonObject
+} catch (e: SerializationException) {
+    throw CorruptionException("Not JSON", e)
+} ?: throw CorruptionException("Not a JSON object")
+
+internal fun <T> JsonElement?.decodeOrNull(type: DeserializationStrategy<T>): T? = try {
+    this?.let { storageJson.decodeFromJsonElement(type, it) }
+} catch (_: IllegalArgumentException) { // Includes SerializationException.
+    null
+}
+
+private fun JsonObject.objectAt(key: String) = this[key] as? JsonObject ?: JsonObject(emptyMap())
+private fun JsonObject.booleanAt(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull
+
+/** Read as a decimal so a number too large for an Int becomes the largest Int, and is then brought into range. */
+private fun JsonObject.intAt(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull?.takeUnless { it.isNaN() }?.toInt()
+
+private fun <K : Any, V : Any> JsonObject.mapKnown(keys: DeserializationStrategy<K>, value: (JsonElement) -> V?): Map<K, V> =
+    entries.mapNotNull { (name, element) ->
+        val key = JsonPrimitive(name).decodeOrNull(keys) ?: return@mapNotNull null
+        value(element)?.let { key to it }
+    }.toMap()

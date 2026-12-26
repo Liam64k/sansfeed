@@ -73,6 +73,8 @@ Matchers must be able to express: view id exact or contained, class name, select
 ### Task 3: Rules for Snapchat, X, Reddit, Threads, Pinterest
 Starts after Task 2 merges. Only add a rule with evidence for its element names. Unproven rules are marked `proven: false`. No evidence means no rule, and the interface hides that switch.
 
+Evidence is in `docs/section-evidence.md`. X has both "Home feed" (any language) and "For You" (English label only, unproven). Threads has only "Home feed", because For You can't be told apart. Reddit Popular has no evidence, so it gets no rule. A marker that also appears on a screen we must not block (`opera_viewer`, `VideoTab`, `MainFeedScreen`, Pinterest's Home tab) needs a second condition, or no rule.
+
 ### Task 4: Watcher service
 **Files:** `app/.../service/*`, `app/src/main/res/xml/accessibility_service.xml`, service entry in the manifest.
 **Produces:** `DimmerAccessibilityService`, `SnapshotReader`, `AppSession` (testable without Android), `ScreenCaptureSink` hook for debug builds.
@@ -91,7 +93,7 @@ Android 15+: own an `AutomaticZenRule` with `INTERRUPTION_FILTER_ALL` and `ZenDe
 ### Task 7: Storage and setting edits
 **Files:** `app/.../data/*` except `Contracts.kt`, `core/.../model/SettingsEdits.kt`, tests.
 **Produces:** `DataStoreSettingsStore`, `RoomUsageStore`, `DataStoreUnlockStore`, and in core `object SettingsEdits` with `addApps(s, apps)`, `removeApp(s, app)`, `editApp(s, app, transform)`, `setSection(s, section, mode)`, `setShortVideosEverywhere(s, mode)`, `editAll(s, transform)`, `commonShortVideoMode(s): SectionMode?`, `common(s, selector): T?` where null means the apps differ, and `defaultsFor(app)`.
-Defaults: short videos BLOCK, all else ALLOW. TikTok: feed ALLOW, wait before opening on. A new app copies the values all current apps share.
+Defaults: short videos BLOCK, all else ALLOW. TikTok: feed ALLOW, wait before opening on. A new app copies the values all current apps share. What TikTok blocks and how it opens is neither copied to it nor from it.
 
 ### Task 8: Interface
 **Files:** `app/.../ui/*`, `MainActivity.kt`, `res/values*/themes.xml`, launcher icon.

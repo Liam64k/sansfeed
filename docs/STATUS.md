@@ -1,26 +1,26 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 25 December 2026, 23:51
+Updated: 26 December 2026, 00:24
 
 | Task | State | Who | Branch |
 |---|---|---|---|
 | Base project and contracts | done, builds and tests pass | coordinator | main |
-| 1 Decision engine | adapted to contracts v2, 2 of 61 tests failing, being fixed | subagent | t1-engine |
-| 1b Independent decision tests | done, being adapted | Codex, subagent | t1-engine |
-| 2 Rules, first four apps | running | subagent | t2-rules |
-| 3 Rules, other five apps | waits for 2 | not started | |
+| 1 Decision engine | merged, 58 tests pass | done | main |
+| 1b Independent decision tests | merged | done | main |
+| 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
+| 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
 | 4 Watcher service | running | subagent | t4-service |
-| 5 Overlays | written, waiting for the engine to build | subagent | t5-overlays |
-| 6 Greyscale | running | subagent | t6-greyscale |
-| 7 Storage and edits | running, a frozen test is being fixed | subagent | t7-storage |
-| 8 Interface | running | subagent | t8-interface |
-| 9 Lab apps | builds, not run yet | Codex | t9-lab |
-| 10 Screen inspector | fixed after review, needs a new build once the engine is in | Codex | t10-inspector |
-| 11 Join together | first draft by Codex, final by coordinator | Codex | t11-join |
-| 12 Adversarial review | waits for 11 | many reviewers | |
+| 5 Overlays | first version committed, phone checks running | subagent | t5-overlays |
+| 6 Greyscale | first full version committed, phone checks running | subagent | t6-greyscale |
+| 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
+| 8 Interface | committed with real storage and rules, screenshots to come | subagent | t8-interface |
+| 9 Lab apps | being matched to the final rules, not run yet | Codex | t9-lab |
+| 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
+| 11 Join together | feda5a9: all parts build together and tests pass, not run on the phone yet. Merge newer part commits into it | coordinator | t11-join |
+| 12 Adversarial review | rules and storage reviewed, whole-app privacy and battery review running | Codex, then many reviewers | t12-privacy |
 
-Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It reaches `main` with the adapted engine.
+Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
 ## How to resume
 
@@ -29,6 +29,32 @@ Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidD
 3. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`. It writes code only. The coordinator builds and commits. Reports land in `D:/AndroidDev/codex-out/`.
 4. Build only with `tools/gw.sh`. The virtual phone is `dimmer36`, with its files in `D:/AndroidDev/avd`.
 5. Merge order: 1, 7, 2, 6, 5, 4, 8, 10, 9. Read each diff and run the tests before merging. Push `main` after each merge.
+
+## Who does what between parts
+
+Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again when joining.
+
+- The interface alone revokes unlocks when an app is removed, before it edits the settings.
+- The watcher throws away unsaved usage for an app that was removed.
+- Greyscale is on only while the controlled app has focus, also in split screen.
+- The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
+
+## Not proven, tell Liam
+
+- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
+- All 17 sections with a rule rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- No rule, so the switch is hidden: X Explore, X videos, Reddit Popular, Threads home. Threads has no section to block, only wait, limit and greyscale.
+- Reddit videos is the weakest rule. Newer versions may open any tapped video in the same feed, and Back would close it.
+- Opened Snapchat stories are not detected, only the Stories page.
+- YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
+- A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
+- With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
+
+## Open decisions
+
+- Storage review by Codex (`D:/AndroidDev/research/storage-review.md`): one of seven findings fixed. The rest need a restart plus a clock change, a full disk, or going back to an older version of the app, and this app isn't meant to be cheat-proof. A restart can cost up to a minute of an unlock.
+
+- Finishing the opening wait seconds before the daily limit gives a second pause soon after. Consider counting the opening pause as the limit pause when under a minute is left.
 
 ## Liam's instructions
 

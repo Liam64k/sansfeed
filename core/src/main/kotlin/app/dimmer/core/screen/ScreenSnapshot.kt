@@ -37,6 +37,8 @@ data class ScreenSnapshot(
     /** False when the read stopped early. A missing element then proves nothing. */
     val complete: Boolean = true,
     val root: ScreenNode,
+    /** Class of the app's last opened screen, from TYPE_WINDOW_STATE_CHANGED. Null when unknown. */
+    val windowClass: String? = null,
 )
 
 /** How to take the user away from a section. */
