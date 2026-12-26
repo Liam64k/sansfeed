@@ -140,11 +140,12 @@ fun AccessScreen(
     },
 ) {
     if (state.step == AccessStep.TURN_ON) {
-        Fact("Find Dimmer", "In Accessibility, tap Dimmer, then turn on its switch.")
+        Fact("Find Dimmer", "In Accessibility, tap Dimmer, then turn on its switch. If the switch is already on, turn it off and on again.")
         if (state.mayBeRestricted) Fact(
-            "If Android says the setting is restricted",
-            "This happens when Dimmer wasn't installed from the Play Store. Open App info, tap the three dots in the " +
-                "corner, then Allow restricted settings.",
+            "If Dimmer is grey there",
+            "Android does this because Dimmer wasn't installed from the Play Store. Tap the grey Dimmer once and close " +
+                "Android's message. Then come back, open App info, tap the three dots in the corner and choose Allow " +
+                "restricted settings.",
         )
     }
     Fact(

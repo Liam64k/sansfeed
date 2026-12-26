@@ -49,6 +49,7 @@ import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.PartKey
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.SettingsState
+import app.dimmer.ui.state.Words
 import app.dimmer.ui.state.readLicences
 import app.dimmer.ui.theme.DimmerTheme
 import org.junit.Assert.assertEquals
@@ -135,7 +136,7 @@ class ScreensTest {
     @Test fun greyscaleExplainsTheAccessItNeeds() {
         showApp(SocialApp.YOUTUBE, GreyStatus.NEEDS_ACCESS)
         pick("Greyscale", "Whole app")
-        rule.onNodeWithText("Allow Do Not Disturb access").assertExists()
+        rule.onNodeWithText("Allow ${Words.greyscaleAccess()}").assertExists()
         rule.onNodeWithText("Open settings").performClick()
         assertEquals(listOf(Edit.Greyscale(GreyscaleMode.WHOLE_APP), "open access"), calls)
     }
