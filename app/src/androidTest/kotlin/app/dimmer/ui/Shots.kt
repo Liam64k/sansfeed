@@ -3,7 +3,9 @@ package app.dimmer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -19,6 +21,7 @@ import app.dimmer.core.model.ThemeMode
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
+import app.dimmer.ui.screens.LicencesScreen
 import app.dimmer.ui.screens.LoadFailedScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
@@ -31,6 +34,7 @@ import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.faceOf
 import app.dimmer.ui.state.pickLines
+import app.dimmer.ui.state.readLicences
 
 /** One screen in one state. [before] scrolls or taps to reach it. */
 class Shot(
@@ -87,6 +91,11 @@ fun shots(s: Samples): List<Shot> {
         Shot("all-apps-sheet-greyscale", open("Greyscale")) { RulesScreen(s.all(withThreads), faces, {}, {}, {}, {}) },
         Shot("all-apps-sheet-limit", open("Daily limit")) { RulesScreen(s.all(), faces, {}, {}, {}, {}) },
         Shot("settings") { Settings() },
+        Shot("settings-bottom", bottom) { Settings() },
+        Shot("licences") {
+            val assets = LocalContext.current.assets
+            LicencesScreen(remember { readLicences(assets) }) {}
+        },
         Shot("settings-sheet-theme", open("Theme")) { Settings() },
         Shot("settings-remove-data", open("Remove all data")) { Settings() },
     )
@@ -98,5 +107,5 @@ private fun Rules(s: Samples, app: SocialApp, greyscale: GreyStatus = GreyStatus
 
 @Composable
 private fun Settings() = SettingsScreen(
-    SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {},
+    SettingsState(false, true, GreyStatus.NEEDS_ACCESS, ThemeMode.SYSTEM, "0.1.0"), {}, {}, {}, {}, {}, {}, {},
 )

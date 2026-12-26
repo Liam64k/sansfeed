@@ -7,8 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -36,6 +39,7 @@ import app.dimmer.core.rules.RuleSet
 import app.dimmer.ui.preview.Samples
 import app.dimmer.ui.screens.AccessScreen
 import app.dimmer.ui.screens.HomeScreen
+import app.dimmer.ui.screens.LicencesScreen
 import app.dimmer.ui.screens.PickAppsScreen
 import app.dimmer.ui.screens.RulesScreen
 import app.dimmer.ui.screens.SettingsScreen
@@ -45,6 +49,7 @@ import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.PartKey
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.SettingsState
+import app.dimmer.ui.state.readLicences
 import app.dimmer.ui.theme.DimmerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -228,13 +233,30 @@ class ScreensTest {
         show {
             SettingsScreen(
                 SettingsState(false, true, GreyStatus.READY, ThemeMode.SYSTEM, "1"),
-                {}, {}, {}, {}, { calls += "remove" }, {},
+                {}, {}, {}, {}, { calls += "remove" }, {}, {},
             )
         }
         rule.onNodeWithText("Remove all data").performClick()
         assertTrue(calls.isEmpty())
         rule.onNodeWithText("Remove").performClick()
         assertEquals(listOf<Any?>("remove"), calls)
+    }
+
+    @Test fun theFontsLicenceIsOneTapFromSettings() {
+        var open by mutableStateOf(false)
+        show {
+            val assets = LocalContext.current.assets
+            if (open) LicencesScreen(remember { readLicences(assets) }) { open = false }
+            else SettingsScreen(
+                SettingsState(false, true, GreyStatus.READY, ThemeMode.SYSTEM, "1"),
+                {}, {}, {}, {}, {}, { open = true }, {},
+            )
+        }
+        rule.onNodeWithText("Licences").performScrollTo().performClick()
+        rule.onNodeWithText("Copyright 2015 The Google Sans Flex Authors", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("DEALINGS IN THE FONT SOFTWARE.", substring = true).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Version").assertExists()
     }
 
     private fun pick(row: String, choice: String) {

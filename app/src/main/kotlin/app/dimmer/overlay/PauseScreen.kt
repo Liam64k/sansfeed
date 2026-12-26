@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dimmer.core.engine.Action
+import app.dimmer.ui.state.Words
 import kotlinx.coroutines.delay
 
 @Composable
@@ -130,7 +131,7 @@ internal fun PauseScreen(
             )
             Spacer(Modifier.height(if (short) OverlaySize.step * 2 else OverlaySize.step * 5))
 
-            val open = OverlayText.open(request.unlockMinutes)
+            val open = "Open for ${Words.minutes(request.unlockMinutes)}"
             if (short) {
                 Row(
                     modifier = Modifier

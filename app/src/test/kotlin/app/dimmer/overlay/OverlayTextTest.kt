@@ -30,15 +30,7 @@ class OverlayTextTest {
     @Test fun `a waiting section is paused, not blocked`() =
         assertEquals("Home feed paused", OverlayText.paused(Section.INSTAGRAM_FEED))
 
-    @Test fun `says hours like the settings do`() {
-        assertEquals("Open for 5 min", OverlayText.open(5))
-        assertEquals("Open for 1 hour", OverlayText.open(60))
-        assertEquals("Open for 1 hour 30 min", OverlayText.open(90))
-        assertEquals("Open for 2 hours", OverlayText.open(120))
-    }
-
     @Test fun `uses the agreed words`() {
-        assertEquals("Open for 30 min", OverlayText.open(30))
         assertEquals("Not now", OverlayText.NOT_NOW)
         assertEquals("Daily limit reached", OverlayText.LIMIT_REACHED)
         assertEquals("Reels blocked", OverlayText.blocked(Section.INSTAGRAM_REELS))

@@ -30,6 +30,7 @@ fun SettingsScreen(
     onGreyscaleAccess: () -> Unit,
     onTheme: (ThemeMode) -> Unit,
     onRemoveData: () -> Unit,
+    onLicences: () -> Unit,
     onBack: () -> Unit,
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
@@ -53,6 +54,7 @@ fun SettingsScreen(
         Spacer(Modifier.height(24.dp))
         ValueRow("Remove all data", "Clears settings and usage history", { asking = true })
         ValueRow("Version", state.version, null)
+        ValueRow("Licences", null, onLicences)
     }
 
     if (choosingTheme) ChoiceSheet(

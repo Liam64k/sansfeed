@@ -70,7 +70,7 @@ private val GoogleSansFlex = FontFamily(googleSansFlex(400), googleSansFlex(500)
 
 internal object OverlayType {
     val title = TextStyle(
-        fontFamily = GoogleSansFlex, fontWeight = FontWeight.Medium, fontSize = 28.sp, lineHeight = 1.25.em,
+        fontFamily = GoogleSansFlex, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 1.25.em,
     )
     val countdown = TextStyle(
         fontFamily = GoogleSansFlex,

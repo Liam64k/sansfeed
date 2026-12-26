@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.within
 
 /**
  * Hides areas and takes the touches inside them, with one window for each area. Windows are
@@ -49,7 +50,7 @@ class WindowCoverOverlay(
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
-        val visible = areas.map { it.copy(region = it.region.clipTo(screen)) }.filterNot { it.region.isEmpty }
+        val visible = areas.map { it.copy(region = it.region.within(screen)) }.filterNot { it.region.isEmpty }
         val spare = covers.toMutableList()
         val kept = visible.map { area ->
             spare.firstOrNull { it.section == area.section }?.also { spare -= it }
