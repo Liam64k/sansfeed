@@ -11,7 +11,7 @@ rules = json.loads((core / "resources/rules.json").read_text(encoding="utf-8"))
 # Dimmer offers no switch for a section without a rule.
 known = {section["section"] for app in rules["apps"] for section in app["sections"]}
 names = [name for name, _ in entries]
-extras = {name for name, rest in entries if "SectionKind.SUGGESTED)" in rest or "SectionKind.BUTTON)" in rest}
+extras = {name for name, rest in entries if re.search(r"SectionKind\.(SUGGESTED|BUTTON)\b", rest)}
 if sys.argv[1] not in ("pages", "extras"):
     sys.exit("pages or extras?")
 
