@@ -1,19 +1,19 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 25 December 2026, 23:57
+Updated: 26 December 2026, 00:08
 
 | Task | State | Who | Branch |
 |---|---|---|---|
 | Base project and contracts | done, builds and tests pass | coordinator | main |
 | 1 Decision engine | merged, 58 tests pass | done | main |
 | 1b Independent decision tests | merged | done | main |
-| 2 Rules, first four apps | running | subagent | t2-rules |
-| 3 Rules, other five apps | research done, Codex is preparing test screens, rules wait for 2 | Codex | t3-rules |
+| 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
+| 3 Rules, other five apps | running, also fixing findings from the rules review (`D:/AndroidDev/research/rules-review.md`) | subagent | t2-rules |
 | 4 Watcher service | running | subagent | t4-service |
 | 5 Overlays | written, building and checking on the phone | subagent | t5-overlays |
 | 6 Greyscale | running | subagent | t6-greyscale |
-| 7 Storage and edits | running, a frozen test is being fixed | subagent | t7-storage |
+| 7 Storage and edits | merged at 1d99915, PC tests pass, phone tests still being written | subagent | t7-storage |
 | 8 Interface | running | subagent | t8-interface |
 | 9 Lab apps | builds, not run yet | Codex | t9-lab |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
@@ -38,6 +38,14 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - The watcher throws away unsaved usage for an app that was removed.
 - Greyscale is on only while the controlled app has focus, also in split screen.
 - The manifest needs `.DimmerApp`, `<queries>` for each app and the home launcher, and the greyscale permissions.
+
+## Not proven, tell Liam
+
+- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
+- All ten sections in the first four apps rest on public screen dumps and hand-made screens. `isProven` is false for each.
+- YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
+- A Story opened from an Instagram message counts as Stories, and a Facebook reel from Messenger counts as Reels.
+- With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 
 ## Open decisions
 
