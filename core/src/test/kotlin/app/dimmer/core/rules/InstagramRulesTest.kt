@@ -57,13 +57,15 @@ class InstagramRulesTest {
         tabBar("search_tab"), *extra,
     )
 
-    @Test fun `home feed keeps stories, messages and tabs usable`() {
-        val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "reels_tray_container", "tab_bar")
+    @Test fun `home feed is empty between the top bar and the tabs`() {
+        val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "tab_bar")
         assertEquals(Escape.COVER, found.escape)
+        assertEquals("the stories row is part of the feed", row(279, 2211), found.region)
+        assertEquals(found.region, assertFinds(Section.INSTAGRAM_SUGGESTED, feed(), "main_feed_action_bar", "tab_bar").region)
     }
 
     @Test fun `scrolled feed is found without its header`() {
-        assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar")
+        assertEquals(row(132, 2211), assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar").region)
     }
 
     @Test fun `a tab counts as selected on itself or on its icon`() {
@@ -74,6 +76,23 @@ class InstagramRulesTest {
     @Test fun `reels tab`() {
         val found = assertFinds(Section.INSTAGRAM_REELS, reelsTab(), "tab_bar", "clips_viewer_action_bar")
         assertEquals(Escape.GO_BACK, found.escape)
+    }
+
+    @Test fun `the page of Reels counts without a selected tab, but the tab alone doesn't`() {
+        fun paged(vararg extra: ScreenNode, on: String? = null) = app(node("swipeable_tab_view_pager", row(132, 2211), pager, reelHeader), tabBar(on), *extra)
+        for (on in listOf(null, "feed_tab", "clips_tab")) assertFinds(Section.INSTAGRAM_REELS, paged(on = on), "tab_bar", "clips_viewer_action_bar")
+        assertNothing("messages are open", paged(on = "direct_tab"))
+        assertNothing("sent in a message", paged(node("sender_username_or_fullname", Bounds(200, 150, 600, 210))))
+        assertNothing("a sheet", paged(sheet))
+        assertNothing("no video", app(tabBar("clips_tab")))
+        assertNothing("a profile opened from Reels", app(tabBar("clips_tab"), node("profile_header_container", row(279, 900))))
+    }
+
+    @Test fun `home is found after a cold start, when no tab is selected`() {
+        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED)) {
+            val page = feed(node("overlay_stories_tray_container", row(279, 624)), node("action_bar_LinearLayout", row(132, 635)), selected = "")
+            assertEquals(row(279, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
+        }
     }
 
     @Test fun `reels opened from the feed or a profile`() {
@@ -153,7 +172,7 @@ class InstagramRulesTest {
     @Test fun `neighbouring pages kept off screen don't count`() {
         val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
         assertEquals(listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED), feed(offScreenReels).sections())
-        assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("clips_tab")))
+        assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("feed_tab")))
         assertNothing("small preview", app(pager.copy(bounds = Bounds(0, 600, 540, 1500)), addComment, tabBar("feed_tab")))
     }
 }

@@ -1,5 +1,6 @@
 package app.dimmer.core.engine
 
+import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Detection
@@ -27,7 +28,13 @@ class DefaultDecisionEngine : DecisionEngine {
                 (action as? Action.Cover)?.areas.orEmpty().none { it.section.kind == SectionKind.SUGGESTED } &&
                 input.detections.any { it.section.isShortVideo && !settings.blocks(it.section) }
         }
-        return Decision(action, covers(blocked[SectionKind.BUTTON].orEmpty()), greyscale)
+        return Decision(action, buttons(settings, input.detections), greyscale)
+    }
+
+    private fun buttons(settings: AppSettings, found: List<Detection>): List<CoverArea> {
+        val (hidden, others) = found.filter { it.section.kind == SectionKind.BUTTON }.partition { settings.blocks(it.section) }
+        val guarded = others.filter { button -> button.section.opens?.let(settings::blocks) == true }
+        return covers(hidden) + covers(guarded, CoverStyle.GUARD)
     }
 
     private fun leaveSuggested(found: Detection): Action? {
@@ -39,7 +46,7 @@ class DefaultDecisionEngine : DecisionEngine {
         }
     }
 
-    private fun covers(found: List<Detection>): List<CoverArea> = found.mapNotNull { detection ->
-        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it) }
+    private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.mapNotNull { detection ->
+        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style) }
     }
 }

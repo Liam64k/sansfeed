@@ -145,13 +145,40 @@ class DefaultDecisionEngineTest {
         assertEquals(Decision(Action.None), decide(blocking(YOUTUBE_SHORTS_BUTTON), cover(YOUTUBE_SHORTS_BUTTON, empty)))
     }
 
-    @Test fun `hiding the button doesn't block the page, nor the other way round`() {
+    @Test fun `hiding the button doesn't block the page, and blocking the page guards the button`() {
         val found = arrayOf(back(YOUTUBE_SHORTS), cover(YOUTUBE_SHORTS_BUTTON, tab))
         assertEquals(
             Decision(Action.None, listOf(CoverArea(YOUTUBE_SHORTS_BUTTON, tab))),
             decide(blocking(YOUTUBE_SHORTS_BUTTON), *found),
         )
-        assertEquals(Decision(Action.Leave(YOUTUBE_SHORTS)), decide(blocking(YOUTUBE_SHORTS), *found))
+        assertEquals(
+            Decision(Action.Leave(YOUTUBE_SHORTS), listOf(CoverArea(YOUTUBE_SHORTS_BUTTON, tab, CoverStyle.GUARD))),
+            decide(blocking(YOUTUBE_SHORTS), *found),
+        )
+    }
+
+    @Test fun `the button of a blocked page is guarded on every page of the app`() {
+        for (button in Section.entries.filter { it.opens != null }) {
+            val guard = listOf(CoverArea(button, tab, CoverStyle.GUARD))
+            assertEquals(button.name, Decision(Action.None, guard), decide(blocking(button.opens!!), cover(button, tab)))
+            assertEquals("the page is allowed", Decision(Action.None), decide(AppSettings(), cover(button, tab)))
+            assertEquals("no area", Decision(Action.None), decide(blocking(button.opens), cover(button, empty)))
+        }
+    }
+
+    @Test fun `a hidden button is blank and not guarded as well`() = assertEquals(
+        Decision(Action.None, listOf(CoverArea(INSTAGRAM_REELS_BUTTON, tab, CoverStyle.BLANK))),
+        decide(blocking(INSTAGRAM_REELS, INSTAGRAM_REELS_BUTTON), cover(INSTAGRAM_REELS_BUTTON, tab)),
+    )
+
+    @Test fun `one of Snapchat's buttons can be hidden while the other is guarded`() = assertEquals(
+        setOf(CoverArea(SNAPCHAT_SPOTLIGHT_BUTTON, tab), CoverArea(SNAPCHAT_MAP_BUTTON, other, CoverStyle.GUARD)),
+        decide(blocking(SNAPCHAT_SPOTLIGHT_BUTTON, SNAPCHAT_MAP), cover(SNAPCHAT_MAP_BUTTON, other), cover(SNAPCHAT_SPOTLIGHT_BUTTON, tab)).buttons.toSet(),
+    )
+
+    @Test fun `leaving a page carries the app's Home button`() {
+        val found = Detection(INSTAGRAM_REELS, Escape.GO_BACK, page, following)
+        assertAction(Action.Leave(INSTAGRAM_REELS, following, page), blocking(INSTAGRAM_REELS), found)
     }
 
     // Greyscale

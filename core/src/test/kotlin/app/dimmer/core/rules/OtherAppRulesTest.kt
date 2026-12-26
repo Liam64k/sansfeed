@@ -132,8 +132,10 @@ class OtherAppRulesTest {
 
     @Test fun `pinterest home keeps its bars usable`() {
         val found = assertFinds(Section.PINTEREST_HOME, screen(pinterest, pinHeader, pinTopics, pins, pinBar(true)),
-            "home_feed_greeting_header_view", "home_feed_view_pager_tab_layout_container", "bottom_nav_bar")
+            "home_feed_greeting_header_view", "bottom_nav_bar")
         assertEquals(Escape.COVER, found.escape)
+        assertEquals("its topics are part of the feed", row(254, 2075), found.region)
+        assertEquals("without a header", row(380, 2075), assertFinds(Section.PINTEREST_HOME, screen(pinterest, pinTopics, pins, pinBar(true))).region)
         assertNothing("another tab", screen(pinterest, pins, pinBar(false)))
     }
 

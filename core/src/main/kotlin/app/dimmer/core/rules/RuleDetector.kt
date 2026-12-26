@@ -19,7 +19,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
         val app = SocialApp.fromPackage(snapshot.packageName)?.let { rules.apps[it] } ?: return emptyList()
         if (snapshot.window.isEmpty) return emptyList()
         val screen = Screen(snapshot)
-        return app.sections.mapNotNull { entry ->
+        val found = app.sections.mapNotNull { entry ->
             // Those are pages to leave alone, but a hidden button stays hidden there as well.
             val unless = if (entry.section.kind == SectionKind.BUTTON) emptyList() else app.unless
             entry.rules.firstOrNull { screen.matches(it, unless) }
@@ -35,7 +35,16 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     Detection(entry.section, rule.escape, region, rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep))
                 }
         }
+        val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
+        // Some accounts have another button in its place.
+        if (found.any { it.section.kind == SectionKind.BUTTON && it.region?.meets(home.bounds) == true }) return found
+        return found.map {
+            // A region leaves the bar of the app free, so a button within it lies under the page.
+            if (it.escape == Escape.GO_BACK && it.region?.meets(home.bounds) != true) it.copy(tap = home) else it
+        }
     }
+
+    private fun Bounds.meets(other: Bounds) = !within(other).isEmpty
 }
 
 /** One element, with its place in the tree and the part of it that lies inside the window. */
@@ -98,6 +107,11 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             ?.takeIf { it.viewId != null || it.label != null }
     }
 
+    /** Null when Home is open already, as pressing it then leaves nothing, unless [whenSelected]. The app marks the button or something in it. */
+    fun homeButton(match: NodeMatch, whenSelected: Boolean): TapTarget? =
+        if (!whenSelected && find(match).any { found -> (found.position..found.last).any { elements[it].node.selected } }) null
+        else tapTarget(match, anySize = false)
+
     private fun find(match: NodeMatch): Sequence<Element> =
         elements.asSequence().filter { !it.area.isEmpty && it.fits(match) }
 
@@ -126,6 +140,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.any.isEmpty() || match.any.any { fits(it) }) &&
             (match.parent == null || parent?.fits(match.parent) == true) &&
             (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
+            (match.outside == null || generateSequence(parent) { it.parent }.none { it.fits(match.outside) }) &&
             match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
             (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
 

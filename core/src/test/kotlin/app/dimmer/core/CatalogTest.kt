@@ -44,6 +44,18 @@ class CatalogTest {
         }
     }
 
+    @Test fun `a button opens a page of its own app that has no other button`() {
+        val links = Section.entries.filter { it.opens != null }
+        for (button in links) {
+            assertEquals(button.name, SectionKind.BUTTON, button.kind)
+            assertEquals(button.name, SectionKind.PAGE, button.opens!!.kind)
+            assertEquals(button.name, button.app, button.opens.app)
+        }
+        assertEquals(links.size, links.distinctBy { it.opens }.size)
+        // No rule recognises X's Explore page, and search is on it.
+        assertEquals(listOf(Section.X_EXPLORE_BUTTON), Section.entries.filter { it.kind == SectionKind.BUTTON } - links.toSet())
+    }
+
     @Test fun `every section is in exactly one group, of its own kind`() {
         for (section in Section.entries) {
             val group = SectionGroup.all.single { section in it.sections }

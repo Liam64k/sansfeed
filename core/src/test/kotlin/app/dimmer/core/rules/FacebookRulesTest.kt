@@ -34,9 +34,18 @@ class FacebookRulesTest {
 
     @Test fun `home feed with tabs at the top or bottom`() {
         for (top in listOf(201, 2216)) {
-            val found = assertFinds(Section.FACEBOOK_FEED, home(top = top), "header", "tab", "Stories")
+            val found = assertFinds(Section.FACEBOOK_FEED, home(top = top), "header", "tab")
             assertEquals(Escape.COVER, found.escape)
+            assertEquals("the stories row is part of the feed", if (top == 201) row(322, 2276) else row(201, 2216), found.region)
         }
+    }
+
+    @Test fun `what is at the top of the list is covered with it`() {
+        val box = node(null, row(210, 330), node(null, Bounds(0, 210, 120, 330), type = VIEW))
+        val page = screen(FACEBOOK, list(box, storiesRow), header, *tabs(0, 2216))
+        assertEquals(row(201, 2216), assertFinds(Section.FACEBOOK_FEED, page, "header", "tab").region)
+        val collapsed = screen(FACEBOOK, list(storiesRow), *tabs(0, 80))
+        assertEquals("the header has scrolled away", row(201, 2276), assertFinds(Section.FACEBOOK_FEED, collapsed, "tab").region)
     }
 
     @Test fun `other tabs are left alone`() {
