@@ -22,6 +22,7 @@ internal fun greyRoutes(colorCorrection: GreyRoute, mode: GreyRoute?, shortcut: 
 /** Samsung accepts the mode but leaves the screen in colour. Version 0.2.0 may have left it on, so it can still be ended. */
 private class OffOnly(private val route: GreyRoute) : GreyRoute by route {
     override fun availability() = GreyscaleAvailability.UNSUPPORTED
+    override fun canTry() = false
     override fun turnOn() = false
 }
 

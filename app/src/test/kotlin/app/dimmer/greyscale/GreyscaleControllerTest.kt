@@ -26,6 +26,7 @@ class GreyscaleControllerTest {
             return !works || (failures > 0).also { if (it) failures-- }
         }
         override fun availability() = state
+        override val staysEnded get() = true
         override fun turnOn(): Boolean {
             if (fails()) return false
             if (!stoppedByHand) grey = true

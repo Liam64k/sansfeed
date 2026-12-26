@@ -26,6 +26,8 @@ internal class ModeRoute(private val context: Context) : GreyRoute {
     /** This process turned the mode on and hasn't turned it off yet. */
     private var sentOn = false
 
+    override val staysEnded get() = true
+
     override fun availability() = when {
         !manager.isNotificationPolicyAccessGranted -> NEEDS_ACCESS
         rule()?.value?.isEnabled == false -> NEEDS_ACCESS
