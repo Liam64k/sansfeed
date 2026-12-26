@@ -82,5 +82,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Sound can keep playing behind a covered section.
+- While comments are open, Dimmer doesn't recognise the section under them. If an unlock ends then, the pause comes when you close them.
+- "Force stop" in Android's settings also turns off Dimmer's Accessibility access. Turn it on again under Accessibility.
 
 The full list, with what is and isn't tested, is in [docs/STATUS.md](docs/STATUS.md).
