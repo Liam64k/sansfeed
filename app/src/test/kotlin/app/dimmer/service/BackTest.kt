@@ -42,7 +42,7 @@ class BackTest {
     @Test fun `the second try waits for the screen to settle and is judged on a newer read`() {
         val h = Harness(blockReels).start()
         val times = mutableListOf<Long>()
-        h.phone.onBack = { times += h.scheduler.currentTime }
+        h.phone.onBack = { times += h.now() }
         h.open(); h.show(REELS)
         h.play(5_000)
         assertTrue("$times", times[1] - times[0] >= 600)
@@ -206,7 +206,7 @@ class BackTest {
         h.windows(app(INSTAGRAM), keyboard())
         h.show(REELS); h.play(5_000)
         assertEquals(0, h.phone.backs)
-        h.open(); h.pass(1_000)
+        h.open(); h.pass(300)
         assertEquals(1, h.phone.backs)
     }
 
@@ -280,6 +280,7 @@ class BackTest {
         h.show(REELS); h.play(5_000)
         assertEquals(0, h.phone.backs)
         h.phone.call = CallState.NONE
+        h.phone.onBack = { h.show() }
         h.play(1_500)
         assertEquals(1, h.phone.backs)
     }

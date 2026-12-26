@@ -49,9 +49,10 @@ class UsageTest {
 
     @Test fun `failed saving keeps the time and saves it later`() {
         val h = Harness(quarterHour).start()
+        h.open(); h.pass(8 * MINUTE)
         h.usage.failing = true
-        h.open(); h.pass(14 * MINUTE)
-        assertEquals(0L, h.usage.on("2026-03-10"))
+        h.pass(6 * MINUTE)
+        assertEquals(8 * MINUTE, h.usage.on("2026-03-10"))
         h.pass(MINUTE)
         assertNotNull("The limit still works", h.pause.showing)
         h.usage.failing = false

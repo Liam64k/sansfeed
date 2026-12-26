@@ -191,6 +191,7 @@ internal class AppSession(
         this.visit = visit
         lastFront = packageName
         usage.open(app)
+        count(visit)
         requestRead(visit)
         // The app may finish drawing before Android starts reporting changes inside it.
         for (wait in FIRST_READS_MILLIS) visit.scope.launch {
@@ -361,6 +362,7 @@ internal class AppSession(
         if (visit !== this.visit) return
         usage.sync()
         val appSettings = settings?.apps?.get(visit.app) ?: return
+        count(visit)
         val used = usage.usedToday() ?: return
         val unlocks = unlocks() ?: return
         val decision = graph.engine.decide(
@@ -389,8 +391,14 @@ internal class AppSession(
         if (visit !== this.visit) return
 
         visit.pauseUp = overlays.pause.showing != null
-        usage.setCounting(scene is Scene.Here && scene.standing != Standing.UNDER_SYSTEM && !visit.pauseUp)
+        count(visit)
         wakeAt(visit, decision.recheckAtMillis, call)
+    }
+
+    /** Only time when the app can really be seen and used counts. */
+    private fun count(visit: Visit) {
+        val here = visit.scene as? Scene.Here
+        usage.setCounting(here != null && here.standing != Standing.UNDER_SYSTEM && overlays.pause.showing == null)
     }
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) {
@@ -536,16 +544,14 @@ internal class AppSession(
     private fun onLeave(visit: Visit, request: Action.ShowPause) {
         if (visit !== this.visit) return
         overlays.pause.hide()
-        look(fresh = true)
-        if (visit !== this.visit) return
         val stay = (request.target as? Target.Part)?.let { visit.sections[it.section] }
         val out = stay?.let { waysOut(visit, it.detection.section, it.detection.region, announce = false) }
-        if (stay != null && out != null) {
-            stay.leavingSince = clock.elapsed()
-        } else {
-            visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS
-            phone.home()
-        }
+        val goHome = stay == null || out == null
+        // Before looking, or the same pause would come straight back.
+        if (goHome) visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS else stay.leavingSince = clock.elapsed()
+        look(fresh = true)
+        if (visit !== this.visit) return
+        if (goHome) phone.home()
         apply(visit)
     }
 

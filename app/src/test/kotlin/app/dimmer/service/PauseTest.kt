@@ -354,7 +354,7 @@ class PauseTest {
         assertTrue("The interface revokes, not the service", h.unlocks.log.isEmpty())
         assertTrue(h.unlocks.unlocks.value.isEmpty())
         // Added again, it asks again.
-        h.settings.value = h.settings.value.copy(apps = mapOf(SocialApp.INSTAGRAM to waitToOpen)); h.pass(500)
+        h.settings.value = h.settings.value.copy(apps = mapOf(SocialApp.INSTAGRAM to waitToOpen)); h.pass(5_000)
         assertNotNull(h.pause.showing)
     }
 

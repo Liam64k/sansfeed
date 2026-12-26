@@ -254,6 +254,8 @@ internal class Harness(
         graph, Overlays(pause, cover, { notices += it }), phone, clock, captures, newScope(), saves, dispatcher,
     )
 
+    fun now() = scheduler.currentTime
+
     fun start() = apply { session.start(); pass(0) }
 
     /** As when Android kills the service and starts it again: nothing gets to clean up in memory. */
