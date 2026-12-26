@@ -233,8 +233,15 @@ class LabChecks : Instrumentation() {
         else -> Escape.COVER
     }
 
+    /** Single elements can be out of date as well, so a wrong page is looked at once more without old copies. */
     private fun verify(page: String): Boolean {
-        val screen = snapshot(page) ?: return false
+        if (snapshot(page)?.let { matches(page, it) } == true) return true
+        if (Build.VERSION.SDK_INT < 34) return false
+        ui.clearCache()
+        return (read(page)?.let { matches(page, it) } == true).also { if (it) outdated++ }
+    }
+
+    private fun matches(page: String, screen: ScreenSnapshot): Boolean {
         if (app == "instagram" && page in listOf("keyboard", "shared")) {
             fun ScreenNode.hasId(id: String): Boolean = viewId == id || children.any { it.hasId(id) }
             if (!screen.root.hasId("clips_viewer_view_pager") || !screen.root.hasId("comment_composer_text_view") ||

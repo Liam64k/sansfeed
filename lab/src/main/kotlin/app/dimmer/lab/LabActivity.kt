@@ -55,6 +55,8 @@ open class LabActivity : Activity() {
     private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
     private val bar get() = dp(52)
     private var focusField: EditText? = null
+    /** Once it was up, closing it is up to the tester. */
+    private var keyboardWasUp = false
     private var opening = false
 
     internal fun open(destination: String) {
@@ -131,10 +133,9 @@ open class LabActivity : Activity() {
 
     /** Android ignores the request while the keyboard is still starting. */
     private fun askForKeyboard(editor: EditText, tries: Int) {
-        editor.post { getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0) }
+        editor.post { if (!keyboardWasUp) getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0) }
         editor.postDelayed({
-            val shown = Build.VERSION.SDK_INT < 30 || editor.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
-            if (!shown && tries > 1 && editor.hasWindowFocus()) askForKeyboard(editor, tries - 1)
+            if (Build.VERSION.SDK_INT >= 30 && !keyboardWasUp && tries > 1 && editor.hasWindowFocus()) askForKeyboard(editor, tries - 1)
         }, 700)
     }
 
@@ -454,6 +455,7 @@ open class LabActivity : Activity() {
             contentDescription = "Lab $page"
             setBackgroundColor(if (dark) 0xff000000.toInt() else 0xffffffff.toInt())
             setOnApplyWindowInsetsListener { view, insets ->
+                if (Build.VERSION.SDK_INT >= 30 && insets.isVisible(WindowInsets.Type.ime())) keyboardWasUp = true
                 val safe = if (page == "keyboard") insets.stableInsets else insets.systemWindowInsets
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
                 insets

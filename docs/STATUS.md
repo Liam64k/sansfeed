@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 02:54
+Updated: 26 December 2026, 03:19
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,14 +10,14 @@ Updated: 26 December 2026, 02:54
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 167809f: a page Android wrongly calls invisible is read again and never counts as empty; covers make way for a pop-up in use. Left, on the phone: what Android reports under a cover and a keyboard, how fast Reels is left | subagent | t4-service |
-| 5 Overlays | merged up to fd6d822. On the phone: 60 s wait with a 30 s screen timeout, resumed countdown, sound hold, ringing calls and the leak test pass. Left: waiting cover with Open, TalkBack on the pause and on a cover, refused windows, then removing its test apps | subagent | t5-overlays |
+| 4 Watcher service | merged up to 167809f: a page Android wrongly calls invisible is read again and never counts as empty; covers make way for a pop-up in use. In work: Android often hands out outdated copies right after a page opens, so read afresh then. Left, on the phone: how fast Reels is left | subagent | t4-service |
+| 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
 | 8 Interface | merged up to 3bce597. A recording on the phone shows no empty page after choosing Dark. Left: pictures of every screen into `docs/screens/` (the run at 02:33 was lost when the virtual phone hung) | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): on Instagram, YouTube, TikTok, Facebook, Snapchat and X every section is covered or left with Back, and other pages stay open. Reddit, Pinterest and Threads are waiting for the phone. Conversation fails only because the check reads an outdated copy of the page once the keyboard is open (likely, a run that proves it is queued) | coordinator | main |
+| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`, build 1842e9f): in all nine practice apps every section is covered or left with Back and the other pages stay open. Normal pass: 8 single steps failed, 5 because the practice keyboard came back after being closed (fixed), 3 being looked at | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -58,7 +58,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 
 - Final review, rejected and left as known gaps: with two controlled apps in split screen only the active half is blocked and counted; the "Reels blocked" notice ends when Back returns to another app; a shorter "Open for" doesn't change an unlock already running; no explanation of Android's Advanced Protection, which can refuse accessibility access.
 - Ringing calls were tested with a made-up caller on the virtual phone. Answering one, a full-screen call and a real phone were not.
-- A hardware keyboard or screen reader can still reach what is under a cover.
+- A hardware keyboard or screen reader can still reach what is under a cover. With TalkBack, a covered button was read out and opened with a double tap.
 - While another app's small floating window is in use over the controlled app, nothing is pressed and no pause appears, and a cover that would lie over it is left out. Under a window over more than half of it, the app counts as behind.
 - A small window of another app that opens under a pause without taking the focus can't be used until "Not now" or the end of the wait. Making way would bring the pause straight back.
 - Android 10 and 11 start on a white page in light mode, even with Dimmer set to Dark, until the settings are read. Android draws it before Dimmer runs.
