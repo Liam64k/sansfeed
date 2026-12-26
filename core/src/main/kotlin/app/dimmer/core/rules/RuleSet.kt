@@ -155,6 +155,7 @@ internal data class NodeMatch(
     val minHeight: Double? = null,
     val maxHeight: Double? = null,
     val maxLeft: Double? = null,
+    val minRight: Double? = null,
     val minTop: Double? = null,
     val maxBottom: Double? = null,
     val parent: NodeMatch? = null,
@@ -176,7 +177,7 @@ internal data class NodeMatch(
         require((ids + labelPrefixes + labels + classNames + listOfNotNull(idContains, className)).none { it.isBlank() }) { "blank text in a matcher" }
         require(listOfNotNull(index, minIndex).all { it >= 0 }) { "an index starts at 0" }
         require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
-        require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
+        require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minRight, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }
         (has + listOfNotNull(parent, inside, outside, over)).forEach { it.validate() }
     }

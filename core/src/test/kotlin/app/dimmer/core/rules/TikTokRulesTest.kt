@@ -25,8 +25,18 @@ class TikTokRulesTest {
         }
     }
 
-    @Test fun `without the top tabs there is no safe area to cover`() {
-        assertEquals(null, main(video()).detect().single().region)
+    @Test fun `without the top tabs only Home is covered, as the bar below still leads out`() {
+        fun on(tab: Int) = screen(TIKTOK, node("onj", PHONE, video(),
+            bottomTabs.copy(children = bottomTabs.children.mapIndexed { i, it -> it.copy(selected = i == tab) }), type = tabHost)).detect().single()
+        assertEquals(row(0, 2208), on(0).region)
+        assertEquals("the bar is there", false, on(0).barsHidden)
+        assertEquals("another tab", null, on(1).region)
+    }
+
+    @Test fun `a pager on another tab, such as a profile, is not the feed`() {
+        val pager = node("zpg", row(900, 2208), type = "androidx.viewpager.widget.ViewPager", scrollable = true)
+        val tabs = bottomTabs.copy(children = bottomTabs.children.mapIndexed { i, it -> it.copy(selected = i == 4) })
+        assertNothing("profile", screen(TIKTOK, node("onj", PHONE, pager, tabs, type = tabHost)))
     }
 
     @Test fun `one video from a message, search or a profile is left alone`() {

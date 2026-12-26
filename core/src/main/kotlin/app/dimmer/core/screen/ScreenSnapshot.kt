@@ -73,8 +73,16 @@ enum class TapStep {
  * A section found on screen. [region] is the area to cover when [escape] is COVER, or when the other ways
  * don't leave the section. It lies inside the app's window and leaves the app's own navigation usable.
  * [tap] is what to press when [escape] is TAP, or the app's own Home button when it is GO_BACK. Null when that isn't on screen.
+ * [barsHidden] is true when a page to cover has scrolled all of the app's bars away. Covering it then leaves no way out,
+ * as the cover takes the scrolling that brings them back.
  */
-data class Detection(val section: Section, val escape: Escape, val region: Bounds? = null, val tap: TapTarget? = null)
+data class Detection(
+    val section: Section,
+    val escape: Escape,
+    val region: Bounds? = null,
+    val tap: TapTarget? = null,
+    val barsHidden: Boolean = false,
+)
 
 /**
  * Finds which sections are on screen. Returns an empty list when unsure. A rule that depends on something
