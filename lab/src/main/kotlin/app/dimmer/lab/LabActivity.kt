@@ -415,6 +415,12 @@ open class LabActivity : Activity() {
         "menu" -> ScrollView(this).apply {
             addView(column().apply {
                 strip(label(getString(R.string.lab_name)).apply { textSize = 24f })
+                // As full as a real page. Dimmer takes an emptier one for a start screen and never presses Back to it.
+                repeat(3) {
+                    strip(LinearLayout(context).mark().apply {
+                        repeat(8) { addView(label("Post"), LinearLayout.LayoutParams(0, -1, 1f)) }
+                    })
+                }
                 (sections.getValue(app) + safePages).forEach { strip(label(it, to = it)) }
             })
         }

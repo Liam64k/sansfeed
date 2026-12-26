@@ -80,8 +80,17 @@ class LabChecks : Instrumentation() {
     }
 
     private fun test(name: String, condition: () -> Boolean) {
-        report(name, try { condition() } catch (_: Exception) { false })
+        val pass = try { condition() } catch (_: Exception) { false }
+        report(if (pass) name else "$name (${state()})", pass)
     }
+
+    /** What is on screen when a check fails. Only names of this app's own pages. */
+    private fun state() = try {
+        val page = current?.page ?: "other app"
+        val keyboard = if (ime()) ", keyboard" else ""
+        val cover = if (overlay()) ", Dimmer over it" else ""
+        "$page$keyboard$cover, last opened $lastOpened"
+    } catch (_: Exception) { "screen unknown" }
 
     // Ends as soon as the screen is right. The limit is long because a busy virtual phone can take seconds to show one.
     // Wake on window/content changes, with a bounded polling fallback for layout and IME changes.
@@ -283,9 +292,9 @@ class LabChecks : Instrumentation() {
         if (direct != null) {
             lastOpened = null
             launch(direct)
-            test("service direct $direct exits") {
-                await { lastOpened == direct && current == null && !overlay() &&
-                    ui.rootInActiveWindow?.packageName?.let { it != targetContext.packageName } == true }
+            // The app opened on it, so Back would close the app every time.
+            test("service direct $direct is covered") {
+                await(stable = true) { current?.page == direct && overlay() }
             }
         }
         for (page in sections.getValue(app) + safePages + if (app == "instagram") listOf("keyboard") else emptyList()) {
@@ -302,8 +311,11 @@ class LabChecks : Instrumentation() {
                     }
                 }
                 val previous = if (page == "next") "messages" else "menu"
+                val escape = expected(page).firstOrNull()?.let(::escape)
+                // Dimmer presses Back only to a page that was open for 1.5 seconds. It may read a busy phone late.
+                if (escape == Escape.GO_BACK) SystemClock.sleep(3_000)
                 navigate(page)
-                when (expected(page).firstOrNull()?.let(::escape)) {
+                when (escape) {
                     Escape.GO_BACK -> await { lastOpened == page && snapshot(previous) != null && !overlay() }
                     Escape.COVER -> await { current?.page == page && overlay() }
                     null -> await(stable = true) {

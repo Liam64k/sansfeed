@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 01:56
+Updated: 26 December 2026, 01:59
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Updated: 26 December 2026, 01:56
 | 8 Interface | merged up to 3bce597: no more empty page after choosing Dark or at the start. Left: a recording of that on the phone, then pictures of every screen | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
-| 11 Join together | done. The live pass on all nine practice apps is running: `DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`. The normal pass got through Instagram only (36 of 37, the miss was the slow keyboard) | coordinator | main |
+| 11 Join together | done. Live pass (`DIMMER_LIVE=1 bash /d/AndroidDev/e2e-all.sh /d/AndroidDev/wt/t11-join [apps]`): covers work on Instagram and YouTube. Its Back steps failed because the check moved on too fast from a nearly empty menu, where Dimmer covers on purpose. Check corrected, Back is still to be proven by the next run. The practice keyboard doesn't open in Conversation, cause unknown | coordinator | main |
 | 12 Adversarial review | done. Every finding is fixed, decided or listed as a gap: `docs/review-results.md` | | |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
