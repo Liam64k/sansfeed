@@ -48,9 +48,11 @@ class RemovalTest {
             }
         }
         val phone = object : PhoneInfo {
+            override fun installed(): Set<SocialApp> = emptySet()
             override fun installedIcons(): Map<SocialApp, ImageBitmap> = emptyMap()
             override fun accessOn() = true
             override fun greyscaleAllowed() = true
+            override fun messageMillis(millis: Long) = millis
             override val today = MutableStateFlow(0L)
         }
         return DimmerViewModel(phone, dispatcher) {

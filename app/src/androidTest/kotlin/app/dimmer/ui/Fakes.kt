@@ -12,6 +12,7 @@ import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import java.time.ZoneId
@@ -22,6 +23,9 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override val settings = saved
         override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) = saved.update(transform)
     }
+    /** Null while the saved time is still being read. */
+    val usedMillis = MutableStateFlow<Long?>(0)
+
     private val unlocks = object : UnlockStore {
         override val unlocks: Flow<Map<Target, Long>> = flowOf(emptyMap())
         override suspend fun unlock(targets: Set<Target>, durationMillis: Long) = Unit
@@ -29,7 +33,7 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override suspend fun clear() = Unit
     }
     private val usage = object : UsageStore {
-        override fun used(app: SocialApp, epochDay: Long): Flow<Long> = flowOf(0)
+        override fun used(app: SocialApp, epochDay: Long): Flow<Long> = usedMillis.filterNotNull()
         override suspend fun usedMillis(app: SocialApp, epochDay: Long) = 0L
         override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId) = Unit
         override suspend fun clear() = Unit
@@ -45,11 +49,13 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override fun isProven(section: Section) = true
     }
     private val phone = object : PhoneInfo {
+        override fun installed() = installed
         override fun installedIcons() = installed.associateWith { ImageBitmap(8, 8) }
         override fun accessOn() = accessOn
         override fun greyscaleAllowed() = true
+        override fun messageMillis(millis: Long) = millis
         override val today = MutableStateFlow(100L)
     }
 
-    fun model() = DimmerViewModel(phone) { UiServices(store, usage, unlocks, greyscale, support) }
+    fun model(phone: PhoneInfo = this.phone) = DimmerViewModel(phone) { UiServices(store, usage, unlocks, greyscale, support) }
 }

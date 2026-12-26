@@ -33,12 +33,15 @@ import java.time.LocalDate
 
 /** What the interface asks the phone. */
 interface PhoneInfo {
-    /** The real icon of every supported app on this phone. An app that isn't installed is missing from the map. */
+    fun installed(): Set<SocialApp>
+    /** The real icons of installed apps. One that can't be loaded is missing, and its app gets a letter instead. */
     fun installedIcons(): Map<SocialApp, ImageBitmap>
     /** True when Dimmer's switch in Android's Accessibility settings is on. */
     fun accessOn(): Boolean
     /** True when Dimmer may change Android's modes, which is how it turns the screen grey. */
     fun greyscaleAllowed(): Boolean
+    /** How long a message with a button stays: [millis], or longer for people who told Android they need more time. */
+    fun messageMillis(millis: Long): Long
     /** The local calendar day as `LocalDate.toEpochDay`. Sends the new one when it changes, for whatever reason. */
     val today: Flow<Long>
 }
@@ -46,6 +49,17 @@ interface PhoneInfo {
 /** Questions to, and doors into, the phone itself. */
 class Phone(private val context: Context) : PhoneInfo {
     private val service = ComponentName(context.packageName, SERVICE_CLASS)
+
+    override fun installed(): Set<SocialApp> = SocialApp.entries.filterTo(mutableSetOf()) { app ->
+        AppPackages.of(app).any { name ->
+            try {
+                context.packageManager.getApplicationInfo(name, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
+        }
+    }
 
     override fun installedIcons(): Map<SocialApp, ImageBitmap> {
         // Drawn at the largest size used on screen, so it is never scaled up.
@@ -57,7 +71,7 @@ class Phone(private val context: Context) : PhoneInfo {
                 } catch (_: PackageManager.NameNotFoundException) {
                     null
                 } catch (_: RuntimeException) {
-                    // An icon that can't be drawn hides one app, not all of them.
+                    // Costs one app its icon, not all of them.
                     null
                 }
             }?.let { app to it }
@@ -71,6 +85,11 @@ class Phone(private val context: Context) : PhoneInfo {
 
     override fun greyscaleAllowed(): Boolean =
         context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
+
+    override fun messageMillis(millis: Long): Long =
+        context.getSystemService(AccessibilityManager::class.java)?.getRecommendedTimeoutMillis(
+            millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+        )?.toLong() ?: millis
 
     override val today: Flow<Long> = callbackFlow {
         val receiver = object : BroadcastReceiver() {

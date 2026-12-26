@@ -134,6 +134,8 @@ class StateTest {
         val s = settings(SocialApp.X to AppSettings(dailyLimitMinutes = 30), SocialApp.REDDIT to AppSettings())
         assertEquals(12, appState(SocialApp.X, s, phone, all, 12 * 60_000L + 59_000)!!.usedTodayMinutes)
         assertNull(appState(SocialApp.REDDIT, s, phone, all, 12 * 60_000L)!!.usedTodayMinutes)
+        assertNull("not read yet", appState(SocialApp.X, s, phone, all, null)!!.usedTodayMinutes)
+        assertEquals(0, appState(SocialApp.X, s, phone, all, 0)!!.usedTodayMinutes)
     }
 
     @Test fun `short video greyscale is offered only where there are short videos`() {
@@ -297,7 +299,7 @@ class StateTest {
 
     @Test fun `a limit for all apps says it is for each app`() {
         val s = settings(SocialApp.X to AppSettings(dailyLimitMinutes = 60), SocialApp.REDDIT to AppSettings(dailyLimitMinutes = 60))
-        assertEquals("1 hour a day for each app", plain(homeState(s, phone, rules).allApps!!))
+        assertEquals("1 hour a day each", plain(homeState(s, phone, rules).allApps!!))
         assertEquals("1 hour a day", plain(homeState(s, phone, rules).apps.first().summary))
     }
 
@@ -361,6 +363,56 @@ class StateTest {
         assertEquals(Shared.Same(10), state.waitSeconds)
         assertEquals("Short videos blocked", plain(Words.summary(state)))
         assertEquals("Change every app at once", Words.summary(samples.all()))
+    }
+
+    private fun blocking(app: SocialApp, vararg parts: Section, mode: SectionMode = SectionMode.BLOCK) =
+        app to AppSettings(parts.associateWith { mode })
+
+    @Test fun `all apps names every part they all have and set alike`() {
+        val home = settings(
+            blocking(SocialApp.INSTAGRAM, Section.INSTAGRAM_FEED),
+            blocking(SocialApp.YOUTUBE, Section.YOUTUBE_HOME),
+            blocking(SocialApp.FACEBOOK, Section.FACEBOOK_FEED),
+        )
+        assertEquals("Home feed blocked", homeState(home, phone, rules).allApps)
+
+        val more = settings(
+            SocialApp.INSTAGRAM to AppSettings(mapOf(
+                Section.INSTAGRAM_FEED to SectionMode.BLOCK, Section.INSTAGRAM_REELS to SectionMode.BLOCK, Section.INSTAGRAM_STORIES to SectionMode.WAIT)),
+            SocialApp.FACEBOOK to AppSettings(mapOf(
+                Section.FACEBOOK_FEED to SectionMode.BLOCK, Section.FACEBOOK_REELS to SectionMode.BLOCK, Section.FACEBOOK_STORIES to SectionMode.WAIT)),
+        )
+        assertEquals("Short videos and Home feed blocked, wait before Stories", homeState(more, phone, rules).allApps)
+        // One app that differs is enough.
+        val differs = SettingsEdits.setSection(more, Section.FACEBOOK_FEED, SectionMode.ALLOW)
+        assertEquals("Short videos blocked, wait before Stories", homeState(differs, phone, rules).allApps)
+    }
+
+    @Test fun `all apps leaves out what one of them doesn't have`() {
+        val reels = blocking(SocialApp.INSTAGRAM, Section.INSTAGRAM_REELS, Section.INSTAGRAM_FEED)
+        // Pinterest has no short videos, and Threads has no parts at all.
+        val pinterest = settings(reels, blocking(SocialApp.PINTEREST, Section.PINTEREST_HOME))
+        assertEquals("Home feed blocked", homeState(pinterest, phone, rules).allApps)
+        val threads = settings(reels, SocialApp.THREADS to AppSettings())
+        assertEquals(Words.ALL_APPS, homeState(threads, phone, rules).allApps)
+        val grey = applyEdit(threads, null, Edit.Greyscale(GreyscaleMode.SHORT_VIDEOS), rules::supports)
+            .let { SettingsEdits.setSection(it, Section.INSTAGRAM_REELS, SectionMode.WAIT) }
+        assertEquals(Words.ALL_APPS, homeState(grey, phone, rules).allApps)
+    }
+
+    @Test fun `all apps says so when it leaves something out for length`() {
+        fun line(vararg edits: Edit) = edits.fold(settings(SocialApp.INSTAGRAM to AppSettings(), SocialApp.FACEBOOK to AppSettings())) { s, edit ->
+            applyEdit(s, null, edit, rules::supports)
+        }.let { plain(homeState(it, phone, rules).allApps!!) }
+        fun block(name: String) = Edit.Mode(PartKey.Group(SectionGroup.all.single { it.displayName == name }), SectionMode.BLOCK)
+        val videos = block(SectionGroup.SHORT_VIDEOS)
+        val grey = Edit.Greyscale(GreyscaleMode.WHOLE_APP)
+        val hour = Edit.DailyLimit(60)
+        assertEquals("Short videos blocked, greyscale, 1 hour a day each", line(videos, grey, hour))
+        assertEquals("Short videos and Home feed blocked, and more", line(videos, block("Home feed"), grey, hour))
+        assertEquals(
+            "Short videos, Home feed and Stories blocked, and more", line(videos, block("Home feed"), block("Stories"), grey, hour),
+        )
     }
 
     @Test fun `a section only one app has says which app`() {

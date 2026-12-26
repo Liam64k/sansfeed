@@ -58,7 +58,8 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
     canAdd = phone.installed.any { it !in s.apps },
 )
 
-fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long): RulesState? {
+/** [usedMillis] null means it isn't known yet. */
+fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport, usedMillis: Long?): RulesState? {
     val s = all.apps[app] ?: return null
     val shown = app.sections.filter(support::supports)
     val noneProven = shown.isNotEmpty() && shown.none(support::isProven)
@@ -87,7 +88,7 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
         shortVideosBlocked = shortVideosBlocked(mapOf(app to s), support),
         greyscaleStatus = phone.greyscale,
         dailyLimitMinutes = Shared.Same(s.dailyLimitMinutes),
-        usedTodayMinutes = if (s.dailyLimitMinutes == null) null else (usedMillis / 60_000).toInt(),
+        usedTodayMinutes = usedMillis?.takeIf { s.dailyLimitMinutes != null }?.let { (it / 60_000).toInt() },
     )
 }
 
@@ -105,12 +106,14 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
         parts = SectionGroup.all.mapNotNull { group ->
             val here = group.sections.filter { it.app in all.apps && support.supports(it) }.sortedBy { it.ordinal }
             if (here.isEmpty()) return@mapNotNull null
+            val apps = here.map { it.app }.distinct()
             PartLine(
                 key = PartKey.Group(group),
                 name = group.displayName,
                 // Clearer than leaving people to wonder which app "Popular" is in.
-                note = here.map { it.app }.distinct().singleOrNull()?.displayName,
+                note = apps.singleOrNull()?.displayName,
                 mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports)),
+                inEveryApp = apps.size == all.apps.size,
             )
         },
         partsNote = null,

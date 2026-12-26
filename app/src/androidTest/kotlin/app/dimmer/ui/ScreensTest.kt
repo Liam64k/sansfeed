@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
@@ -30,7 +31,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
@@ -50,8 +56,11 @@ import app.dimmer.ui.state.PartKey
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.Words
+import app.dimmer.ui.state.applyEdit
 import app.dimmer.ui.state.readLicences
+import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerTheme
+import app.dimmer.ui.theme.DimmerType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -196,6 +205,32 @@ class ScreensTest {
         rule.onNodeWithText("Access is off").assertExists()
         rule.onNodeWithText("Turn on").performClick()
         assertEquals(listOf<Any?>("access"), calls)
+    }
+
+    /** Every line there can be, next to an icon on a phone 320 dp wide. */
+    @Test fun theAllAppsLineFitsTwoLinesOnTheNarrowestPhone() {
+        val both = DimmerSettings(apps = listOf(SocialApp.INSTAGRAM, SocialApp.FACEBOOK).associateWith { AppSettings() })
+        fun <T> List<DimmerSettings>.each(values: List<T>, edit: (T) -> Edit) =
+            flatMap { s -> values.map { applyEdit(s, null, edit(it), samples.support::supports) } }
+        val groups = samples.all(both).parts.filter { it.inEveryApp }.map { it.key }
+        assertEquals(3, groups.size)
+        val lines = groups.fold(listOf(both)) { all, key -> all.each(SectionMode.entries) { Edit.Mode(key, it) } }
+            .each(listOf(false, true)) { Edit.WaitBeforeOpening(it) }
+            .each(GreyscaleMode.entries) { Edit.Greyscale(it) }
+            .each(AppSettings.DAILY_LIMIT_CHOICES) { Edit.DailyLimit(it) }
+            .flatMap { s -> GreyStatus.entries.map { samples.home(s, samples.phone.copy(greyscale = it)).allApps!! } }
+            .distinct()
+        val tooLong = mutableListOf<String>()
+        rule.setContent {
+            val narrow = Density(LocalDensity.current.density, fontScale = 1f)
+            val measurer = rememberTextMeasurer()
+            val width = with(narrow) { (320.dp - DimmerSize.margin * 2 - 40.dp - 16.dp).roundToPx() }
+            lines.filterTo(tooLong) {
+                measurer.measure(it, DimmerType.secondary, constraints = Constraints(maxWidth = width), density = narrow).lineCount > 2
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("of ${lines.size}", emptyList<String>(), tooLong)
     }
 
     @Test fun emptyHomeInvitesAdding() {
