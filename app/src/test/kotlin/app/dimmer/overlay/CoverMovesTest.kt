@@ -1,0 +1,45 @@
+package app.dimmer.overlay
+
+import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.CoverStyle
+import app.dimmer.core.model.Section.INSTAGRAM_FEED
+import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
+import app.dimmer.core.screen.Bounds
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CoverMovesTest {
+    private val whole = CoverArea(INSTAGRAM_FEED, Bounds(0, 200, 1000, 2000))
+    private val above = whole.copy(region = Bounds(0, 200, 1000, 600))
+    private val left = whole.copy(region = Bounds(0, 600, 300, 1200))
+    private val below = whole.copy(region = Bounds(0, 1200, 1000, 2000))
+    private val button = CoverArea(INSTAGRAM_REELS_BUTTON, Bounds(400, 2000, 600, 2100))
+
+    @Test fun `a feed in pieces keeps its window for the largest one`() {
+        assertEquals(listOf(null, null, 0), reuse(listOf(whole), listOf(above, left, below)))
+        assertEquals(listOf(2), reuse(listOf(above, left, below), listOf(whole)))
+    }
+
+    @Test fun `every piece keeps its own window when one goes or the order changes`() {
+        assertEquals(listOf(1, 2), reuse(listOf(above, left, below), listOf(left, below)))
+        assertEquals(listOf(2, 0, 1), reuse(listOf(above, left, below), listOf(below, above, left)))
+    }
+
+    @Test fun `the same section comes first, then any window that is left`() {
+        assertEquals(listOf(1, 0), reuse(listOf(button, whole), listOf(below, button)))
+        assertEquals(listOf(0), reuse(listOf(button), listOf(whole)))
+        assertEquals(listOf(null), reuse(emptyList(), listOf(whole)))
+    }
+
+    @Test fun `only blank areas count as pieces, before or after`() {
+        assertEquals(setOf(INSTAGRAM_FEED), inPieces(listOf(whole), listOf(above, below)))
+        assertEquals(setOf(INSTAGRAM_FEED), inPieces(listOf(above, below), listOf(whole)))
+        assertEquals(emptySet<Any>(), inPieces(listOf(whole), listOf(below, button)))
+        val guard = button.copy(style = CoverStyle.GUARD)
+        assertEquals(emptySet<Any>(), inPieces(emptyList(), listOf(guard, guard)))
+    }
+
+    @Test fun `on its way a window covers its old and new place`() {
+        assertEquals(whole.region, above.region.around(below.region))
+    }
+}

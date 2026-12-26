@@ -1,19 +1,22 @@
 package app.dimmer.overlay
 
-/** Decides when a picture may be taken: after a blank cover appears, soon again if it showed no clear colour, but a few tries at most. */
+/**
+ * Decides when a picture may be taken: after a blank cover appears, soon again if it showed no clear colour, but a few tries at most.
+ * The first colour is checked once: the page may still have been opening, or changing its own theme.
+ */
 internal class PictureTurns {
     private var lastAt: Long? = null
     private var pause = RETRY_MILLIS
     private var triesLeft = 0
     private var refusedInARow = 0
-    private var appearedSince = false
+    private var checked = false
 
     /** The long pause is for covers that come and go in one app. What was learned there says nothing about a [newApp]. */
     fun coverAppeared(newApp: Boolean = false) {
-        if (newApp) pause = RETRY_MILLIS
+        if (newApp) pause = RETRY_MILLIS else if (pause == CHECK_MILLIS) pause = PAUSE_MILLIS
         triesLeft = MAX_TRIES
         refusedInARow = 0
-        appearedSince = true
+        checked = false
     }
 
     /** The app is about to redraw itself in other colours, so a picture taken now would show the old ones. */
@@ -35,15 +38,15 @@ internal class PictureTurns {
         triesLeft--
         lastAt = now
         pause = RETRY_MILLIS
-        appearedSince = false
         return true
     }
 
     /** The last picture showed every colour. */
     fun succeeded() {
         refusedInARow = 0
-        pause = PAUSE_MILLIS
-        if (!appearedSince) triesLeft = 0
+        pause = if (checked) PAUSE_MILLIS else CHECK_MILLIS
+        triesLeft = if (checked) 0 else 1
+        checked = true
     }
 
     /** There was a picture, but without a clear colour. */
@@ -53,7 +56,7 @@ internal class PictureTurns {
 
     /** Android gave no picture. That costs no try the first times, but a window can also refuse forever. */
     fun refused() {
-        if (!appearedSince && refusedInARow < FREE_REFUSALS) triesLeft++
+        if (refusedInARow < FREE_REFUSALS) triesLeft++
         refusedInARow++
     }
 
@@ -61,6 +64,7 @@ internal class PictureTurns {
         const val MAX_TRIES = 4
         const val FREE_REFUSALS = 2
         const val RETRY_MILLIS = 1000L
+        const val CHECK_MILLIS = 1500L
         const val PAUSE_MILLIS = 4000L
     }
 }

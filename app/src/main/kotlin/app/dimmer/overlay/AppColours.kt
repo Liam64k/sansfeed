@@ -15,29 +15,42 @@ class AppColours internal constructor(private val later: Later) {
     private val known = KnownColours()
     private val turns = PictureTurns()
 
-    /** Goes up when the answer changes, so a picture asked for before that is dropped. Also read while one is processed. */
-    @Volatile private var answers = 0
+    /**
+     * Goes up when a cover appears, the colours change or the user's answer does, so a picture asked for before that
+     * is dropped. Also read while one is processed.
+     */
+    @Volatile private var round = 0
+
+    private var pictures = 0
+    /** The newest picture that showed a colour. An older one that comes in later is dropped. */
+    private var newestSeen = 0
 
     /** Only true once the user has agreed. Taking that back forgets everything learned. */
     var picturesAllowed = false
         set(value) {
             if (value == field) return
             field = value
-            answers++
-            if (value) return turns.coverAppeared()
+            if (value) return coverAppeared()
+            round++
             known.forget()
             later.cancel()
         }
 
     internal fun of(where: Surroundings): Int = known.of(where)
 
-    internal fun coverAppeared(newApp: Boolean = false) = turns.coverAppeared(newApp)
+    internal fun coverAppeared(newApp: Boolean = false) {
+        round++
+        turns.coverAppeared(newApp)
+    }
 
-    internal fun coloursChange(now: Long) = turns.coloursChange(now)
+    internal fun coloursChange(now: Long) {
+        round++
+        turns.coloursChange(now)
+    }
 
     /**
      * Takes a picture with [take] if that is allowed and it is time for one. A still page causes no new decision, so
-     * while a colour is missing [again] runs when the next picture is due. It must call this with what is covered then.
+     * while a colour is missing or unchecked [again] runs when the next picture is due. It must call this with what is covered then.
      * A picture counts only if the same app is [stillShown] afterwards. [learned] runs when it did.
      */
     internal fun look(
@@ -52,15 +65,17 @@ class AppColours internal constructor(private val later: Later) {
     ) {
         if (!picturesAllowed) return
         if (turns.take(now())) {
-            val asked = answers
-            take(look, { answers == asked }) { found ->
-                if (answers != asked || !stillShown()) return@take
+            val asked = round
+            val picture = ++pictures
+            take(look, { round == asked }) { found ->
+                if (round != asked || picture < newestSeen || !stillShown()) return@take
                 when {
                     found == null -> turns.refused()
                     found.keys == look.areas.keys -> turns.succeeded()
                     else -> turns.unclear()
                 }
                 if (!found.isNullOrEmpty()) {
+                    newestSeen = picture
                     found.forEach { (place, colour) -> known.learn(Surroundings(app, dark, place), colour) }
                     learned()
                 }
