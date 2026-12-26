@@ -29,7 +29,7 @@ class DamagedSettingsTest {
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val healthy = DimmerSettings(
-        apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true, accessibilityConsent = true,
+        apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true, accessibilityConsent = true, pictureConsent = true,
     )
     private val damaged = DimmerSettings(resetAfterDamage = true)
     private val saved = MutableStateFlow(healthy)

@@ -39,7 +39,12 @@ enum class GreyStatus {
     UNSUPPORTED,
 }
 
-enum class HomeNotice { ACCESS_OFF, PAUSED }
+enum class HomeNotice {
+    ACCESS_OFF,
+    PAUSED,
+    /** Agreed to access before Dimmer took pictures. */
+    ASK_PICTURES,
+}
 
 /** [allApps] is null while there are fewer than two apps to set together. */
 data class HomeState(val notice: HomeNotice?, val allApps: String?, val apps: List<AppLine>, val canAdd: Boolean)
@@ -108,11 +113,19 @@ enum class AccessStep {
     ASK,
     /** Agreed, but Android's switch is still off. */
     TURN_ON,
+    /** On, but not asked yet about pictures. */
+    PICTURES,
     ON,
 }
 
 /** [accessOn] is Android's own switch. It can still be on from before when the user hasn't agreed yet. */
-data class AccessState(val step: AccessStep, val mayBeRestricted: Boolean, val accessOn: Boolean = step == AccessStep.ON)
+data class AccessState(
+    val step: AccessStep,
+    val mayBeRestricted: Boolean,
+    val accessOn: Boolean = step == AccessStep.ON,
+    /** Whether the user agreed to pictures. Null where Android can't take any. */
+    val pictures: Boolean? = true,
+)
 
 data class SettingsState(
     val paused: Boolean,

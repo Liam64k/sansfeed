@@ -1,7 +1,6 @@
 package app.dimmer.overlay
 
 import app.dimmer.core.engine.CoverArea
-import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 
@@ -14,8 +13,3 @@ interface CoverOverlay {
 
 /** The app window under the covers. Blank ones take its background colour. */
 data class CoveredApp(val app: SocialApp, val windowId: Int, val bounds: Bounds)
-
-/** A short message such as "Reels blocked". */
-fun interface Notice {
-    fun show(section: Section)
-}

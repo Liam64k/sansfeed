@@ -1,10 +1,13 @@
 package app.dimmer.overlay
 
-import app.dimmer.core.model.Section
+import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.SectionKind
 
-/** Every word the overlays show or read out. */
+/** What a screen reader says about a cover. Nothing is ever written on one. */
 internal object OverlayText {
-    fun blocked(section: Section): String =
-        if (section.kind == SectionKind.BUTTON) "${section.displayName} hidden" else "${section.displayName} blocked"
+    fun of(area: CoverArea): String {
+        val hidden = area.section.kind == SectionKind.BUTTON && area.style == CoverStyle.BLANK
+        return "${area.section.displayName} ${if (hidden) "hidden" else "blocked"}"
+    }
 }

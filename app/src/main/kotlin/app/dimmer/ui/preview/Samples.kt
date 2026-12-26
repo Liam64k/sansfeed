@@ -65,6 +65,7 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
         ),
         onboardingDone = true,
         accessibilityConsent = true,
+        pictureConsent = true,
     )
 
     /** Every app set the same way. */

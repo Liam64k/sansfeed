@@ -126,6 +126,10 @@ object Words {
     fun greyscaleAccess(sdk: Int = Build.VERSION.SDK_INT): String =
         if (sdk >= Build.VERSION_CODES.BAKLAVA) "Modes access" else "Do Not Disturb access"
 
+    /** What Dimmer takes a picture of. One window alone is possible since Android 14. */
+    fun pictured(sdk: Int = Build.VERSION.SDK_INT): String =
+        if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) "its window" else "the screen"
+
     fun theme(mode: ThemeMode): String = when (mode) {
         ThemeMode.SYSTEM -> "Same as phone"
         ThemeMode.LIGHT -> "Light"

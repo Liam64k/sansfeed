@@ -376,6 +376,7 @@ internal class AppSession(
         visit.restUntil = 0L
         visit.failedReads = 0
         visit.partialReads = 0
+        visit.sameReads = 0
         requestRead(visit)
         visit.settledRead?.cancel()
         visit.settledRead = visit.scope.launch {
@@ -878,7 +879,7 @@ internal class AppSession(
         return when {
             // Whatever is being read or waited for now, two reads have said that it is gone.
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
-            visit.read.lacks(section) && visit.readBefore.lacks(section) -> maxOf(stay.regionAt, stay.missingSince ?: 0L) + COVER_LASTS_MILLIS
+            visit.read.lacks(section) && visit.readBefore.lacks(section) -> maxOf(stay.regionAt + COVER_LASTS_MILLIS, (stay.missingSince ?: 0L) + MISSING_LASTS_MILLIS)
             // A slow app is still being asked whether the area is there.
             visit.reading -> maxOf(ends, visit.readingSince + READ_LASTS_MILLIS)
             there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS)
@@ -962,7 +963,7 @@ internal class AppSession(
             showCover(visit, emptyList(), scene)
             return requestRead(visit, stay.phoneHomeAgainAt)
         }
-        // Pressing the app's Home button on another page does no harm, so it doesn't have to be as certain.
+        // At worst the Home button opens the app's Home from the page after it, so one recent read is enough. Back can leave too far.
         if (surelyIn(visit, leave.section, null, scene, justRead, certain = exit != Exit.HOME_BUTTON) == null) return
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
@@ -997,7 +998,7 @@ internal class AppSession(
         }
     }
 
-    /** Presses the app's own way out, such as its Following tab. That needs no notice: the page says it all. */
+    /** Presses the app's own way out, such as its Following tab. */
     private fun tap(visit: Visit, tap: Wanted.Tap, scene: Scene.Here, justRead: Boolean) {
         val stay = surelyIn(visit, tap.section, tap.fallback, scene, justRead) ?: return
         stay.taps++
@@ -1215,6 +1216,7 @@ internal class AppSession(
         const val SHORTEST_WAKE_MILLIS = 50L
         const val SHORTEST_IDLE_WAKE_MILLIS = 1_000L
         const val COVER_LASTS_MILLIS = 1_200L
+        const val MISSING_LASTS_MILLIS = 700L
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24
         const val COVER_CHECK_MILLIS = 500L

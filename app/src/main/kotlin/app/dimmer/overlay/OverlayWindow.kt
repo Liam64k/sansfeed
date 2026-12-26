@@ -9,71 +9,49 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
-import android.widget.FrameLayout
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.ComposeView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.ViewModelStoreOwner
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.dimmer.core.screen.Bounds
 
 /**
- * One Compose window over other apps. It is used once: [open], then [close].
- *
- * A window that isn't part of an activity has none of the owners Compose looks for, so it
- * brings its own and ends them in [close].
+ * One window over other apps, in one flat colour. It is used once: [open], then [close].
+ * A plain View, because that is on screen sooner than Compose.
  *
  * [onGone] runs if the system takes the window away before [close] is called.
  */
-internal class OverlayWindow(
-    private val service: AccessibilityService,
-    private val onGone: () -> Unit = {},
-    content: @Composable () -> Unit,
-) {
+internal class OverlayWindow(service: AccessibilityService, private val onGone: () -> Unit) {
     private val windowManager: WindowManager? = attempt("Window manager") { service.getSystemService(WindowManager::class.java) }
-    private val owners = Owners()
     private var opened = false
     private var closed = false
 
     val isOpen: Boolean get() = opened && !closed
 
-    private val composeView = ComposeView(service).apply { setContent(content) }
-
-    private val root = object : FrameLayout(service) {
+    private val view = object : View(service) {
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
             if (!closed) {
-                release()
+                closed = true
                 onGone()
             }
         }
-    }.apply {
-        setViewTreeLifecycleOwner(owners)
-        setViewTreeSavedStateRegistryOwner(owners)
-        setViewTreeViewModelStoreOwner(owners)
-        addView(composeView)
+    }
+
+    /** Changes what is seen and read out, in the open window. */
+    fun paint(colour: Int, description: String) {
+        view.setBackgroundColor(colour)
+        view.contentDescription = description
     }
 
     /** False if the system refused the window, such as when the service has just been turned off. */
     fun open(params: LayoutParams): Boolean {
         check(!closed) { "An overlay window is used once" }
-        owners.start()
         // BadTokenException, or IllegalStateException while the service is shutting down.
-        opened = attempt("Opening a window") { windowManager?.addView(root, params) } != null
-        if (!opened) release()
+        opened = attempt("Opening a window") { windowManager?.addView(view, params) } != null
+        if (!opened) closed = true
         return opened
     }
 
     fun update(params: LayoutParams) {
-        if (closed) return
-        if (attempt("Changing a window") { windowManager?.updateViewLayout(root, params) } == null) {
+        if (!isOpen) return
+        if (attempt("Changing a window") { windowManager?.updateViewLayout(view, params) } == null) {
             close()
             onGone()
         }
@@ -84,54 +62,21 @@ internal class OverlayWindow(
         if (closed) return
         closed = true
         // Not removeView: that leaves the window up until the next frame.
-        attempt("Removing a window") { windowManager?.removeViewImmediate(root) }
-        release()
-    }
-
-    @Suppress("DEPRECATION") // The replacement, a live region, isn't read out when it is new on screen.
-    fun announce(text: String) {
-        attempt("Announcing") { root.announceForAccessibility(text) }
-    }
-
-    private fun release() {
-        closed = true
-        try {
-            composeView.disposeComposition()
-        } finally {
-            owners.stop()
-        }
-    }
-
-    private class Owners : SavedStateRegistryOwner, ViewModelStoreOwner {
-        private val registry = LifecycleRegistry(this)
-        private val savedState = SavedStateRegistryController.create(this)
-
-        override val lifecycle: Lifecycle get() = registry
-        override val savedStateRegistry: SavedStateRegistry get() = savedState.savedStateRegistry
-        override val viewModelStore = ViewModelStore()
-
-        fun start() {
-            savedState.performRestore(null)
-            registry.currentState = Lifecycle.State.RESUMED
-        }
-
-        fun stop() {
-            registry.currentState = Lifecycle.State.DESTROYED
-            viewModelStore.clear()
-        }
+        attempt("Removing a window") { windowManager?.removeViewImmediate(view) }
     }
 
     companion object {
         /**
-         * Covers the whole screen, system bars included, unless the caller changes that.
+         * Takes the touches inside it and nothing else. Translucent even for a flat colour: another
+         * format would make Android replace the surface, which flickers, when a cover becomes invisible.
          */
-        fun params(flags: Int, format: Int = PixelFormat.TRANSLUCENT): LayoutParams =
+        fun params(): LayoutParams =
             LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                flags or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                format,
+                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
             ).apply {
                 title = "Dimmer"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

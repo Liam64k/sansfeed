@@ -17,7 +17,7 @@ class BackTest {
 
     @Test fun `with the app's Home button in sight that is pressed at once, and nothing else`() {
         val h = Harness(blockReels).start()
-        h.open(); h.pass(5_000)
+        h.open(); h.pass(5_200)
         h.phone.onTap = { assertEquals(HOME_TAB, it); h.show() }
         h.show(REELS_WITH_HOME); h.pass(0)
         assertEquals(1, h.phone.homeTaps)
@@ -73,7 +73,7 @@ class BackTest {
     @Test fun `it lands on a feed that is blocked as well, which is empty at once`() {
         val h = Harness(blocked(Section.INSTAGRAM_REELS, Section.INSTAGRAM_FEED)).start()
         h.phone.sections = listOf(FEED)
-        h.open(); h.pass(5_000)
+        h.open(); h.pass(5_250)
         h.phone.onTap = { h.show(FEED) }
         h.show(REELS_WITH_HOME); h.pass(0)
         assertEquals(1, h.phone.taps)

@@ -1,55 +1,77 @@
 # Status
 
-Updated: 26 December 2026. Version 2 (0.2.0) is finished and on `main`. What it does: [version-2-plan.md](version-2-plan.md). Version 1 is commit 1b54c77, with its own history in this file there.
+Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Samsung phone (Android 15 or newer) and asked for better blocking. The base is still [version-2-plan.md](version-2-plan.md). Its results are in this file at commit ac161ae.
 
-## Checks of version 2
+## What changed in 0.3.0
 
-- PC: every test in `:core` and `:app` passes.
-- Virtual phone, practice apps only, all nine: the normal pass gave 250 passed, 0 failed. The live passes on the final code gave 158 passed, 3 failed: Instagram's direct Reels, TikTok's direct Live and Instagram's Following only.
-- Those three came while the virtual phone was failing. Its graphics process used a whole core, covers took 6 to 10 s, and half an hour later Android there broke down. After a restart the Instagram and TikTok live passes ran three times: 129 passed, 0 failed, covers in 1.4 to 2.4 s. The other seven apps weren't repeated after the restart, they had passed before it.
-- So on a phone that is this overloaded, a section can stay open for 10 s or longer.
-- A schedule began and ended on the second while the app was open. Use was counted per app and section.
-- The release APK installs over 0.1.0 and opens in about 1.1 s. Old settings keep their blocks, Wait becomes Allow, limits are dropped.
-- Interface: all seven test classes pass on the virtual phone, before the last fixes to the usage total.
-- Reviewed by Codex twice and by one agent. What held up is fixed, the rest is listed below.
+- A blocked page is never covered. Its button does nothing, and if the page is reached another way Dimmer presses the app's own Home button, else Back, else, as a last resort, the phone's Home. The number of tries is limited.
+- A blocked feed is empty, stories row included, in the app's own background colour. The app's top bar and tab bar stay usable.
+- No message on screen.
+- To find the background colour Dimmer takes a picture: of the app's window from Android 14, of the whole screen on Android 11 to 13, none on Android 10. It is reduced to colours in memory at once, never kept, saved or sent.
+- Someone who agreed under 0.2.0 is asked once on Dimmer's home page. Blocking doesn't wait for the answer. The choice can be changed in Settings under Accessibility.
+
+## What is proven, and by what
+
+**Tests on the PC.** They cover the rules, decisions, session, saved data and texts, on made-up screens and public screen dumps.
+
+- `:core`: TODO-RESULTS
+- `:app`: TODO-RESULTS
+
+**Practice apps on the virtual phone (Android 16).** They imitate the nine apps, so they show that Dimmer acts as intended, not that it recognises the real ones.
+
+- Normal pass: TODO-RESULTS
+- Live pass (pages left, buttons that do nothing, empty feeds): TODO-RESULTS
+- Time until an empty feed has the app's own colour: TODO-RESULTS
+- Interface tests: TODO-RESULTS
+- Update from 0.2.0 with access on, blocking before the new question is answered: TODO-RESULTS
+
+**Only the owner's phone can show:**
+
+- Whether each page, feed and button is recognised in the real apps, and whether their Home button reacts to Dimmer.
+- Whether a blocked page is visible for a moment before Dimmer leaves it.
+- Whether the empty feed has exactly the app's colour, in light and dark.
+- Whether access stays on after the update, now that the service can also take screenshots. If it doesn't, Dimmer says "Access is off".
+- How all of this behaves on One UI, with its battery limits.
 
 ## How to resume
 
-1. Read this file, `version-2-plan.md` and `git log --all --oneline`.
+1. Read this file, `D:/AndroidDev/v3-brief.md`, `version-2-plan.md` and `git log --all --oneline`.
 2. Worktrees of subagents and Codex are in `D:/AndroidDev/wt/`. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`, reports in `D:/AndroidDev/codex-out/`. It writes code only. The coordinator builds and commits.
 3. Build only with `tools/gw.sh`, one build at a time. Checks on the virtual phone: `tools/e2e.sh`, see `lab/README.md`.
 4. The virtual phone is `dimmer36`. `/d/AndroidDev/phone.sh` runs it and restarts it after a crash. Never force-stop Dimmer there, that turns its access off.
 
 ## Not proven or known gaps
 
-- No section is proven on a real app. The rules rest on public screen dumps and hand-made screens, and `proven` is false for each. YouTube on the virtual phone only shows "Update available", and updating it needs a Play sign-in.
+- No section is recorded as proven on a real app. The rules rest on public screen dumps and hand-made screens, and `proven` is false for each. YouTube on the virtual phone only shows "Update available", and updating it needs a Play sign-in.
 - No rule, so no switch: Instagram Live and Shop, TikTok Explore and Shop, X Explore and video feed, Reddit Popular, Threads For You.
-- Following only presses a tab or menu in the app. No source shows that every app reacts to that. If nothing happens, the suggested feed is covered. Except on Instagram: when its menu takes the press and closes but the page looks the same, Dimmer believes it, because on some accounts Following is said to open in the same place.
+- Following only presses a tab or menu in the app. No source shows that every app reacts to that. If nothing happens, the suggested feed is made empty. Except on Instagram: when its menu takes the press and closes but the page looks the same, Dimmer believes it, because on some accounts Following is said to open in the same place.
 - TikTok: if its tabs disappear while the feed stays, the suggested feed isn't recognised in that time.
-- When an app answers so slowly that a read takes seconds, the cover over a hidden button can lag behind the bar by a few seconds.
+- Only the buttons for Reels (Instagram, Facebook), Shorts, Spotlight and Snapchat's Map can be made to do nothing. Other blocked pages open and are then left.
+- When an app answers so slowly that a read takes seconds, the window over a button can lag behind the bar by a few seconds.
 - A schedule for an app that was removed stays in the list and does nothing until the app is added again. Deleting a schedule has no undo.
 - Following is found by its name on TikTok (seven languages) and YouTube (English), by its place or id on Instagram, X and Reddit.
-- Instagram: after Following has been opened once in a visit and the user goes back, the suggested feed is covered.
+- Instagram: after Following has been opened once in a visit and the user goes back, the suggested feed is empty.
 - Snapchat Map and Discover rest on one source from 2024.
-- Threads Home also covers a post opened from a link, if the feed is behind it.
+- Blocking Threads Home also empties a post opened from a link, if the feed is behind it.
 - Left alone after review: a change in the last 0.4 s before Back or a press can be missed; a cover can stay up to 1.2 s too long; up to a minute of use is lost when an app is removed or Dimmer is killed.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 - With two controlled apps in split screen only the active half is blocked and counted.
 - YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
 - Reddit videos is the weakest rule. Newer versions may open any tapped video in the same feed, and Back would close it.
 - YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
-- If another app opens a blocked section directly while its app is already in front, Back can close that app.
+- If another app opens a blocked page directly and the Home button isn't on screen, Back can close that app.
 - On a page that never stops changing, with an app so slow that a full read takes over 2 s, and only if Android hands out an outdated copy, a newly opened section can stay open for about 20 s. Found by reading the code, never seen.
-- In the first 5 s after an app opens, a section reached from a page that the rules don't know is covered instead of left with Back. On purpose: Back could close an app that is still loading.
 - If Android reports window changes without a pause and leaves out the app's name, the app is only noticed 0.25 s after the reports stop.
 - If Android can't say for longer than 7.75 s what is in front and then reports nothing, that opening is still missed.
 - After a crash or a kill Android starts Dimmer again after 1 s, then 4 s, then 16 s. Nothing is blocked in that time.
 - Used time is saved once a minute. If Android kills Dimmer, up to a minute of use plus the restart isn't counted (about 15 s in the test).
 - Greyscale: Android fades it over 3 seconds and apps can't change that. After a restart, grey can stay until the first unlock plus a few seconds. Clearing Dimmer's storage while grey leaves it grey until Dimmer is opened or the mode is turned off. Checked through the display's colour matrix, not by eye. Android 15 and real phones untested; Android 10 to 14 needs a computer once and is untested.
 - Ringing calls were tested with a made-up caller on the virtual phone. Answering one, a full-screen call and a real phone were not.
-- A hardware keyboard or screen reader can still reach what is under a cover. With TalkBack, a covered button was read out and opened with a double tap.
+- A hardware keyboard or screen reader can still reach what is under a cover. With TalkBack on 0.2.0, a covered button was read out and opened with a double tap.
 - Android 10 and 11 start on a white page in light mode, even with Dimmer set to Dark, until the settings are read. Android draws it before Dimmer runs.
-- Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
+- An empty feed starts in a colour that Dimmer remembers or expects for that app. It can be slightly off for a moment, until the picture is there.
+- Only a nearly white or nearly black background is taken from the picture (every channel at least 225, or at most 64), and only if it fills at least 60% of the strips at the top and bottom of the app. Otherwise the expected colour stays.
+- Sound can keep playing behind an empty feed. Blocked pages are left, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Android on the virtual phone restarted its own core three times, at 02:37, 04:42 and 07:39. Each time its window manager had hung for over a minute; the stacks read at 04:42 and 07:39 show it waiting for its own picture of the app being left. No Dimmer code in them, and Dimmer used 0.7% of the processor at 07:39. The likeliest cause is the virtual phone's simulated graphics, but that isn't proven. Records: `D:\AndroidDev\research\watchdog-0739.txt`.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
@@ -62,6 +84,7 @@ Updated: 26 December 2026. Version 2 (0.2.0) is finished and on `main`. What it 
 
 ## Decisions
 
+- Never write on or decorate another app. A blocked page is left, a blocked feed is empty.
 - Allow or Block only. No waits, limits, counts, streaks or modes.
 - Schedules only add blocks and grey, they never allow anything.
 - Grey stays on under the notification shade on purpose, so the screen does not flash.

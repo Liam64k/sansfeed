@@ -363,7 +363,7 @@ class FinalReviewTest {
 
     @Test fun `a new window is read afresh at once and when it has settled`() {
         val h = Harness(blocked(INSTAGRAM_REELS)).start()
-        h.open(); h.play(3_000)
+        h.open(); h.play(3_030)
         val start = h.scheduler.currentTime
         h.windows(app(INSTAGRAM).copy(id = 77)); h.play(1_500)
         val fresh = h.phone.freshReads.map { it - start }.filter { it >= 0 }

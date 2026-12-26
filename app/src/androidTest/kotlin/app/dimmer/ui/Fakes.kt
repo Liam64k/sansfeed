@@ -55,6 +55,7 @@ class Fakes(private val saved: MutableStateFlow<DimmerSettings>, installed: Set<
         override fun greyscaleAllowed() = true
         override fun messageMillis(millis: Long) = millis
         override fun clock24() = false
+        override fun takesPictures() = true
         override val now = time
     }
 

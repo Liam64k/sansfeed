@@ -274,6 +274,7 @@ internal class Harness(
     }
 
     inner class FakeCover : CoverOverlay {
+        /** Guards don't count, because the user doesn't see them. */
         var firstShownAt: Long? = null
         var areas = emptyList<CoverArea>()
         var failsToHide = false
@@ -283,7 +284,7 @@ internal class Harness(
         /** What the user can't see. */
         val blank get() = areas.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         override fun show(areas: List<CoverArea>, over: CoveredApp) {
-            if (firstShownAt == null) firstShownAt = clock.elapsed()
+            if (firstShownAt == null && areas.any { it.style == CoverStyle.BLANK }) firstShownAt = clock.elapsed()
             set(areas)
         }
         override fun hide() {
@@ -369,7 +370,6 @@ internal class Harness(
     var reelsEscape = Escape.GO_BACK
     /** The Home button on a [SlowPage]. */
     var homeOnPage: TapTarget? = null
-    val notices = mutableListOf<Section>()
     var detected = listOf<Detection>()
     /** The package names the detector was given. */
     val detectedIn = mutableListOf<String>()
@@ -394,7 +394,7 @@ internal class Harness(
                 phone.page != null -> shipped.detect(it).map { found -> if (found.escape == Escape.GO_BACK) found.copy(tap = homeOnPage) else found }
                 else -> detected
             }.map { found ->
-                if (found.section == Section.INSTAGRAM_REELS && reelsEscape == Escape.COVER) found.copy(escape = Escape.COVER, region = VIDEO, tap = null)
+                if (found.section == Section.INSTAGRAM_REELS && reelsEscape == Escape.COVER) found.copy(escape = Escape.COVER, region = found.region ?: VIDEO, tap = null)
                 else found
             }
         }
@@ -414,7 +414,7 @@ internal class Harness(
     var session = newSession()
 
     private fun newSession() = AppSession(
-        graph, Overlays(cover, { notices += it }), phone, clock, captures, newScope() + main, saves, reader,
+        graph, Overlays(cover), phone, clock, captures, newScope() + main, saves, reader,
     )
 
     fun now() = scheduler.currentTime
@@ -431,7 +431,6 @@ internal class Harness(
         scheduler.advanceTimeBy(millis)
         scheduler.runCurrent()
         assertEquals("Errors in the session", emptyList<Throwable>(), problems)
-        assertEquals("Nothing is ever said", emptyList<Section>(), notices)
     }
 
     /** Passes time in steps while the app keeps reporting changes, as a playing video does. */
