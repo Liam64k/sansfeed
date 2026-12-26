@@ -11,21 +11,23 @@ import kotlinx.serialization.json.Json
 internal const val CAPTURE_DIRECTORY = "screen-captures"
 private const val LIMIT = 200
 
-// Virtual accessibility nodes can supply arbitrary strings, even valid resource names.
-// Extend these sets only with reviewed constants. Unknown IDs are never hashed or saved.
-private val resourceIds = setOf("clips_tab")
-private val widgetClasses = setOf(
-    "android.view.View", "android.view.ViewGroup", "android.widget.Button",
-    "android.widget.ImageButton", "android.widget.ImageView", "android.widget.TextView",
-    "android.widget.EditText", "android.widget.FrameLayout", "android.widget.LinearLayout",
-    "android.widget.ScrollView", "androidx.recyclerview.widget.RecyclerView",
-)
+// Finding new element names is the point of a capture, so names are kept by shape, not from a fixed list.
+// Developers write resource names in lower snake case. Anything else could be a person's text and is dropped,
+// and so is a name with a long number, which could be an account or post id.
+private val resourceName = Regex("[a-z][a-z0-9]*(_[a-z0-9]+)*")
+private val longNumber = Regex("[0-9]{4,}")
+private val javaClass = Regex("([a-z][a-z0-9_]*[.])+[A-Z][A-Za-z0-9_$]*")
+private const val LONGEST_NAME = 80
+
+private fun String.isResourceName() = length <= LONGEST_NAME && matches(resourceName) && !contains(longNumber)
+private fun String.isClassName() = length <= 2 * LONGEST_NAME && matches(javaClass)
+
 private val version = Regex("[0-9]{1,5}([.][0-9]{1,5}){1,4}")
 
 // Construct from an allowlist so adding optional text fields to the model stays safe.
 private fun ScreenNode.structure(): ScreenNode = ScreenNode(
-    viewId = viewId?.takeIf(resourceIds::contains),
-    className = className?.takeIf(widgetClasses::contains),
+    viewId = viewId?.takeIf { it.isResourceName() },
+    className = className?.takeIf { it.isClassName() },
     bounds = bounds,
     visible = visible,
     selected = selected,

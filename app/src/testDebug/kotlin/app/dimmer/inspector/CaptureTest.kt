@@ -73,7 +73,7 @@ class CaptureTest {
         val directory = folder.newFolder()
         val ids = listOf("Liam", "message_Hello", "clips_tab_Alice", "user_123456", "app:id/private")
         val input = snapshot(ScreenNode(children = ids.map {
-            ScreenNode(viewId = it, className = "android.widget.Alice", label = "Hello")
+            ScreenNode(viewId = it, className = "Alice", label = "Hello")
         })).copy(packageName = "com.private.Alice", appVersion = "1.2-Alice")
         saveCapture(directory, input)
         val json = directory.listFiles()!!.single().readText()
@@ -82,6 +82,11 @@ class CaptureTest {
         assertEquals("", saved.packageName)
         assertEquals(null, saved.appVersion)
         assertEquals(List(ids.size) { ScreenNode() }, saved.root.children)
+    }
+
+    @Test fun keepsElementNamesNobodyHasSeenBefore() {
+        val node = ScreenNode(viewId = "brand_new_viewer_pager2", className = "com.example.widget.VideoPager")
+        assertEquals(node, snapshot(node).forCapture().root)
     }
 
     @Test fun concurrentSavesAtOneTimestampKeepExactlyTheNewestTwoHundred() {
