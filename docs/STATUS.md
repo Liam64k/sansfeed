@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 04:31
+Updated: 26 December 2026, 04:55
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,15 +10,15 @@ Updated: 26 December 2026, 04:31
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | merged up to 4f8bf36. Codex found four more ways a section can stay open (`D:\AndroidDev\research\reading-review.md`). In work, not committed yet: a slow page is read once to its end, for up to 5 s, and what is found on the way is acted on every 400 ms. 1842e9f is still the last version without this kind of bug | subagent | t4-service |
+| 4 Watcher service | The four findings (`D:\AndroidDev\research\reading-review.md`) are fixed on `t4-service` at 459e3c0: 441 app tests pass, read by the coordinator, **not merged yet**. It waits for the phone check of apps that open straight on a section, and for Codex's review (`research/reading-final-review.md`). Second cause of that failure, still open: in a fresh process the first cover takes 3 to 4 s to appear on the slowed-down phone, being measured | subagent, Codex | t4-service |
 | 5 Overlays | done, merged up to fd6d822, all its phone checks pass. Now checking the real app end to end: wait and unlock, greyscale, daily limit, pause everything, release start time | subagent | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to ca4114d: licences page, same words for times on the pause, unused code removed. Left: new pictures in the same status bar | subagent | t8-interface |
+| 8 Interface | merged up to 1084048 (Add apps follows the settings after an Undo). Left on the phone: its new test before and after the fix, ScreensTest, pictures, a walk through the app | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | Normal pass on e61fb25: everything passes on all nine, except the Facebook message page while the keyboard is open, where the check was too strict (corrected). Slowed-down pass on that version, three apps: **a section stays open for at least 10 s when the app opens straight on it** (Instagram Reels, YouTube Shorts, TikTok feed); every later section was blocked. Kept in `D:\AndroidDev\research\slow-before.txt` to compare with. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. Four are fixed and merged (0cf83a9, PC tests only), one is being fixed in t8-interface. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **To do last:** one more review of the whole app once the reading fixes are merged | Codex, subagents | main |
 | 13 Release version and README | started 04:03. Installs the release APK, sets it up through its own screens, tests blocking in a shrunk build, writes `README.md` | subagent | t13-release |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
@@ -67,6 +67,7 @@ Full list: `D:/AndroidDev/research/join-findings.md`. Check each point again whe
 - Sound keeps playing behind a cover (seen on the virtual phone). Left alone on purpose, because stopping it would also stop music from other apps. Reels, Shorts and Stories are left with Back, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.
 - Three early test runs had every pause and cover window refused by Android. Cause unknown, not seen since. A refused window is now tried once more.
+- Android on the virtual phone killed and restarted itself at 04:42: its window manager had hung for 61 s in its own screen capture, with all processors kept busy by the slowed-down test. No Dimmer code in the stacks that were read. The phone was restarted at 04:54.
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
 - While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
