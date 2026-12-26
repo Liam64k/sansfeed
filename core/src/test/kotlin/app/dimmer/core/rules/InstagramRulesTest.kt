@@ -152,7 +152,7 @@ class InstagramRulesTest {
 
     @Test fun `neighbouring pages kept off screen don't count`() {
         val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
-        assertEquals(listOf(Section.INSTAGRAM_FEED), feed(offScreenReels).sections())
+        assertEquals(listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED), feed(offScreenReels).sections())
         assertNothing("hidden pager", app(pager.copy(visible = false), addComment, tabBar("clips_tab")))
         assertNothing("small preview", app(pager.copy(bounds = Bounds(0, 600, 540, 1500)), addComment, tabBar("feed_tab")))
     }

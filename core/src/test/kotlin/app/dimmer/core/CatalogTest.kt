@@ -35,11 +35,11 @@ class CatalogTest {
     @Test fun `short videos are pages, never a suggested feed or a button`() =
         Section.entries.filter { it.isShortVideo }.forEach { assertEquals(it.name, SectionKind.PAGE, it.kind) }
 
-    @Test fun `an app has at most one suggested feed and one button, and a button only beside short videos`() {
+    @Test fun `an app has at most one suggested feed, and buttons only beside short videos`() {
         for (app in SocialApp.entries) {
             val kinds = app.sections.groupBy { it.kind }
             val buttons = kinds[SectionKind.BUTTON].orEmpty()
-            assertTrue(app.name, buttons.size <= 1 && kinds[SectionKind.SUGGESTED].orEmpty().size <= 1)
+            assertTrue(app.name, buttons.size <= (if (app == SocialApp.SNAPCHAT) 2 else 1) && kinds[SectionKind.SUGGESTED].orEmpty().size <= 1)
             if (buttons.isNotEmpty()) assertTrue(app.name, app.sections.any { it.isShortVideo })
         }
     }
@@ -56,6 +56,6 @@ class CatalogTest {
     @Test fun `groups start with short videos, then other pages, then the switches`() {
         assertEquals(SectionGroup.SHORT_VIDEOS, SectionGroup.all.first().displayName)
         assertEquals(SectionGroup.all.map { it.kind }.sorted(), SectionGroup.all.map { it.kind })
-        assertEquals(listOf(SectionGroup.SUGGESTED, SectionGroup.BUTTONS), SectionGroup.all.takeLast(2).map { it.displayName })
+        assertEquals(listOf(SectionGroup.SUGGESTED, SectionGroup.BUTTONS, "Map button"), SectionGroup.all.takeLast(3).map { it.displayName })
     }
 }

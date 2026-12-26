@@ -64,6 +64,7 @@ enum class Section(
     @SerialName("snapchat_stories") SNAPCHAT_STORIES(SocialApp.SNAPCHAT, "Stories"),
     @SerialName("snapchat_discover") SNAPCHAT_DISCOVER(SocialApp.SNAPCHAT, "Discover"),
     @SerialName("snapchat_map") SNAPCHAT_MAP(SocialApp.SNAPCHAT, "Map"),
+    @SerialName("snapchat_map_button") SNAPCHAT_MAP_BUTTON(SocialApp.SNAPCHAT, "Map button", kind = SectionKind.BUTTON),
     @SerialName("x_home") X_HOME(SocialApp.X, "Home feed"),
     @SerialName("x_for_you") X_FOR_YOU(SocialApp.X, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("x_explore") X_EXPLORE(SocialApp.X, "Explore"),
@@ -80,4 +81,8 @@ enum class Section(
     @SerialName("threads_home") THREADS_HOME(SocialApp.THREADS, "Home feed"),
     @SerialName("threads_suggested") THREADS_SUGGESTED(SocialApp.THREADS, "For You", kind = SectionKind.SUGGESTED),
     @SerialName("pinterest_home") PINTEREST_HOME(SocialApp.PINTEREST, "Home feed"),
+    @SerialName("pinterest_explore") PINTEREST_EXPLORE(SocialApp.PINTEREST, "Explore");
+
+    /** Its sound would go on under a cover. */
+    val playsVideo: Boolean get() = isShortVideo || this == TIKTOK_SUGGESTED
 }

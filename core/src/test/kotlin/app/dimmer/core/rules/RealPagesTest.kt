@@ -2,6 +2,7 @@ package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.*
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.rules.otherapps.OtherAppScreens
 import app.dimmer.core.rules.otherapps.Page.*
@@ -25,13 +26,14 @@ class RealPagesTest {
         youtube()
         tiktok()
         facebook()
+        newPages()
         otherApps()
         overlays()
     }
 
     @Test fun `the original pages cover both outcomes for each shipped section`() {
         checkPages { check("original", page) }
-        for (section in Section.entries.filter(bundled::supports)) {
+        for (section in Section.entries.filter { bundled.supports(it) && it.kind != SectionKind.BUTTON }) {
             val pages = fixtures.filter { it.page.packageName in section.app.packages }
             val context = "$section / ${pages.map { it.name }} / fixture coverage"
             assertEquals(context, true, pages.any { section in it.expected } && pages.any { it.expected.isEmpty() })
@@ -190,9 +192,17 @@ class RealPagesTest {
         val search = node("explore_action_bar", header, node("action_bar_search_edit_text", header, type = BUTTON))
         val explore = tabs("search_tab")
         addPage("home", app(feed, home, node("main_feed_action_bar", header),
-            node("reels_tray_container", row(279, 624))), INSTAGRAM_FEED)
-        addPage("scrolled home", app(feed, home), INSTAGRAM_FEED)
-        addPage("selected tab", app(feed, home.edit { it.copy(selected = it.viewId == "feed_tab") }), INSTAGRAM_FEED)
+            node("reels_tray_container", row(279, 624))), INSTAGRAM_FEED, INSTAGRAM_SUGGESTED)
+        addPage("scrolled home", app(feed, home), INSTAGRAM_FEED, INSTAGRAM_SUGGESTED)
+        addPage("selected tab", app(feed, home.edit { it.copy(selected = it.viewId == "feed_tab") }), INSTAGRAM_FEED, INSTAGRAM_SUGGESTED)
+        addPage("following on home itself", app(feed, home, node("title_text", header, label = "Following")), INSTAGRAM_FEED)
+        fun posts(title: String) = app(
+            node("layout_listview_parent_container", body, node("list", body, type = RECYCLER, scrollable = true)),
+            node("action_bar", header, node("action_bar_button_back", header), node("action_bar_title", header, label = title)))
+        addPage("following", posts("Following"))
+        addPage("posts of a profile", posts("Posts"))
+        fun menu(items: Int) = app(node("context_menu_options_list", Bounds(40, 280, 600, 280 + items * 130),
+            *Array(items) { node("context_menu_item", Bounds(40, 280 + it * 130, 600, 410 + it * 130), type = BUTTON, clickable = true) }, type = RECYCLER))
         addPage("profile selected", app(feed, tabs("profile_tab")))
         for (id in listOf("message_list", "direct_inbox_action_bar", "profile_header_container",
             "new_post_title", "action_bar_button_back")) addPage("$id over home", app(feed, home, node(id, header)))
@@ -223,6 +233,8 @@ class RealPagesTest {
             addPage("sheet over ${positive.name}", positive.page.beside(sheet))
             addPage("conversation over ${positive.name}", positive.page.beside(thread))
         }
+        addPage("menu of feeds", menu(2), INSTAGRAM_SUGGESTED)
+        addPage("another menu", menu(3))
     }
 
     private fun MutableList<Fixture>.youtube() {
@@ -266,6 +278,22 @@ class RealPagesTest {
         for (app in SocialApp.TIKTOK.packages) {
             for (id in listOf("view_pager_layout_wrapper", "view_rootview"))
                 addPage("$app $id", screen(app, host(video.copy(viewId = id), top, search, tabs)), TIKTOK_FEED)
+            // As in captures from 43.1.4 to 47.7.3: the clickable tab is around its name.
+            fun row(names: List<String>, on: Int) = top.copy(children = listOf(node(null, top.bounds, type = LINEAR, children = names.mapIndexed { i, name ->
+                val box = Bounds(147 + i * 200, 132, 347 + i * 200, 284)
+                node(null, box, node(null, box, label = name, selected = i == on), selected = i == on, clickable = true)
+            }.toTypedArray())))
+            val home = tabs.copy(children = tabs.children.mapIndexed { i, tab -> tab.copy(selected = i == 0) })
+            for (names in listOf(listOf("Following", "For You"), listOf("Communauté", "Suivis", "Boutique", "Pour toi"))) {
+                addPage("$app for you ${names.size}", screen(app, host(video, row(names, names.lastIndex), search, home)), TIKTOK_FEED, TIKTOK_SUGGESTED)
+                addPage("$app following ${names.size}", screen(app, host(video, row(names, names.lastIndex - 1), search, home)), TIKTOK_FEED)
+            }
+            addPage("$app friends", screen(app, host(video, row(listOf("Friends"), 0), search, home)), TIKTOK_FEED)
+            addPage("$app second tab", screen(app, host(video, row(listOf("Following", "For You"), 1),
+                tabs.copy(children = tabs.children.mapIndexed { i, tab -> tab.copy(selected = i == 1) }))), TIKTOK_FEED)
+            val live = "com.ss.android.ugc.aweme.live.LivePlayActivity"
+            addPage("$app live", screen(app, node(null, PHONE), windowClass = live), TIKTOK_LIVE)
+            addPage("$app inbox after live", screen(app, host(node("l7b", row(248, 2208), type = RECYCLER), tabs), windowClass = live))
             addPage("$app without top tabs", screen(app, host(video, tabs)), TIKTOK_FEED)
             val tall = tabs.copy(bounds = row(1950, 2400), children = tabs.children.map {
                 it.copy(bounds = it.bounds.copy(top = 1950, bottom = 2400))
@@ -294,6 +322,17 @@ class RealPagesTest {
         for (top in listOf(201, 2150))
             addPage("reels tabs at $top", screen(FACEBOOK, reels, seek, header, *tabs(1, top)), FACEBOOK_REELS)
         addPage("photo", screen(FACEBOOK, reels))
+        // As on 587 and 588.
+        fun named(selected: Int, top: Int, vararg names: String) = names.mapIndexed { i, name ->
+            node(hidden, Bounds(i * 180, top, i * 180 + 180, top + 121), type = "android.app.ActionBar\$Tab", selected = i == selected, label = "$name, tab ${i + 1} of 6")
+        }.toTypedArray()
+        val names = arrayOf("Home", "Reels", "Friends", "Marketplace", "Notifications", "Menu")
+        for (top in listOf(201, 2216)) {
+            addPage("588 home $top", screen(FACEBOOK, list, header, *named(0, top, *names)), FACEBOOK_FEED)
+            addPage("588 reels $top", screen(FACEBOOK, reels, seek, header, *named(1, top, *names)), FACEBOOK_REELS)
+            addPage("588 marketplace $top", screen(FACEBOOK, node(null, row(201, 2200), type = RECYCLER, scrollable = true), header, *named(3, top, *names)), FACEBOOK_MARKETPLACE)
+            addPage("588 notifications $top", screen(FACEBOOK, list, header, *named(4, top, *names)))
+        }
         val mirrored = tabs(5, 2200).mapIndexed { i, tab -> tab.copy(bounds = Bounds(900 - i * 180, 2200, 1080 - i * 180, 2400)) }
         addPage("notifications on left", screen(FACEBOOK, header, list, node(null, row(2200, 2400), *mirrored.toTypedArray())))
         addPage("single video", screen(FACEBOOK, node(null, PHONE, type = BUTTON), seek))
@@ -330,6 +369,27 @@ class RealPagesTest {
             "lego_modal_container", "draggable_sheet")
     }
 
+    /** Pages for which the generated screens below have nothing. */
+    private fun MutableList<Fixture>.newPages() {
+        val snapchat = "com.snapchat.android"
+        val subscribe = "context_chrome_header/chrome_subscribe_button"
+        fun story(vararg extra: ScreenNode) = screen(snapchat, node("opera_viewer", PHONE, *extra))
+        addPage("public story", story(node(subscribe, Bounds(743, 120, 900, 200))), SNAPCHAT_DISCOVER)
+        addPage("friend's story beside a public one", story(node(subscribe, Bounds(1823, 120, 1980, 200)), node(subscribe, Bounds(-1417, 120, -1260, 200))))
+        addPage("public story with a reply", story(node(subscribe, Bounds(743, 120, 900, 200)), node(null, row(2200, 2330), type = EDIT_TEXT)))
+        val map = node("map_screen_features", row(0, 2200), node("map_search_bar", row(100, 200)))
+        val tab = node("ngs_map_icon_container", Bounds(0, 2200, 216, 2330))
+        addPage("map", screen(snapchat, map, tab), SNAPCHAT_MAP)
+        addPage("camera with the map's button", screen(snapchat, node("camera_page", row(0, 2200)), tab))
+        val pinterest = "com.pinterest"
+        val bar = node("bottom_nav_bar", row(2180, 2330), node("menu_search", Bounds(400, 2180, 680, 2330), selected = true))
+        val ideas = node(null, row(260, 2330), type = RECYCLER, scrollable = true)
+        val search = node("static_search_bar", row(120, 240))
+        addPage("ideas", screen(pinterest, ideas, search, bar), PINTEREST_EXPLORE)
+        for (id in listOf("fragment_search_typeahead", "fragment_search_content", "closeup_back_button"))
+            addPage("$id over ideas", screen(pinterest, ideas, search, bar, node(id, row(240, 2180))))
+    }
+
     private fun MutableList<Fixture>.otherApps() {
         for (app in listOf(SocialApp.SNAPCHAT, SocialApp.X, SocialApp.REDDIT, SocialApp.PINTEREST, SocialApp.THREADS)) {
             val pages = when (app) {
@@ -350,6 +410,7 @@ class RealPagesTest {
                         app == SocialApp.REDDIT && page == HOME -> listOf(REDDIT_HOME)
                         app == SocialApp.REDDIT && page == VIDEO_FEED -> listOf(REDDIT_VIDEOS)
                         app == SocialApp.PINTEREST && page == HOME -> listOf(PINTEREST_HOME)
+                        app == SocialApp.THREADS && page in listOf(HOME, LINKED_POST) -> listOf(THREADS_HOME)
                         else -> emptyList()
                     }
                     add(Fixture("$app $page $variant", OtherAppScreens.build(app, page, variant), expected.sorted()))

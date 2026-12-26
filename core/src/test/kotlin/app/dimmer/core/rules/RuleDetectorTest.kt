@@ -120,15 +120,16 @@ class RuleDetectorTest {
         assertEquals(TapTarget("following", BUTTON, pill), tap(button).tap)
         assertEquals("itself before the one around it", TapTarget("following", BUTTON, pill), tap(node("bar", row(100, 200), button, clickable = true)).tap)
 
-        val text = node("following", word)
+        val text = node("following", word, label = "Following")
         val inPill = node("bar", row(100, 200), node(null, pill, node(null, word, text), type = BUTTON, clickable = true), clickable = true)
-        assertEquals(TapTarget(null, BUTTON, pill), tap(inPill).tap)
+        assertEquals(TapTarget(null, BUTTON, pill, label = "Following"), tap(inPill).tap)
+        assertNull("nothing to know it by", tap(inPill.edit { it.copy(label = null) }).tap)
         assertEquals("not what is beside or in it", null, tap(node("bar", row(100, 200), node(null, pill, clickable = true), text)).tap)
         assertNull(tap(node("following", pill, node(null, word, clickable = true))).tap)
     }
 
     @Test fun `it never taps something huge`() {
-        val text = node("following", word)
+        val text = node("following", word, label = "Following")
         assertNull("a page", tap(node("page", PHONE, text, clickable = true)).tap)
         assertNull("just over a tenth", tap(node("bar", row(100, 341), text, clickable = true)).tap)
         assertEquals("a tenth", row(100, 340), tap(node("bar", row(100, 340), text, clickable = true)).tap?.bounds)

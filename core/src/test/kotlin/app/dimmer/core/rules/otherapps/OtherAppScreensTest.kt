@@ -2,6 +2,7 @@ package app.dimmer.core.rules.otherapps
 
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.*
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.SocialApp.*
 import app.dimmer.core.rules.RuleDetector
@@ -30,7 +31,7 @@ class OtherAppScreensTest {
                     }
                 }
                 val basis = if (variant == Variant.PHONE) case.basis else "assumption"
-                val actual = detector.detect(snapshot).map { it.section }.sorted()
+                val actual = detector.detect(snapshot).map { it.section }.filter { it.kind != SectionKind.BUTTON }.sorted()
                 if (expected.sorted() != actual) {
                     failures += "${case.app}/${case.page}/$variant ($basis) expected $expected, got $actual"
                 }
@@ -98,8 +99,8 @@ class OtherAppScreensTest {
         assumption(REDDIT, POSTING)
         assumption(REDDIT, IMAGE_PAGER)
 
-        evidence(THREADS, HOME) // L158: identical to LINKED_POST.
-        evidence(THREADS, LINKED_POST)
+        evidence(THREADS, HOME, THREADS_HOME) // L158: identical to LINKED_POST.
+        evidence(THREADS, LINKED_POST, THREADS_HOME)
         evidence(THREADS, MESSAGES)
         evidence(THREADS, SEARCH)
         evidence(THREADS, PROFILE)

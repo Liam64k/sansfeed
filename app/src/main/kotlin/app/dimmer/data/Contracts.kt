@@ -33,8 +33,11 @@ data class Stretch(
 interface UsageStore {
     /** Everything saved for the days from [firstDay] to [lastDay], both included. */
     fun use(firstDay: Long, lastDay: Long): Flow<List<Use>>
-    /** Saves all of them or none, each split at the midnights it crosses. */
-    suspend fun add(stretches: List<Stretch>)
+    /**
+     * Saves all of them or none, each split at the midnights it crosses. Apps for which [mayWrite] is false are left
+     * out. It is asked and acted on in one go, so a [clear] comes entirely before or after.
+     */
+    suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean = { true })
     suspend fun clear()
 
     companion object {

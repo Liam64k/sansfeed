@@ -79,7 +79,8 @@ class IndependentDecisionEngineTest {
         val action = candidates.minByOrNull { it.first }?.second ?: Action.None
         val video = input.detections.any { it.section.isShortVideo && config.sections[it.section] != SectionMode.BLOCK }
         val grey = config.greyscale == GreyscaleMode.WHOLE_APP ||
-            config.greyscale == GreyscaleMode.SHORT_VIDEOS && video && action !is Action.GoBack
+            config.greyscale == GreyscaleMode.SHORT_VIDEOS && video && action !is Action.GoBack &&
+            !(action is Action.Cover && action.areas.any { it.section.kind == SectionKind.SUGGESTED })
         return Decision(action, buttons, grey)
     }
 

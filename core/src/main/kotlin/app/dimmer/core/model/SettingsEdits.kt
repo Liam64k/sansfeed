@@ -15,7 +15,7 @@ data class SectionGroup(val displayName: String, val kind: SectionKind, val sect
             .groupBy {
                 it.kind to when {
                     it.kind == SectionKind.SUGGESTED -> SUGGESTED
-                    it.kind == SectionKind.BUTTON -> BUTTONS
+                    it.kind == SectionKind.BUTTON && it != Section.SNAPCHAT_MAP_BUTTON -> BUTTONS
                     it.isShortVideo -> SHORT_VIDEOS
                     else -> it.displayName
                 }

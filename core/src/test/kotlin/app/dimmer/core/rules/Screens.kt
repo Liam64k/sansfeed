@@ -1,6 +1,7 @@
 package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenNode
@@ -67,15 +68,19 @@ internal fun saved(name: String): ScreenSnapshot = Json.decodeFromString(
 
 internal val bundled = RuleSet.bundled()
 
-internal fun ScreenSnapshot.detect(): List<Detection> = RuleDetector(bundled).detect(this)
+/** Without the hidden buttons, which are found on nearly every page and have tests of their own. */
+internal fun ScreenSnapshot.detect(): List<Detection> =
+    detectAll().filter { it.section.kind != SectionKind.BUTTON }
+
+internal fun ScreenSnapshot.detectAll(): List<Detection> = RuleDetector(bundled).detect(this)
 
 internal fun ScreenSnapshot.sections(): List<Section> = detect().map { it.section }
 
 internal fun assertNothing(what: String, screen: ScreenSnapshot) = assertEquals(what, emptyList<Detection>(), screen.detect())
 
-/** Finds only [section], inside the window, without covering any element named in [usable]. */
+/** Finds only [section] among those of its kind, inside the window, without covering any element named in [usable]. */
 internal fun assertFinds(section: Section, screen: ScreenSnapshot, vararg usable: String): Detection {
-    val found = screen.detect()
+    val found = screen.detectAll().filter { it.section.kind == section.kind }
     assertEquals(listOf(section), found.map { it.section })
     val region = checkNotNull(found.single().region) { "$section has no region" }
     assertTrue("$region leaves ${screen.window}", region.left >= screen.window.left && region.top >= screen.window.top &&

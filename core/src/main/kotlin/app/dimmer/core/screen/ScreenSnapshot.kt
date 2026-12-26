@@ -50,7 +50,24 @@ data class ScreenSnapshot(
 @Serializable enum class Escape { GO_BACK, COVER, TAP }
 
 /** An element to press, described well enough to find it again. */
-data class TapTarget(val viewId: String?, val className: String?, val bounds: Bounds)
+data class TapTarget(
+    val viewId: String?,
+    val className: String?,
+    val bounds: Bounds,
+    val step: TapStep = TapStep.ONLY,
+    /** The accessibility label of the element itself or of one inside it. */
+    val label: String? = null,
+)
+
+/** Instagram's Following feed is a page behind a menu, which takes two taps. */
+@Serializable
+enum class TapStep {
+    ONLY,
+    /** Opens the menu. Going back from the page it leads to shows the suggested feed again, so this isn't repeated then. */
+    OPENS_MENU,
+    /** Only means anything right after [OPENS_MENU]. A menu that the user opened is theirs. */
+    IN_MENU,
+}
 
 /**
  * A section found on screen. [region] is the area to cover when [escape] is COVER, or when the other ways

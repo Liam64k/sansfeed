@@ -163,12 +163,12 @@ internal class AndroidPhone(
 
     override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
 
-    override fun tap(window: AppWindow, target: TapTarget): Boolean {
+    override fun find(window: AppWindow, target: TapTarget): (() -> Boolean)? {
         forgetWhatWasRead()
-        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return false
-        if (root.packageName?.toString() != window.packageName) return false
-        val found = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target) ?: return false
-        return found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
+        if (root.packageName?.toString() != window.packageName) return null
+        val found = TapSearch(SystemClock::elapsedRealtime).find(AndroidNode(root), target) ?: return null
+        return { found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
     }
 
     /**

@@ -24,6 +24,7 @@ class DefaultDecisionEngine : DecisionEngine {
             GreyscaleMode.WHOLE_APP -> true
             // Turning grey while already leaving would only flash. Blocked videos can't be watched, also under a cover.
             GreyscaleMode.SHORT_VIDEOS -> action !is Action.GoBack &&
+                (action as? Action.Cover)?.areas.orEmpty().none { it.section.kind == SectionKind.SUGGESTED } &&
                 input.detections.any { it.section.isShortVideo && !settings.blocks(it.section) }
         }
         return Decision(action, covers(blocked[SectionKind.BUTTON].orEmpty()), greyscale)
