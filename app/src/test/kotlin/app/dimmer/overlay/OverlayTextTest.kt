@@ -1,47 +1,21 @@
 package app.dimmer.overlay
 
-import app.dimmer.core.engine.Action
-import app.dimmer.core.engine.PauseReason
-import app.dimmer.core.engine.Target
 import app.dimmer.core.model.Section
-import app.dimmer.core.model.SocialApp
+import app.dimmer.core.model.SectionKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OverlayTextTest {
-    @Test fun `names the app or the section`() {
-        assertEquals("Instagram", OverlayText.name(Target.WholeApp(SocialApp.INSTAGRAM)))
-        assertEquals("Instagram", OverlayText.name(Target.PastLimit(SocialApp.INSTAGRAM, epochDay = 20_000)))
-        assertEquals("Reels", OverlayText.name(Target.Part(Section.INSTAGRAM_REELS)))
-    }
-
-    private fun pause(target: Target, reason: PauseReason) =
-        Action.ShowPause(target, reason, waitSeconds = 10, unlockMinutes = 30, grants = setOf(target))
-
-    @Test fun `the small line names a section's app, or the limit`() {
-        val instagram = Target.WholeApp(SocialApp.INSTAGRAM)
-        val limit = Target.PastLimit(SocialApp.INSTAGRAM, epochDay = 20_000)
-        assertEquals("Instagram", OverlayText.detail(pause(Target.Part(Section.INSTAGRAM_REELS), PauseReason.SECTION)))
-        assertEquals("Daily limit reached", OverlayText.detail(pause(limit, PauseReason.DAILY_LIMIT)))
-        assertNull(OverlayText.detail(pause(instagram, PauseReason.OPENING)))
-    }
-
-    @Test fun `a waiting section is paused, not blocked`() =
-        assertEquals("Home feed paused", OverlayText.paused(Section.INSTAGRAM_FEED))
-
-    @Test fun `uses the agreed words`() {
-        assertEquals("Not now", OverlayText.NOT_NOW)
-        assertEquals("Daily limit reached", OverlayText.LIMIT_REACHED)
+    @Test fun `a page or a suggested feed is blocked`() {
         assertEquals("Reels blocked", OverlayText.blocked(Section.INSTAGRAM_REELS))
         assertEquals("Stories blocked", OverlayText.blocked(Section.INSTAGRAM_STORIES))
-        assertEquals("Home feed blocked", OverlayText.blocked(Section.INSTAGRAM_FEED))
+        assertEquals("Suggested feed blocked", OverlayText.blocked(Section.INSTAGRAM_SUGGESTED))
     }
 
-    @Test fun `reads the countdown as words`() {
-        assertEquals("Wait 10 seconds", OverlayText.wait(10))
-        assertEquals("7 seconds left", OverlayText.timeLeft(7))
-        assertEquals("1 second left", OverlayText.timeLeft(1))
-        assertEquals("You can open Reels", OverlayText.waitOver("Reels"))
+    @Test fun `a button is hidden`() {
+        assertEquals("Reels button hidden", OverlayText.blocked(Section.INSTAGRAM_REELS_BUTTON))
+        for (section in Section.entries) {
+            assertEquals(section.name, section.kind == SectionKind.BUTTON, OverlayText.blocked(section).endsWith(" hidden"))
+        }
     }
 }

@@ -1,0 +1,80 @@
+package app.dimmer.service
+
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.TapTarget
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TapSearchTest {
+    private val place = Bounds(540, 100, 1080, 200)
+
+    private open class Node(
+        override val resourceName: String? = null,
+        override val bounds: Bounds = Bounds(0, 0, 10, 10),
+        private val children: List<Node?> = emptyList(),
+        override val clickable: Boolean = true,
+        override val visible: Boolean = true,
+        override val className: String? = "android.widget.TextView",
+    ) : UiNode {
+        override val label: String? = null
+        override val editable = false
+        override val selected = false
+        override val scrollable = false
+        override val childCount get() = children.size
+        override fun child(index: Int): Node? = children[index]
+    }
+
+    private var now = 0L
+    private val target = TapTarget("following_tab", "android.widget.TextView", place)
+    private fun tab(clickable: Boolean = true, visible: Boolean = true, name: String? = "$INSTAGRAM:id/following_tab", bounds: Bounds = place, className: String? = "android.widget.TextView") =
+        Node(name, bounds, clickable = clickable, visible = visible, className = className)
+    private fun find(top: Node, target: TapTarget = this.target) = TapSearch { now }.find(top, target)
+    private fun page(vararg nodes: Node?, visible: Boolean = true) = Node("root", SCREEN, listOf(Node(), Node(children = nodes.toList())), visible = visible)
+
+    @Test fun `the same element is found, however deep and next to missing ones`() {
+        val tab = tab()
+        assertSame(tab, find(page(null, Node(), tab)))
+        assertSame(tab, find(tab))
+    }
+
+    @Test fun `one without a name is found by its class and place`() {
+        val tab = tab(name = null)
+        assertSame(tab, find(page(tab(), tab), target.copy(viewId = null)))
+        assertNull(find(page(tab()), target.copy(viewId = null)))
+    }
+
+    @Test fun `anything that differs is left alone`() {
+        val others = mapOf(
+            "moved" to tab(bounds = place.copy(top = 101)),
+            "another name" to tab(name = "$INSTAGRAM:id/for_you_tab"),
+            "another class" to tab(className = "android.widget.Button"),
+            "takes no press" to tab(clickable = false),
+            "invisible" to tab(visible = false),
+        )
+        for ((what, other) in others) assertNull(what, find(page(other)))
+        assertNull(find(page()))
+    }
+
+    @Test fun `what is inside something invisible can't be pressed`() {
+        assertNull(find(page(tab(), visible = false)))
+    }
+
+    @Test fun `a slow app or an endless page ends the search`() {
+        var asked = 0
+        val slow = object : Node("root", SCREEN) {
+            override val childCount get() = 500
+            override fun child(index: Int): Node { asked++; now += 100; return Node() }
+        }
+        assertNull(find(slow))
+        assertTrue("$now ms", now <= 1_600)
+        val endless = object : Node("root", SCREEN) {
+            override val childCount = 100_000
+            override fun child(index: Int): Node { asked++; return Node() }
+        }
+        asked = 0
+        assertNull(find(endless))
+        assertTrue("$asked", asked <= 3_001)
+    }
+}

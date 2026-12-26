@@ -1,12 +1,17 @@
 package app.dimmer.service
 
+import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
+import app.dimmer.core.model.Schedules
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.model.Weekday
+import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.TapTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -14,72 +19,122 @@ import kotlin.random.Random
 /** Thousands of random events in odd orders. The rules that must always hold are checked after each one. */
 class RandomUseTest {
 
-    @Test fun `nothing lands on the wrong app, whatever happens`() = repeat(150) { seed -> run(seed) }
-
-    private fun run(seed: Int) {
-        val random = Random(seed)
-        val base = blocked(Section.INSTAGRAM_REELS).let {
-            it.copy(sections = it.sections + (Section.INSTAGRAM_EXPLORE to SectionMode.WAIT), waitBeforeOpening = random.nextBoolean(),
-                unlockMinutes = 5, greyscale = GreyscaleMode.entries.random(random), dailyLimitMinutes = 15)
+    @Test fun `nothing lands on the wrong app or page, whatever happens`() {
+        var backs = 0
+        var taps = 0
+        var covers = 0
+        repeat(300) { seed ->
+            val h = run(seed)
+            backs += h.phone.backs
+            taps += h.phone.taps
+            covers += h.cover.log.size
         }
-        val h = Harness(base).start()
-        val removed = h.settings.value.copy(apps = emptyMap())
-        val added = h.settings.value
+        println("RANDOM $backs times Back, $taps taps, $covers changes of covers")
+        assertTrue("It must really do something: $backs, $taps, $covers", backs > 100 && taps > 100 && covers > 500)
+    }
+
+    private val choices = listOf(
+        Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.INSTAGRAM_EXPLORE, Section.INSTAGRAM_FEED,
+        Section.INSTAGRAM_SUGGESTED, Section.INSTAGRAM_REELS_BUTTON,
+    )
+
+    private fun <T> Random.some(of: List<T>) = of.filter { nextBoolean() }
+
+    private fun Random.settings() =
+        AppSettings(some(choices).associateWith { SectionMode.BLOCK }, GreyscaleMode.entries.random(this))
+
+    private fun Random.schedule(id: Int): Schedule {
+        val start = 12 * 60 + nextInt(-10, 40)
+        return Schedule(id, some(Weekday.entries).toSet(), start, start + nextInt(1, 20), sections = some(choices).toSet(),
+            greyscale = nextBoolean(), enabled = nextInt(4) > 0)
+    }
+
+    private fun run(seed: Int): Harness {
+        val random = Random(seed)
+        val h = Harness(random.settings()).start()
         var inFront = 0L
-        fun mayAct() = h.phone.usable && h.phone.call != CallState.RINGING &&
-            h.phone.windows.any { it.packageName == INSTAGRAM && !it.pictureInPicture && it.focused }
+
+        fun blockedNow(section: Section): Boolean {
+            val all = h.settings.value
+            val normal = all.apps[SocialApp.INSTAGRAM] ?: return false
+            return all.enabled && Schedules.effective(all.schedules, SocialApp.INSTAGRAM, normal, h.clock.now()).settings.blocks(section)
+        }
+        fun mayAct() = h.phone.usable && !h.phone.ringing && h.phone.windows.none { it.kind == WindowKind.KEYBOARD } &&
+            h.phone.windows.any { it.packageName == INSTAGRAM && it.focused }
+
         h.phone.onBack = {
             assertTrue("Back outside the app, seed $seed", mayAct())
-            assertNull("Back into Dimmer's own pause, seed $seed", h.pause.showing)
+            assertTrue("Back from ${h.phone.sections}, seed $seed",
+                h.phone.sections.any { it.escape == Escape.GO_BACK && blockedNow(it.section) })
+            when (random.nextInt(4)) {
+                0 -> h.show()
+                1 -> h.phone.windows = listOf(app(LAUNCHER))
+            }
         }
-        val waits = listOf(1L, 20, 90, 160, 400, 900, 2_500, 20_000, 70_000)
+        h.phone.onTap = { target: TapTarget ->
+            assertTrue("Tap outside the app, seed $seed", mayAct())
+            assertTrue("Tap on ${h.phone.sections}, seed $seed",
+                h.phone.sections.any { it.escape == Escape.TAP && it.tap == target && blockedNow(it.section) })
+            when (random.nextInt(4)) {
+                0 -> h.show()
+                1 -> h.show(SUGGESTED.copy(tap = FOLLOWING_ROW))
+                2 -> h.show(FEED)
+            }
+        }
+        val pages = listOf(
+            listOf(REELS), listOf(REELS_NO_REGION), listOf(EXPLORE), listOf(FEED, SUGGESTED), listOf(FEED, SUGGESTED),
+            listOf(SUGGESTED.copy(tap = MENU)), listOf(SUGGESTED.copy(tap = null)), listOf(FEED), listOf(FEED, STORY), emptyList(),
+        )
+        val waits = listOf(1L, 20, 90, 160, 400, 900, 900, 2_500, 20_000, 70_000)
         repeat(250) {
-            when (random.nextInt(18)) {
-                0, 1, 2 -> h.windows(app(INSTAGRAM))
-                3 -> h.windows(app(LAUNCHER))
-                4 -> h.windows(app(DIALER))
-                5 -> h.windows(shade(), app(INSTAGRAM, focused = false))
-                6 -> h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
-                7 -> h.windows(app(INSTAGRAM, layer = 2, id = random.nextInt(5)))
-                8 -> h.windows()
-                9 -> h.windows(app(INSTAGRAM), keyboard())
-                10, 11 -> h.show(listOf(REELS, REELS_NO_REGION).random(random))
-                12 -> h.show(EXPLORE)
-                13 -> h.show()
-                14 -> if (h.pause.showing != null) when (random.nextInt(3)) {
-                    0 -> h.pause.tapOpen()
-                    1 -> h.pause.tapNotNow()
-                    else -> h.pause.startNotNow()
+            when (random.nextInt(24)) {
+                0, 1, 2, 3 -> h.windows(app(INSTAGRAM))
+                4 -> h.windows(app(LAUNCHER))
+                5 -> h.windows(app(DIALER))
+                6 -> h.windows(shade(), app(INSTAGRAM, focused = false))
+                7 -> h.windows(app(INSTAGRAM, TOP_HALF, focused = false), app(CHROME, BOTTOM_HALF, layer = 2))
+                8 -> h.windows(app(INSTAGRAM, layer = 2, id = random.nextInt(5)))
+                9 -> h.windows()
+                10 -> h.windows(app(INSTAGRAM), keyboard())
+                in 11..17 -> {
+                    val page = pages.random(random)
+                    h.show(*(if (random.nextBoolean()) page + REELS_BUTTON else page).toTypedArray())
                 }
-                15 -> { h.phone.usable = random.nextBoolean(); h.session.onWindows() }
-                16 -> { h.phone.call = CallState.entries.random(random); h.session.onClockOrCallChanged() }
-                17 -> h.settings.value = if (random.nextInt(3) == 0) removed else added
+                18 -> { h.phone.usable = random.nextInt(4) > 0; h.session.onWindows() }
+                19 -> { h.phone.ringing = random.nextInt(3) == 0; h.session.onClockOrCallChanged() }
+                20 -> {
+                    val app = if (random.nextInt(4) == 0) emptyMap() else mapOf(SocialApp.INSTAGRAM to random.settings())
+                    h.settings.value = h.settings.value.copy(apps = app, enabled = random.nextInt(6) > 0)
+                }
+                21 -> h.settings.value = h.settings.value.copy(schedules = List(random.nextInt(3)) { random.schedule(it) })
+                22 -> { h.clock.wallOffset += random.nextLong(-30 * MINUTE, 30 * MINUTE); h.session.onClockOrCallChanged() }
+                23 -> h.session.onScreenChanged()
             }
             h.phone.complete = random.nextInt(5) > 0
             h.phone.readable = random.nextInt(8) > 0
-            val wait = waits.random(random)
+            h.phone.hasGaps = random.nextInt(8) == 0
             h.pass(0)
-            val here = h.phone.usable && h.settings.value.apps.isNotEmpty() && h.phone.windows.any { it.packageName == INSTAGRAM }
+            // Back can have closed the app just now, which Android then reports.
+            h.session.onWindows()
+            val isOn = h.settings.value.apps.isNotEmpty() && h.settings.value.enabled
+            val here = h.phone.usable && isOn && h.phone.windows.any { it.packageName == INSTAGRAM }
             // With no windows at all or only the shade, the last visit still stands.
-            val left = !h.phone.usable || h.settings.value.apps.isEmpty() || h.phone.windows.isNotEmpty() && !here
-            if (left || h.phone.call == CallState.RINGING) {
-                assertNull("Pause after leaving, seed $seed", h.pause.showing)
-                assertTrue("Cover after leaving, seed $seed", h.cover.areas.isEmpty())
-            }
+            val left = !h.phone.usable || !isOn || h.phone.windows.isNotEmpty() && !here
+            if (left || h.phone.ringing) assertTrue("Cover after leaving, seed $seed", h.cover.areas.isEmpty())
             if (left) assertFalse("Grey after leaving, seed $seed", h.grey.on)
+            for (area in h.cover.areas) assertTrue("${area.section} is covered but allowed, seed $seed", blockedNow(area.section))
+            val wait = waits.random(random)
             if (here) inFront += wait
-            h.pass(wait)
-            h.pause.finishNotNow()
+            if (random.nextBoolean() && wait <= 2_500) h.play(wait) else h.pass(wait)
         }
-        h.settings.value = added
         h.phone.usable = true
         h.windows(app(LAUNCHER)); h.pass(1_000)
-        val counted = h.usage.saved.value.filterKeys { it.first == SocialApp.INSTAGRAM }.values.sum()
-        assertTrue("Counted $counted of $inFront, seed $seed", counted <= inFront)
-        val backs = h.phone.backs
+        assertTrue("Counted ${h.usage.total()} of $inFront, seed $seed", h.usage.total() <= inFront)
+        assertTrue(h.cover.areas.isEmpty())
+        val done = h.phone.backs + h.phone.tapsTried.size
         h.pass(600_000)
-        assertEquals(backs, h.phone.backs)
-        assertFalse("Back while the pause still had the focus, seed $seed", "lost back" in h.phone.log)
+        assertEquals(done, h.phone.backs + h.phone.tapsTried.size)
         h.session.stop(); h.pass(0)
+        return h
     }
 }

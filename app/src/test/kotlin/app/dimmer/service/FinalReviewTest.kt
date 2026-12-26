@@ -1,26 +1,15 @@
 package app.dimmer.service
 
-import app.dimmer.core.engine.PauseReason
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.SectionMode
-import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.ScreenNode
-import app.dimmer.core.screen.Escape
-import app.dimmer.data.UsageStore
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -28,7 +17,8 @@ import kotlin.random.Random
 /** Findings of the last review rounds. Each test states what should happen. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FinalReviewTest {
-    private val opening = AppSettings(waitBeforeOpening = true)
+    private val grey = AppSettings(greyscale = GreyscaleMode.WHOLE_APP)
+    private val explore = blocked(Section.INSTAGRAM_EXPLORE)
 
     private fun beforeReels() = Harness(blocked(INSTAGRAM_REELS)).start().apply {
         open()
@@ -36,45 +26,26 @@ class FinalReviewTest {
         assertTrue(phone.reads.isNotEmpty())
     }
 
-    @Test fun storageCompletionChecksTheForegroundBeforeOpeningAPause() {
-        with(Harness(opening).start()) {
-            usage.slow = 800
-            open()
-            pass(400) // After the settled look, before either usage query returns.
-            phone.windows = listOf(app(DIALER))
-            pass(500)
-            assertEquals(0, pause.shown)
-        }
-    }
-
-    @Test fun missedExitDoesNotLeaveAPauseAcrossOtherApps() {
-        with(Harness(opening).start()) {
-            open()
-            pass(2000)
-            assertNotNull(pause.showing)
+    @Test fun `an exit that Android never reports doesn't leave a cover on other apps`() {
+        with(Harness(explore).start()) {
+            phone.sections = listOf(EXPLORE)
+            open(); pass(2_000)
+            assertTrue(cover.areas.isNotEmpty())
             phone.windows = listOf(app(LAUNCHER))
-            pass(5000)
-            assertNull(pause.showing)
+            pass(7_000)
+            assertTrue(cover.areas.isEmpty())
         }
     }
 
-    @Test fun persistentEmptyWindowListCannotKeepAFullScreenPause() {
-        with(Harness(opening).start()) {
-            open()
-            assertNotNull(pause.showing)
+    @Test fun `an empty list of windows can't keep a cover up`() {
+        with(Harness(explore).start()) {
+            phone.sections = listOf(EXPLORE)
+            open(); pass(2_000)
+            assertTrue(cover.areas.isNotEmpty())
             windows()
-            pass(10000)
-            assertNull(pause.showing)
-        }
-    }
-
-    @Test fun homeIsCancelledIfAnotherAppWinsFocusDuringNotNow() {
-        with(Harness(opening).start()) {
-            open()
-            pause.startNotNow()
-            phone.windowsWhenFresh = listOf(app(DIALER, layer = 2), app(INSTAGRAM, focused = false))
-            pause.finishNotNow()
-            assertEquals(0, phone.homes)
+            assertTrue(cover.areas.isEmpty())
+            pass(10_000)
+            assertTrue(cover.areas.isEmpty())
         }
     }
 
@@ -88,78 +59,13 @@ class FinalReviewTest {
     }
 
     @Test fun lateWindowNotificationCannotRestartListeningAfterStop() {
-        with(Harness(opening).start()) {
+        with(Harness(explore).start()) {
             open()
             session.stop()
             session.onWindows(fresh = true)
             pass(0)
             assertEquals(Listening.NOTHING, phone.level)
         }
-    }
-
-    /** Nobody touches the phone while waiting, so a phone set to 30 seconds switches its screen off. */
-    @Test fun `a 60 second wait can be finished on a phone whose screen goes off after 30 seconds`() {
-        val h = Harness(AppSettings(waitBeforeOpening = true, waitSeconds = 60)).start()
-        h.open()
-        var longest = 0L
-        repeat(10) {
-            assertNotNull(h.pause.showing)
-            h.pass(30_000)
-            longest = maxOf(longest, h.now() - h.pause.countdownStart)
-            h.phone.usable = false; h.session.onWindows(fresh = true); h.pass(2_000)
-            h.phone.usable = true; h.session.onWindows(fresh = true); h.pass(300)
-        }
-        assertTrue("Watched the pause for 5 minutes, the countdown never got past ${longest / 1000} s", longest >= 60_000)
-    }
-
-    /** The viewer closes by itself when the last story ends, if it keeps running under the pause. */
-    @Test fun `a story shorter than the wait can still be opened`() {
-        val story = Detection(Section.INSTAGRAM_STORIES, Escape.GO_BACK, VIDEO)
-        val h = Harness(waiting(Section.INSTAGRAM_STORIES).copy(waitSeconds = 10)).start()
-        h.open(); h.pass(5_000)
-        var longest = 0L
-        repeat(5) {
-            h.show(story); h.play(5_000)
-            assertNotNull(h.pause.showing)
-            longest = maxOf(longest, h.now() - h.pause.countdownStart)
-            h.show(); h.play(3_000)
-            if (h.pause.showing != null) longest = maxOf(longest, h.now() - h.pause.countdownStart)
-        }
-        assertTrue("Five tries, the countdown never got past ${longest / 1000} s", longest >= 10_000)
-    }
-
-    /** Android 13 and later ask about notifications the first time most apps open, which is under the opening pause. */
-    @Test fun `answering a permission question doesn't restart the wait`() {
-        val h = Harness(AppSettings(waitBeforeOpening = true, waitSeconds = 60)).start()
-        h.open(); h.pass(50_000)
-        h.windows(app("com.google.android.permissioncontroller", layer = 2), app(INSTAGRAM, focused = false)); h.pass(3_000)
-        h.open()
-        assertEquals("One countdown", 1, h.pause.shown)
-    }
-
-    @Test fun `after Open no opening pause returns before the promised time`() = repeat(60) { seed ->
-        val random = Random(seed)
-        val h = Harness(AppSettings(waitBeforeOpening = true, unlockMinutes = 5)).start()
-        h.unlocks.slow = listOf(0L, 700, 20_000).random(random)
-        h.open(); h.pass(10_000); h.pause.tapOpen()
-        val end = h.now() + 5 * MINUTE
-        while (h.now() < end - 3_000) {
-            when (random.nextInt(8)) {
-                0, 1 -> h.open()
-                2 -> h.windows(app(LAUNCHER))
-                3 -> h.windows(shade(), app(INSTAGRAM, focused = false))
-                4 -> h.windows()
-                5 -> { h.phone.usable = random.nextBoolean(); h.session.onWindows() }
-                6 -> { h.clock.wallOffset += random.nextLong(-90 * MINUTE, 90 * MINUTE); h.session.onClockOrCallChanged() }
-                7 -> h.windows(app(INSTAGRAM, TOP_HALF, focused = random.nextBoolean()), keyboard())
-            }
-            h.pass(random.nextLong(1, 2_500))
-            assertNull("Seed $seed, ${end - h.now()} ms early", h.pause.showing)
-        }
-        h.phone.usable = true
-        // The fake store counts the length from after its delay. The real one counts from the call.
-        h.open(); h.pass(5_000 + h.unlocks.slow)
-        assertEquals("Seed $seed", PauseReason.OPENING, h.pause.showing?.reason)
     }
 
     @Test fun `time used is exactly the time in front, across midnight and quick switching`() = repeat(60) { seed ->
@@ -175,47 +81,18 @@ class FinalReviewTest {
             if (here) expected += time
         }
         h.open(LAUNCHER); h.pass(3_000_000)
-        val counted = h.usage.saved.value.filterKeys { it.first == SocialApp.INSTAGRAM }.values.sum()
-        assertEquals("Seed $seed", expected, counted)
+        assertEquals("Seed $seed", expected, h.usage.total())
     }
 
-    @Test fun `when Android can't say what is in front for long, everything goes, and comes back with the app`() {
-        with(Harness(opening.copy(greyscale = GreyscaleMode.WHOLE_APP)).start()) {
+    @Test fun `when Android can't say what is in front for long, grey goes, and comes back with the app`() {
+        with(Harness(grey).start()) {
             open(); pass(3_000)
             windows(); pass(1_900)
-            assertNotNull(pause.showing)
+            assertTrue(this.grey.on)
             pass(200)
-            assertNull(pause.showing)
-            assertFalse(grey.on)
+            assertFalse(this.grey.on)
             open()
-            assertNotNull(pause.showing)
-            assertTrue(grey.on)
-            assertEquals("The wait carries on", 1, pause.shown)
-        }
-    }
-
-    @Test fun `Home waits for Android to report the focus`() {
-        with(Harness(opening).start()) {
-            open()
-            phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false))
-            pause.tapNotNow(); pass(300)
-            assertEquals(0, phone.homes)
-            assertNull(pause.showing)
-            phone.windowsWhenFresh = null
-            pass(200)
-            assertEquals(1, phone.homes)
-        }
-    }
-
-    @Test fun `without the focus Home isn't pressed and the pause returns`() {
-        with(Harness(opening).start()) {
-            open()
-            phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false), app(CHROME, TOP_HALF, layer = 2, focused = false))
-            pause.tapNotNow(); pass(1_500)
-            assertEquals(0, phone.homes)
-            phone.windowsWhenFresh = null
-            open(); pass(500)
-            assertNotNull(pause.showing)
+            assertTrue(this.grey.on)
         }
     }
 
@@ -275,64 +152,11 @@ class FinalReviewTest {
         }
     }
 
-    @Test fun oldQueuedUnlockCannotSurviveRemovalAndUndo() {
-        with(Harness(opening).start()) {
-            open()
-            pass(11000)
-            usage.slow = 2000
-            usage.saved.value = mapOf((SocialApp.INSTAGRAM to clock.epochDay()) to 1L)
-            pass(0) // Hold the queue in a usage query ahead of the grant.
-            pause.tapOpen()
-            pass(0)
-            val before = settings.value
-            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
-            settings.value = before.copy(apps = emptyMap())
-            pass(0)
-            runBlocking { unlocks.revoke(SocialApp.INSTAGRAM) }
-            settings.value = before
-            pass(3000)
-            assertTrue(unlocks.unlocks.value.isEmpty())
-        }
-    }
-
-    @Test fun stoppedServiceDoesNotDrainObsoleteVisitQueriesAheadOfWrites() {
-        val h = Harness()
-        val dispatcher = StandardTestDispatcher(h.scheduler)
-        val lasting = CoroutineScope(dispatcher)
-        val session = CoroutineScope(dispatcher)
-        val queue = SaveQueue(lasting)
-        var queries = 0
-        val store = object : UsageStore by h.usage {
-            override suspend fun usedMillis(app: SocialApp, epochDay: Long): Long {
-                queries++
-                return h.usage.usedMillis(app, epochDay)
-            }
-        }
-        val meter = UsageMeter(store, queue, session, h.clock, { true }, {})
-        try {
-            h.usage.slow = 1000
-            repeat(20) {
-                meter.open(SocialApp.INSTAGRAM)
-                h.pass(0)
-                meter.close()
-            }
-            assertEquals(1, queries)
-            session.cancel()
-            queue.close()
-            h.pass(5000)
-            assertEquals("Only the already running query should finish", 1, queries)
-        } finally {
-            lasting.cancel()
-            session.cancel()
-            h.pass(0)
-        }
-    }
-
     @Test fun `every clean-up step runs even if one fails`() {
-        val h = Harness(opening.copy(greyscale = GreyscaleMode.WHOLE_APP)).start()
+        val h = Harness(grey).start()
         h.open(); h.pass(3_000)
         assertTrue(h.grey.on)
-        h.pause.failsToHide = true
+        h.cover.failsToHide = true
         h.session.stop(); h.pass(0)
         assertFalse(h.grey.on)
         assertEquals(Listening.NOTHING, h.phone.level)
@@ -428,62 +252,6 @@ class FinalReviewTest {
         assertTrue(h.grey.on)
     }
 
-    @Test fun `Not now on a section that waits covers it, and the cover opens its pause again`() {
-        val h = Harness(waiting(Section.INSTAGRAM_EXPLORE)).start()
-        h.open(); h.pass(3_000)
-        h.show(EXPLORE); h.pass(1_000)
-        assertNotNull(h.pause.showing)
-        h.pause.tapNotNow(); h.play(2_000)
-        assertTrue(h.cover.areas.single().waiting)
-        assertNull(h.pause.showing)
-        h.cover.onOpen(Section.INSTAGRAM_EXPLORE); h.pass(500)
-        assertNotNull(h.pause.showing)
-        assertTrue(h.cover.areas.isEmpty())
-        h.pass(10_000); h.pause.tapOpen(); h.play(2_000)
-        assertTrue(h.cover.areas.isEmpty())
-        val late = h.cover.onOpen
-        h.open(LAUNCHER); late(Section.INSTAGRAM_EXPLORE); h.pass(1_000)
-        assertNull(h.pause.showing)
-    }
-
-    @Test fun `a blocked section's cover doesn't offer to open it`() {
-        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
-        h.open(); h.pass(3_000)
-        h.show(EXPLORE); h.pass(1_000)
-        assertFalse(h.cover.areas.single().waiting)
-    }
-
-    @Test fun `the pause has not been hidden again when Home is pressed, so the sound comes back after it`() {
-        val h = Harness(opening).start()
-        h.open()
-        val hides = h.pause.hides
-        h.phone.onHome = { assertEquals(hides + 1, h.pause.hides) }
-        h.pause.tapNotNow()
-        assertEquals(1, h.phone.homes)
-    }
-
-    @Test fun `a refused pause is tried again when something in front changes`() {
-        val h = Harness(opening).start()
-        h.open(); h.pass(1_000)
-        h.pause.hide(); h.pass(30_000)
-        assertNull(h.pause.showing)
-        h.windows(shade(), app(INSTAGRAM, focused = false)); h.open()
-        assertNotNull(h.pause.showing)
-    }
-
-    @Test fun `after a call that cut off Not now, the pause returns and nothing is pressed`() {
-        val h = Harness(opening).start()
-        h.open()
-        h.phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false))
-        h.pause.tapNotNow(); h.pass(50)
-        h.phone.call = CallState.RINGING; h.session.onClockOrCallChanged(); h.pass(5_000)
-        assertNull(h.pause.showing)
-        h.phone.windowsWhenFresh = null
-        h.phone.call = CallState.NONE; h.pass(1_500)
-        assertNotNull(h.pause.showing)
-        assertEquals(0, h.phone.homes)
-    }
-
     private val popUp = app(CHROME, Bounds(500, 1200, 1060, 2100), layer = 2, focused = false)
 
     @Test fun `with a small pop-up window over the app, everything works as usual`() {
@@ -494,12 +262,6 @@ class FinalReviewTest {
         assertEquals(1, h.phone.backs)
         h.open(LAUNCHER); h.pass(0)
         assertEquals(6_000, h.usage.on("2026-03-10"))
-
-        val waits = Harness(opening).start()
-        waits.windows(app(INSTAGRAM), popUp)
-        assertNotNull(waits.pause.showing)
-        waits.pause.tapNotNow()
-        assertEquals(1, waits.phone.homes)
     }
 
     @Test fun `while the pop-up window is being used, nothing is pressed and it isn't covered`() {
@@ -515,14 +277,12 @@ class FinalReviewTest {
     }
 
     @Test fun `a full-screen window over the app means it isn't in use, whatever has the focus`() {
-        val h = Harness(blocked(INSTAGRAM_REELS).copy(waitBeforeOpening = true)).start()
-        h.open()
-        assertNotNull(h.pause.showing)
+        val h = Harness(blocked(INSTAGRAM_REELS)).start()
+        h.open(); h.pass(3_000)
         h.windows(app(INSTAGRAM), app(DIALER, layer = 2, focused = false))
         h.show(REELS); h.play(3_000)
-        assertNull(h.pause.showing)
         assertTrue(h.cover.areas.isEmpty())
-        assertEquals(0, h.phone.backs + h.phone.homes)
+        assertEquals(0, h.phone.backs)
     }
 
     @Test fun `a cover makes way when a pop-up in use overlaps only a corner of it`() {
@@ -583,18 +343,6 @@ class FinalReviewTest {
         h.phone.screen = ScreenNode(children = List(40) { ScreenNode() })
         h.phone.sections = listOf(REELS); h.pass(6_000)
         assertTrue(h.cover.areas.isNotEmpty())
-    }
-
-    @Test fun `if the app is invisible under the pause of a section, the pause stays`() {
-        val h = Harness(waiting(INSTAGRAM_REELS)).start()
-        h.open(); h.pass(3_000)
-        h.show(REELS); h.pass(500)
-        assertNotNull(h.pause.showing)
-        val shown = h.pause.hides
-        h.phone.screen = ScreenNode(visible = false)
-        h.show(); h.play(12_000)
-        assertNotNull(h.pause.showing)
-        assertEquals("It doesn't come and go", shown, h.pause.hides)
     }
 
     @Test fun `when the keyboard opens or closes, the screen is read afresh, also once it has settled`() {
