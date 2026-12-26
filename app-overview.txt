@@ -1,0 +1,121 @@
+APP OVERVIEW (DRAFT)
+Name: not picked yet
+Last updated: 25 December 2026
+Status: planning, nothing built yet
+
+
+WHAT IT IS
+
+An Android app that lets you control every distracting app on your phone
+from one place. Instead of blocking all of Instagram or YouTube, you turn
+off only the parts that suck you in (like Reels or Shorts) and keep the
+parts you need (like DMs).
+
+You can customize each app on its own, or change all of them at once.
+
+
+WHAT MAKES IT DIFFERENT
+
+- Very customizable, app by app, all from one place
+- Still easy to use
+- You stay in control: nothing is forced, and you can change any setting
+  at any time
+
+
+DECIDED
+
+- Android first
+- Main focus is social media apps
+- Play Store, with GitHub as a backup way to get it
+- No strict mode and no locked settings
+- No counting reels or game-like limits. The tone is simple and grown-up
+- The ideas under "Later" come after the main features
+
+
+MAIN FEATURES
+Lines marked [idea] are suggestions that haven't been agreed yet.
+
+1. Customize each app, or all at once
+   - Each app has its own page with its own settings
+   - An "All apps" page changes everything together, like blocking short
+     videos everywhere with one switch
+   - [idea] After changing all apps, you can still adjust a single one.
+     The most recent change is the one that counts
+   - [idea] Apps you add later start with your "All apps" settings
+
+2. Block
+   - Completely turn off a part of an app, like Reels or Shorts
+   - The rest of the app works normally
+   - [idea] Tapping a blocked part takes you back to where you were
+   - You can unblock it in the settings whenever you want
+
+3. Mindful wait
+   - A short pause, then you unlock the app for a set time, like 30 min
+   - [idea] You choose the length of the pause and the unlock time
+   - [idea] When the time is up, the pause screen comes back and you can
+     unlock again or leave
+   - [idea] Works on a whole app or only one part of it, like Reels
+
+4. Greyscale
+   - Turn the screen grey while you're in the apps you choose
+   - [idea] Either the whole time, or only in parts like Reels
+
+5. Timers
+   - Set a time limit for each app
+   - [idea] When you reach it, you get the pause screen, not a lockout
+
+
+APPS
+[idea] Starting list, still to be tested on a real phone.
+
+App          Can block                          Stays available
+-----------  ---------------------------------  ---------------------------
+Instagram    Reels, Explore, Stories            DMs, profiles, posting
+TikTok       For You feed                       Messages, search, posting
+YouTube      Shorts, home feed                  Search, subscriptions,
+                                                normal videos
+Snapchat     Spotlight, Stories                 Chats, camera
+Twitter/X    For You, Explore                   Following, DMs, posting
+Facebook     Reels, video tab, Stories          Groups, Marketplace, events
+Reddit       Popular, video feed                Your communities, search,
+                                                chat
+Threads      For You                            Following, posting
+Pinterest    Home feed                          Search, your boards
+
+
+LATER
+
+- Apps that aren't social media (games, Netflix, shopping): mindful wait,
+  greyscale and timers only
+- Shareable setups: send a friend your "Exam week" setup as a link
+- Settings that react: strict after 11pm, relaxed on weekends, tougher
+  after a bad day
+- Suggestions: "72% of your Instagram time is Reels. Turn them off?"
+- Free for every app, not just one
+- Private and open source: public code, and no data leaves the phone
+- Fast fixes: update the blocking rules without a full app update when
+  Instagram or another app changes its layout
+- A lighter iPhone version. Blocking only Reels inside the Instagram app
+  isn't possible there, but timers, waits and whole-app blocks are
+
+
+KNOWN LIMITS
+
+- Blocking a whole section (the Reels tab) should be more reliable than
+  hiding single posts inside a feed (a suggested Reel in the home feed).
+- TikTok opens straight into its feed, so blocking the feed may feel close
+  to blocking the app. Mindful wait may suit it better.
+- App updates can break blocking until the rules are fixed.
+- The app needs Android's Accessibility permission to see which screen is
+  open. Google requires a clear explanation and the user's consent.
+- Greyscale turns the whole screen grey while that app is open. Google's
+  docs describe a way to do it on Android 15 and newer without a computer,
+  which still needs testing. Older versions won't have it at first.
+- Installing from GitHub takes extra steps for the user, and Google's
+  developer verification rules apply there too.
+
+
+STILL TO DECIDE
+
+- Which [idea] lines to keep
+- Name
