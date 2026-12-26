@@ -5,6 +5,7 @@ import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
+import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
@@ -343,5 +344,119 @@ class FinalReviewTest {
         h.phone.refusesToListen = false
         h.session.onWindows(); h.pass(0)
         assertEquals(Listening.SCREEN, h.phone.level)
+    }
+
+    /** A read that ran out of time or elements proves nothing about what it lacks. */
+    @Test fun `reads cut short do not switch grey off and on`() {
+        val h = Harness(AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)).start()
+        h.phone.sections = listOf(REELS)
+        h.open()
+        h.play(3_000)
+        assertTrue("grey in Reels", h.grey.on)
+        val before = h.grey.log.size
+        repeat(10) {
+            h.phone.complete = false
+            h.phone.sections = emptyList()
+            h.play(400)
+            h.phone.complete = true
+            h.phone.sections = listOf(REELS)
+            h.play(400)
+        }
+        assertEquals("changes of the whole display in 8 seconds inside Reels", 0, h.grey.log.size - before)
+    }
+
+    /** Nothing moves and Android reports nothing, yet the screen is read for as long as the cover is up. */
+    @Test fun `a cover over a still screen settles`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open()
+        h.pass(10_000)
+        assertTrue("covered", h.cover.areas.isNotEmpty())
+        val before = h.phone.reads.size
+        h.pass(60_000)
+        val reads = h.phone.reads.size - before
+        assertTrue("still covered", h.cover.areas.isNotEmpty())
+        assertTrue("$reads reads in a minute without any event", reads <= 30)
+    }
+
+    /** The same still screen without a cover, to show that only the cover keeps reading. */
+    @Test fun `control - an uncovered still screen settles`() {
+        val h = Harness(AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK))).start()
+        h.open()
+        h.pass(10_000)
+        val before = h.phone.reads.size
+        h.pass(60_000)
+        assertEquals(0, h.phone.reads.size - before)
+    }
+
+    @Test fun `when every read is cut short, grey ends after a while`() {
+        val h = Harness(AppSettings(greyscale = GreyscaleMode.SHORT_VIDEOS)).start()
+        h.phone.sections = listOf(REELS)
+        h.open(); h.play(3_000)
+        h.phone.complete = false
+        h.show(); h.pass(4_000)
+        assertTrue(h.grey.on)
+        h.pass(3_000)
+        assertFalse(h.grey.on)
+    }
+
+    @Test fun `a change under a cover on a still screen is noticed at once`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.phone.sections = listOf(EXPLORE)
+        h.open(); h.pass(13_000)
+        val moved = EXPLORE.copy(region = TOP_HALF)
+        h.show(moved); h.pass(400)
+        assertEquals(TOP_HALF, h.cover.areas.single().region)
+        h.pass(13_000)
+        h.show(); h.pass(100)
+        assertTrue("It doesn't flicker", h.cover.areas.isNotEmpty())
+        h.pass(1_500)
+        assertTrue(h.cover.areas.isEmpty())
+    }
+
+    @Test fun `grey that failed to start is tried once more in a visit`() {
+        val h = Harness(AppSettings(greyscale = GreyscaleMode.WHOLE_APP)).start()
+        h.grey.failures = 2
+        h.open(); h.pass(4_900)
+        assertEquals(1, h.grey.failures)
+        h.pass(60_000)
+        assertFalse(h.grey.on)
+        assertEquals(0, h.grey.failures)
+        h.open(LAUNCHER); h.open(); h.pass(0)
+        assertTrue(h.grey.on)
+    }
+
+    @Test fun `Not now on a section that waits covers it, and the cover opens its pause again`() {
+        val h = Harness(waiting(Section.INSTAGRAM_EXPLORE)).start()
+        h.open(); h.pass(3_000)
+        h.show(EXPLORE); h.pass(1_000)
+        assertNotNull(h.pause.showing)
+        h.pause.tapNotNow(); h.play(2_000)
+        assertTrue(h.cover.areas.single().waiting)
+        assertNull(h.pause.showing)
+        h.cover.onOpen(Section.INSTAGRAM_EXPLORE); h.pass(500)
+        assertNotNull(h.pause.showing)
+        assertTrue(h.cover.areas.isEmpty())
+        h.pass(10_000); h.pause.tapOpen(); h.play(2_000)
+        assertTrue(h.cover.areas.isEmpty())
+        val late = h.cover.onOpen
+        h.open(LAUNCHER); late(Section.INSTAGRAM_EXPLORE); h.pass(1_000)
+        assertNull(h.pause.showing)
+    }
+
+    @Test fun `a blocked section's cover doesn't offer to open it`() {
+        val h = Harness(blocked(Section.INSTAGRAM_EXPLORE)).start()
+        h.open(); h.pass(3_000)
+        h.show(EXPLORE); h.pass(1_000)
+        assertFalse(h.cover.areas.single().waiting)
+    }
+
+    @Test fun `the pause has not been hidden again when Home is pressed, so the sound comes back after it`() {
+        val h = Harness(opening).start()
+        h.open()
+        val hides = h.pause.hides
+        h.phone.onHome = { assertEquals(hides + 1, h.pause.hides) }
+        h.pause.tapNotNow()
+        assertEquals(1, h.phone.homes)
     }
 }
