@@ -126,9 +126,16 @@ open class LabActivity : Activity() {
         val editor = focusField ?: return
         focusField = null
         editor.requestFocus()
-        editor.post {
-            getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0)
-        }
+        askForKeyboard(editor, tries = 10)
+    }
+
+    /** Android ignores the request while the keyboard is still starting. */
+    private fun askForKeyboard(editor: EditText, tries: Int) {
+        editor.post { getSystemService(InputMethodManager::class.java)?.showSoftInput(editor, 0) }
+        editor.postDelayed({
+            val shown = Build.VERSION.SDK_INT < 30 || editor.rootWindowInsets?.isVisible(WindowInsets.Type.ime()) == true
+            if (!shown && tries > 1 && editor.hasWindowFocus()) askForKeyboard(editor, tries - 1)
+        }, 700)
     }
 
     private fun rows(name: String? = null, item: String? = null, fullPage: Boolean = false) =
