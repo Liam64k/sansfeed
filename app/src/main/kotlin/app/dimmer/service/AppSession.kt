@@ -163,7 +163,9 @@ internal class AppSession(
     private var listening: Listening? = null
     private var grey = false
     private var lastReadAt = Long.MIN_VALUE / 2
-    private var secondLook: Job? = null
+    private var nextLooks: Job? = null
+    /** Android couldn't say what is in front, and no controlled app was known to be there. */
+    private var lost = false
     private var stopped = false
 
     fun start() {
@@ -194,12 +196,23 @@ internal class AppSession(
         look(if (fresh) Look.FRESH else Look.QUICK)
         // Mostly a new page in the same window.
         if (fresh) visit?.let(::readAfresh)
-        // Android sometimes updates its list of windows only after it reports the change.
+        lookAgain()
+    }
+
+    /**
+     * Android sometimes updates its list of windows only after it reports the change. If it still can't say what is in
+     * front, a few more looks follow, because it may never report the app that was opened meanwhile.
+     */
+    private fun lookAgain() {
+        nextLooks?.cancel()
         if (controlled().isEmpty()) return
-        secondLook?.cancel()
-        secondLook = scope.launch {
+        nextLooks = scope.launch {
             delay(SECOND_LOOK_MILLIS)
             look(Look.SETTLED)
+            for (wait in LOST_LOOKS_MILLIS) {
+                if (lost) delay(wait)
+                if (lost) look(Look.SETTLED)
+            }
         }
     }
 
@@ -269,6 +282,7 @@ internal class AppSession(
             }
             current != null -> update(current, scene)
         }
+        lost = scene == Scene.Unclear && visit == null
         updateListening()
     }
 
@@ -389,6 +403,7 @@ internal class AppSession(
         }
         // The app may have been open already, and then no event will name it.
         look(Look.SETTLED)
+        if (lost) lookAgain()
         val visit = visit ?: return
         if (!needsScreen(visit)) stopReading(visit)
         apply(visit)
@@ -1056,6 +1071,7 @@ internal class AppSession(
         const val FOCUS_CHECK_MILLIS = 100L
         const val FOCUS_RETURNS_MILLIS = 100L
         const val SECOND_LOOK_MILLIS = 250L
+        val LOST_LOOKS_MILLIS = listOf(500L, 1_000L, 2_000L, 4_000L)
         /** How long a screen change after Back may take before the result is judged. */
         const val SETTLE_MILLIS = 600L
         const val FRESH_AFTER_BACK_MILLIS = 2_000L
