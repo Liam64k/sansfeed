@@ -47,7 +47,9 @@ data class Schedule(
         if (!enabled || Weekday.of(date.dayOfWeek) !in days) return null
         // The zone decides what a time that is skipped or comes twice on this date means.
         fun at(day: LocalDate, minute: Int) = day.atTime(LocalTime.of(minute / 60, minute % 60)).atZone(now.zone)
-        return Run(at(date, start), at(if (end > start) date else date.plusDays(1), end))
+        val run = Run(at(date, start), at(if (end > start) date else date.plusDays(1), end))
+        // A start in a skipped hour moves on, and can then come after the end.
+        return run.takeIf { it.from.isBefore(it.to) }
     }
 
     internal data class Run(val from: ZonedDateTime, val to: ZonedDateTime) {
@@ -62,38 +64,40 @@ data class Schedule(
 /** An app's settings at one moment, with the schedules that run then. */
 data class Effective(
     val settings: AppSettings,
-    /** For what only a schedule blocks now: when that ends. */
-    val blockedUntil: Map<Section, ZonedDateTime> = emptyMap(),
-    /** When a schedule is what turns the app grey now. */
-    val greyUntil: ZonedDateTime? = null,
+    /** What only a schedule blocks now. */
+    val blocked: Map<Section, Ending> = emptyMap(),
+    /** Set while a schedule is what turns the app grey. */
+    val grey: Ending? = null,
 )
+
+/** When a schedule stops having an effect. [at] is null when that takes more than a day, or never happens. */
+data class Ending(val at: ZonedDateTime?)
 
 object Schedules {
     /** [settings] are the app's normal ones. */
     fun effective(schedules: List<Schedule>, app: SocialApp, settings: AppSettings, now: ZonedDateTime): Effective {
-        val running = schedules.filter { it.covers(app) }.mapNotNull { schedule ->
-            runsAround(schedule, now).filter { now in it }.maxOfOrNull { it.to }?.let { schedule to it }
+        val runs = schedules.filter { it.covers(app) }.flatMap { schedule -> runsAround(schedule, now).map { schedule to it } }
+        /** One schedule can take over from another, so this goes on for as long as any of them has the effect. */
+        fun ending(has: (Schedule) -> Boolean): Ending? {
+            val theirs = runs.filter { has(it.first) }.map { it.second }
+            var end = now
+            while (true) end = theirs.filter { end in it }.maxOfOrNull { it.to } ?: break
+            return if (end == now) null else Ending(end.takeIf { it <= now.plusDays(1) })
         }
-        if (running.isEmpty()) return Effective(settings)
-        val until = mutableMapOf<Section, ZonedDateTime>()
-        var greyUntil: ZonedDateTime? = null
-        for ((schedule, end) in running) {
-            for (section in schedule.sections) {
-                if (section.app == app && !settings.blocks(section)) until.merge(section, end) { a, b -> maxOf(a, b) }
-            }
-            if (schedule.greyscale && settings.greyscale != GreyscaleMode.WHOLE_APP) greyUntil = listOfNotNull(greyUntil, end).max()
-        }
+        val blocked = app.sections.filterNot(settings::blocks)
+            .mapNotNull { section -> ending { section in it.sections }?.let { section to it } }.toMap()
+        val grey = if (settings.greyscale == GreyscaleMode.WHOLE_APP) null else ending { it.greyscale }
         return Effective(
             settings.copy(
-                sections = settings.sections + until.keys.associateWith { SectionMode.BLOCK },
-                greyscale = if (greyUntil != null) GreyscaleMode.WHOLE_APP else settings.greyscale,
+                sections = settings.sections + blocked.keys.associateWith { SectionMode.BLOCK },
+                greyscale = if (grey != null) GreyscaleMode.WHOLE_APP else settings.greyscale,
             ),
-            until,
-            greyUntil,
+            blocked,
+            grey,
         )
     }
 
-    /** The next time a schedule begins or ends within a day, or null. Until then [effective] gives the same answer. */
+    /** The next time a schedule begins or ends within a day, or null. Until then [effective] gives the same settings. */
     fun nextChange(schedules: List<Schedule>, now: ZonedDateTime): ZonedDateTime? =
         schedules.flatMap { runsAround(it, now) }.flatMap { listOf(it.from, it.to) }.filter { it.isAfter(now) }.minOrNull()
 

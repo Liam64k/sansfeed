@@ -2,16 +2,26 @@ package app.dimmer.ui.state
 
 import android.os.Build
 import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.Ending
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.core.model.Weekday
 import app.dimmer.ui.SectionSupport
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Turns settings into the short phrases shown on screen. */
 object Words {
     const val MIXED = "Mixed"
     const val NOTHING_SET = "Everything allowed"
+    const val FOLLOWING_ONLY = "Following only"
     const val ALL_APPS = "Change every app at once"
     /** Letters that always fit two lines next to an icon on a phone 320 dp wide. A shortened line breaks less evenly. */
     private const val WHOLE_LINE = 57
@@ -23,11 +33,74 @@ object Words {
 
     fun mode(mode: SectionMode): String = when (mode) {
         SectionMode.ALLOW -> "Allow"
-        SectionMode.WAIT -> "Wait"
         SectionMode.BLOCK -> "Block"
     }
 
-    fun seconds(seconds: Int): String = "$seconds sec"
+    /** On the page of its app. */
+    fun section(section: Section): String = when (section.kind) {
+        SectionKind.PAGE -> section.displayName
+        SectionKind.SUGGESTED -> FOLLOWING_ONLY
+        SectionKind.BUTTON -> "Hide ${section.displayName}"
+    }
+
+    /** On the page for all apps. */
+    fun group(group: SectionGroup): String = when (group.kind) {
+        SectionKind.PAGE -> group.displayName
+        SectionKind.SUGGESTED -> FOLLOWING_ONLY
+        SectionKind.BUTTON -> "Hide short video buttons"
+    }
+
+    fun bySchedule(kind: SectionKind, ending: Ending, clock24: Boolean): String =
+        (if (kind == SectionKind.PAGE) "Blocked" else "On") + " by schedule" + until(ending, clock24)
+
+    fun greyBySchedule(ending: Ending, clock24: Boolean): String = "On by schedule" + until(ending, clock24)
+
+    private fun until(ending: Ending, clock24: Boolean): String =
+        ending.at?.let { " until ${unbroken(time(it.hour * 60 + it.minute, clock24))}" }.orEmpty()
+
+    /** [minute] of the day, the way the phone shows times. */
+    fun time(minute: Int, clock24: Boolean): String =
+        LocalTime.of(minute / 60, minute % 60).format(if (clock24) Clock24 else Clock12)
+
+    fun times(schedule: Schedule, clock24: Boolean): String =
+        "${unbroken(time(schedule.start, clock24))} to ${unbroken(time(schedule.end, clock24))}"
+
+    private val Clock24 = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
+    private val Clock12 = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+
+    fun day(day: Weekday): String = day.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    fun days(days: Set<Weekday>): String {
+        val weekend = setOf(Weekday.SATURDAY, Weekday.SUNDAY)
+        return when {
+            days.size == Weekday.entries.size -> "Every day"
+            days == Weekday.entries.toSet() - weekend -> "Monday to Friday"
+            days == weekend -> "Weekends"
+            days.size == 1 -> day(days.single())
+            else -> list(Weekday.entries.filter { it in days }.map { day(it).take(3) })
+        }
+    }
+
+    fun apps(apps: Set<SocialApp>): String = list(SocialApp.entries.filter { it in apps }.map { it.displayName })
+
+    /** [groups] are those the schedule could block. */
+    fun what(schedule: Schedule, groups: List<SectionGroup>, grey: GreyStatus): String {
+        val blocked = groups.filter { group -> group.sections.any { it in schedule.sections } }
+        fun named(kind: SectionKind) = blocked.filter { it.kind == kind }.map { it.displayName }
+        return phrases(
+            blocked = named(SectionKind.PAGE),
+            following = named(SectionKind.SUGGESTED).isNotEmpty(),
+            hidden = named(SectionKind.BUTTON),
+            greyscale = greyscale(if (schedule.greyscale) GreyscaleMode.WHOLE_APP else GreyscaleMode.OFF, grey),
+        ).let(::sentence) ?: "Nothing"
+    }
+
+    /** What a schedule blocks, as a short list. */
+    fun blocks(schedule: Schedule, groups: List<SectionGroup>): String =
+        groups.filter { group -> group.sections.any { it in schedule.sections } }.map { it.displayName }
+            .let { if (it.isEmpty()) "Nothing" else list(it) }
+
+    fun used(millis: Long): String = minutes((millis / 60_000).toInt())
 
     fun minutes(minutes: Int): String {
         val hours = minutes / 60
@@ -40,20 +113,8 @@ object Words {
         }
     }
 
-    fun limit(minutes: Int?): String = if (minutes == null) "None" else minutes(minutes)
-
     /** A number stays with its unit when a line breaks. */
     private fun unbroken(length: String) = length.replace(' ', '\u00A0')
-
-    fun aDay(minutes: Int): String = "${unbroken(minutes(minutes))} a day"
-
-    fun usedToday(minutes: Int): String = "used ${unbroken(minutes(minutes))} today"
-
-    fun waitThenOpen(seconds: Int, minutes: Int): String =
-        "${unbroken(seconds(seconds))}, then open for ${unbroken(minutes(minutes))}"
-
-    /** Every app has its own limit, they don't share one. */
-    fun limitForEach(minutes: Int): String = "${aDay(minutes)} for each app"
 
     fun greyscale(mode: GreyscaleMode): String = when (mode) {
         GreyscaleMode.OFF -> "Off"
@@ -80,28 +141,28 @@ object Words {
     /** Such as "Reels blocked, greyscale". */
     fun summary(app: SocialApp, s: AppSettings, grey: GreyStatus, support: SectionSupport): String {
         val shown = app.sections.filter(support::supports)
+        fun named(kind: SectionKind) = shown.filter { it.kind == kind && s.blocks(it) }.map { it.displayName }
         return phrases(
-            blocked = shown.filter { s.modeOf(it) == SectionMode.BLOCK }.map { it.displayName },
-            waits = shown.filter { s.modeOf(it) == SectionMode.WAIT }.map { it.displayName },
-            waitBeforeOpening = s.waitBeforeOpening,
+            blocked = named(SectionKind.PAGE),
+            following = named(SectionKind.SUGGESTED).isNotEmpty(),
+            hidden = named(SectionKind.BUTTON),
             greyscale = greyscale(activeGreyscale(app, s, support), grey),
-            limit = s.dailyLimitMinutes?.let { aDay(it) },
         ).let(::sentence) ?: NOTHING_SET
     }
 
     /** What every app has in common. Parts that only some apps have are left out, so it is true of all of them. */
     fun summary(all: RulesState): String {
-        fun named(mode: SectionMode) = all.parts.filter { it.inEveryApp && it.mode.valueOrNull == mode }.map { it.name }
+        fun named(kind: SectionKind) = all.parts
+            .filter { it.kind == kind && it.inEveryApp && it.mode.valueOrNull == SectionMode.BLOCK }.map { it.name }
         return phrases(
-            blocked = named(SectionMode.BLOCK),
-            waits = named(SectionMode.WAIT),
-            waitBeforeOpening = all.waitBeforeOpening.valueOrNull ?: false,
+            blocked = named(SectionKind.PAGE),
+            following = named(SectionKind.SUGGESTED).isNotEmpty(),
+            hidden = if (named(SectionKind.BUTTON).isEmpty()) emptyList() else listOf(SectionGroup.BUTTONS),
             greyscale = greyscale(
                 all.greyscale.valueOrNull?.takeUnless { it == GreyscaleMode.SHORT_VIDEOS && !all.shortVideosCanBeGrey }
                     ?: GreyscaleMode.OFF,
                 all.greyscaleStatus,
             ),
-            limit = all.dailyLimitMinutes.valueOrNull?.let { "${aDay(it)} each" },
         ).let(::inTwoLines) ?: ALL_APPS
     }
 
@@ -124,16 +185,14 @@ object Words {
 
     private fun phrases(
         blocked: List<String>,
-        waits: List<String>,
-        waitBeforeOpening: Boolean,
+        following: Boolean,
+        hidden: List<String>,
         greyscale: String?,
-        limit: String?,
     ): List<String> = listOfNotNull(
         blocked.takeIf { it.isNotEmpty() }?.let { "${list(it)} blocked" },
-        waits.takeIf { it.isNotEmpty() }?.let { "wait before ${list(it)}" },
-        "wait before opening".takeIf { waitBeforeOpening },
+        FOLLOWING_ONLY.lowercase().takeIf { following },
+        hidden.takeIf { it.isNotEmpty() }?.let { "${list(it)} hidden" },
         greyscale,
-        limit,
     )
 
     private fun sentence(phrases: List<String>): String? =

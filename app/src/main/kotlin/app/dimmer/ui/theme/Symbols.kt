@@ -6,10 +6,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-/** The three Material icons the app uses (Google, Apache 2.0). */
+/** The four Material icons the app uses (Google, Apache 2.0). */
 object Symbols {
     val Back = icon("Back", autoMirror = true, "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z")
     val Add = icon("Add", autoMirror = false, "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
+    val Tune = icon(
+        "Tune", autoMirror = false,
+        "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z",
+    )
     val Settings = icon(
         "Settings", autoMirror = false,
         "M19.43 12.98c.04-.32.07-.64.07-.98 0-.34-.03-.66-.07-.98l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46" +

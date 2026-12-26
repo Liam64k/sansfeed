@@ -2,8 +2,10 @@ package app.dimmer.ui.state
 
 import androidx.compose.ui.graphics.ImageBitmap
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
@@ -47,9 +49,10 @@ sealed interface PartKey {
     data class Group(val group: SectionGroup) : PartKey
 }
 
-/** One line of Allow, Wait, Block. [inEveryApp] is false while an app on this page has no such part. */
+/** A page of an app with Allow or Block, or a switch. [inEveryApp] is false while an app on this page has no such part. */
 data class PartLine(
     val key: PartKey,
+    val kind: SectionKind,
     val name: String,
     val note: String?,
     val mode: Shared<SectionMode>,
@@ -60,17 +63,10 @@ data class PartLine(
 data class RulesState(
     val app: AppFace?,
     val parts: List<PartLine>,
-    /** Said once under the parts, instead of on every line. */
-    val noneProven: Boolean,
-    /** Something to know about these parts. */
-    val partsNote: String?,
-    val waitBeforeOpening: Shared<Boolean>,
-    /** False while nothing here ever shows a pause. How long one lasts then makes no difference. */
-    val canPause: Boolean,
-    val waitSeconds: Shared<Int>,
-    val unlockMinutes: Shared<Int>,
     val greyscale: Shared<GreyscaleMode>,
     val greyscaleChoices: List<GreyscaleMode>,
+    /** While a schedule turns it grey. */
+    val greyscaleNote: String?,
     /** True for all apps when "only in short videos" would leave some of them as they are. */
     val shortVideoGreyscaleSkipsApps: Boolean,
     /** While they all are, "only in short videos" has nothing to turn grey. */
@@ -78,20 +74,31 @@ data class RulesState(
     /** True when "only in short videos" would turn something grey in every app here. */
     val shortVideosCanBeGrey: Boolean,
     val greyscaleStatus: GreyStatus,
-    val dailyLimitMinutes: Shared<Int?>,
-    /** Shown only while a limit is set and once it is known. */
-    val usedTodayMinutes: Int?,
 )
 
 /** A change made on a rules page. */
 sealed interface Edit {
     data class Mode(val key: PartKey, val mode: SectionMode) : Edit
-    data class WaitBeforeOpening(val on: Boolean) : Edit
-    data class WaitSeconds(val seconds: Int) : Edit
-    data class UnlockMinutes(val minutes: Int) : Edit
     data class Greyscale(val mode: GreyscaleMode) : Edit
-    data class DailyLimit(val minutes: Int?) : Edit
 }
+
+data class ScheduleLine(val id: Int, val time: String, val whenAndWhere: String, val what: String, val on: Boolean)
+
+/** What the page for one schedule needs besides the schedule. */
+data class ScheduleFacts(
+    /** What it can block in the apps it is for. */
+    val groups: (Schedule) -> List<SectionGroup>,
+    val apps: List<SocialApp>,
+    val clock24: Boolean,
+    val greyscaleStatus: GreyStatus,
+)
+
+enum class UsagePeriod { TODAY, WEEK }
+
+/** [parts] are the names and times of its sections, the longest first. */
+data class UsageLine(val face: AppFace, val time: String, val parts: List<Pair<String, String>>)
+
+data class UsageState(val total: String, val apps: List<UsageLine>)
 
 data class PickLine(val face: AppFace, val startsWith: String)
 

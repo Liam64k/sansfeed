@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.SocialApp
@@ -37,6 +38,7 @@ fun HomeScreen(
     onOpenAll: () -> Unit,
     onOpenApp: (SocialApp) -> Unit,
     onAdd: () -> Unit,
+    onAdvanced: () -> Unit,
     onSettings: () -> Unit,
     onTurnOnAccess: () -> Unit,
     onResume: () -> Unit,
@@ -46,7 +48,7 @@ fun HomeScreen(
 ) {
     when (state.notice) {
         HomeNotice.ACCESS_OFF -> Notice(
-            "Access is off", "Dimmer can't block, delay or grey out anything until you turn it on.", "Turn on", onTurnOnAccess,
+            "Access is off", "Nothing is blocked until you turn it on.", "Turn on", onTurnOnAccess,
         )
         HomeNotice.PAUSED -> Notice("Dimmer is paused", "Every app works as normal.", "Resume", onResume)
         null -> {}
@@ -81,15 +83,19 @@ fun HomeScreen(
             RowText(line.face.name, line.summary, null)
         }
     }
-    if (!state.canAdd) return@Page
     Spacer(Modifier.height(16.dp))
-    RowFrame(twoLines = false, modifier = Modifier.clickable(role = Role.Button, onClick = onAdd)) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(Symbols.Add, contentDescription = null, tint = Dimmer.colors.text)
-        }
-        RowText("Add app", null, null)
-    }
+    if (state.canAdd) SymbolRow(Symbols.Add, "Add app", onAdd)
+    SymbolRow(Symbols.Tune, "Advanced", onAdvanced)
 }
+
+@Composable
+private fun SymbolRow(symbol: ImageVector, label: String, onClick: () -> Unit) =
+    RowFrame(twoLines = false, modifier = Modifier.clickable(role = Role.Button, onClick = onClick)) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(symbol, contentDescription = null, tint = Dimmer.colors.text)
+        }
+        RowText(label, null, null)
+    }
 
 @Composable
 private fun Notice(title: String, text: String, button: String, onClick: () -> Unit) =

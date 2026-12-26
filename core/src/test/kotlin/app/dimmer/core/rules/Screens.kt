@@ -34,7 +34,8 @@ internal fun node(
     scrollable: Boolean = false,
     visible: Boolean = true,
     label: String? = null,
-) = ScreenNode(id, type, label, bounds, visible, selected, scrollable, children = children.toList())
+    clickable: Boolean = false,
+) = ScreenNode(id, type, label, bounds, visible, selected, scrollable, clickable, children.toList())
 
 /** Full width, from [top] to [bottom]. */
 internal fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)

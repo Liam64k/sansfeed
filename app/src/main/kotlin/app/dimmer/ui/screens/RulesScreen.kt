@@ -1,13 +1,7 @@
 package app.dimmer.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -32,19 +26,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SectionMode
 import app.dimmer.ui.parts.AppFolder
 import app.dimmer.ui.parts.AppHeader
 import app.dimmer.ui.parts.AppIcon
-import app.dimmer.ui.parts.Ask
+import app.dimmer.ui.parts.AskGreyscaleAccess
 import app.dimmer.ui.parts.ChoiceSheet
+import app.dimmer.ui.parts.DimmerSwitch
 import app.dimmer.ui.parts.Inset
-import app.dimmer.ui.parts.ModeSelector
 import app.dimmer.ui.parts.Page
-import app.dimmer.ui.parts.Paragraph
-import app.dimmer.ui.parts.SwitchRow
+import app.dimmer.ui.parts.Selector
 import app.dimmer.ui.parts.ValueRow
 import app.dimmer.ui.state.AppFace
 import app.dimmer.ui.state.Edit
@@ -58,9 +51,8 @@ import app.dimmer.ui.state.valueOrNull
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
-import app.dimmer.ui.theme.MOTION
 
-private enum class Sheet { WAIT, UNLOCK, GREYSCALE, LIMIT, GREYSCALE_ACCESS }
+private enum class Sheet { GREYSCALE, GREYSCALE_ACCESS }
 
 private const val VIDEOS_BLOCKED = "Short videos are blocked, so there is nothing to turn grey."
 
@@ -90,45 +82,7 @@ fun RulesScreen(
     ) {
         if (state.parts.isNotEmpty()) {
             Parts(state.parts) { key, mode -> onEdit(Edit.Mode(key, mode)) }
-            Paragraph(
-                "Wait shows a short pause first. Block takes you back or covers that part." +
-                    if (state.noneProven) " These are not fully tested yet and may sometimes miss." else "",
-                Modifier.padding(top = 12.dp, bottom = if (state.partsNote == null) 16.dp else 8.dp),
-            )
-            if (state.partsNote != null) Paragraph(state.partsNote, Modifier.padding(bottom = 16.dp))
-        }
-        SwitchRow(
-            label = "Wait before opening",
-            value = waitBeforeOpening(state),
-            state = when (state.waitBeforeOpening.valueOrNull) {
-                true -> ToggleableState.On
-                false -> ToggleableState.Off
-                null -> ToggleableState.Indeterminate
-            },
-            onChange = { onEdit(Edit.WaitBeforeOpening(it)) },
-        )
-        ValueRow(
-            label = "Daily limit",
-            value = shown(state.dailyLimitMinutes) { minutes ->
-                when {
-                    minutes == null -> Words.limit(null)
-                    state.app == null -> Words.limitForEach(minutes)
-                    else -> Words.aDay(minutes)
-                }
-            } +
-                (state.usedTodayMinutes?.let { ", ${Words.usedToday(it)}" } ?: ""),
-            onClick = { sheet = Sheet.LIMIT },
-        )
-        // Below everything that can lead to a pause, and only once something does.
-        AnimatedVisibility(
-            visible = state.canPause,
-            enter = expandVertically(tween(MOTION)) + fadeIn(tween(MOTION)),
-            exit = shrinkVertically(tween(MOTION)) + fadeOut(tween(MOTION)),
-        ) {
-            Column {
-                ValueRow("Wait length", shown(state.waitSeconds, Words::seconds), { sheet = Sheet.WAIT })
-                ValueRow("Open for", shown(state.unlockMinutes, Words::minutes), { sheet = Sheet.UNLOCK })
-            }
+            Spacer(Modifier.height(16.dp))
         }
         val unsupported = state.greyscaleStatus == GreyStatus.UNSUPPORTED
         ValueRow(
@@ -138,7 +92,8 @@ fun RulesScreen(
                 GreyStatus.NEEDS_ACCESS -> "Needs ${Words.greyscaleAccess()}"
                 GreyStatus.MODE_OFF -> "Turned off in Android's settings"
                 GreyStatus.READY, GreyStatus.UNSUPPORTED -> null
-            }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF }
+            }.takeIf { state.greyscale.valueOrNull != GreyscaleMode.OFF || state.greyscaleNote != null }
+                ?: state.greyscaleNote
                 ?: VIDEOS_BLOCKED.takeIf { state.greyscale.valueOrNull == GreyscaleMode.SHORT_VIDEOS && state.shortVideosBlocked },
             onClick = if (unsupported) null else ({ sheet = Sheet.GREYSCALE }),
         )
@@ -150,14 +105,6 @@ fun RulesScreen(
 
     val close = { sheet = null }
     when (sheet) {
-        Sheet.WAIT -> Choices(
-            "Wait length", "How long the pause lasts.", AppSettings.WAIT_SECONDS_CHOICES, Words::seconds,
-            state.waitSeconds, { onEdit(Edit.WaitSeconds(it)) }, close,
-        )
-        Sheet.UNLOCK -> Choices(
-            "Open for", "How long it stays open after a pause.", AppSettings.UNLOCK_MINUTES_CHOICES, Words::minutes,
-            state.unlockMinutes, { onEdit(Edit.UnlockMinutes(it)) }, close,
-        )
         Sheet.GREYSCALE -> Choices(
             "Greyscale", "Turns the whole screen grey.", state.greyscaleChoices, Words::greyscale,
             state.greyscale,
@@ -177,37 +124,8 @@ fun RulesScreen(
                 }
             },
         )
-        Sheet.LIMIT -> Choices(
-            "Daily limit",
-            (if (state.app == null) "Each app has its own limit. " else "") + "At the limit you see the pause, and can carry on after it.",
-            AppSettings.DAILY_LIMIT_CHOICES,
-            Words::limit, state.dailyLimitMinutes, { onEdit(Edit.DailyLimit(it)) }, close,
-        )
-        Sheet.GREYSCALE_ACCESS -> {
-            val off = state.greyscaleStatus == GreyStatus.MODE_OFF
-            Ask(
-                title = if (off) "Turn on Dimmer's greyscale mode" else "Allow ${Words.greyscaleAccess()}",
-                text = if (off) "Dimmer turns the screen grey with an Android mode, and that mode is turned off. " +
-                    "Your notifications still arrive as normal."
-                else "Android turns the screen grey with a mode. Your notifications still arrive as normal.",
-                confirm = "Open settings",
-                dismiss = "Not now",
-                onConfirm = { close(); onOpenGreyscaleAccess() },
-                onDismiss = close,
-            )
-        }
+        Sheet.GREYSCALE_ACCESS -> AskGreyscaleAccess(state.greyscaleStatus, onOpenGreyscaleAccess, close)
         null -> {}
-    }
-}
-
-/** Says what happens, when that can be said in one line. */
-private fun waitBeforeOpening(state: RulesState): String = shown(state.waitBeforeOpening) { on ->
-    val wait = state.waitSeconds.valueOrNull
-    val unlock = state.unlockMinutes.valueOrNull
-    when {
-        !on -> "Off"
-        wait == null || unlock == null -> "On"
-        else -> Words.waitThenOpen(wait, unlock)
     }
 }
 
@@ -235,61 +153,83 @@ private fun <T> Choices(
 /** How the choices sit beside or under the names. The same for every line on a page. */
 private enum class Fit { ONE_LINE, UNDER_NAME, LIST }
 
-/** The one grouped surface in the app. */
+/** The one grouped surface in the app: the pages of the app first, then its switches. */
 @Composable
 private fun Parts(parts: List<PartLine>, onMode: (PartKey, SectionMode) -> Unit) = Inset {
     BoxWithConstraints(
         Modifier.fillMaxWidth().background(Dimmer.colors.surface, RoundedCornerShape(24.dp)).padding(vertical = 8.dp),
     ) {
+        val (pages, switches) = parts.partition { it.kind == SectionKind.PAGE }
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
-        val labels = parts.map { it.name }
+        val labels = pages.map { it.name }
         val (segment, fit) = remember(labels, density, maxWidth) {
             with(density) {
+                val choices = SectionMode.entries.size
                 val word = SectionMode.entries.maxOf { measurer.measure(Words.mode(it), DimmerType.secondaryMedium).size.width }.toDp()
-                val name = labels.maxOf { measurer.measure(it, DimmerType.body).size.width }.toDp()
-                val segment = maxOf(word + 24.dp, 56.dp)
+                val name = (labels.maxOfOrNull { measurer.measure(it, DimmerType.body).size.width } ?: 0).toDp()
+                val segment = maxOf(word + 32.dp, 72.dp)
                 segment to when {
-                    name + 12.dp + segment * 3 <= maxWidth - 16.dp - 8.dp -> Fit.ONE_LINE
-                    maxOf(word + 16.dp, DimmerSize.touch) * 3 <= maxWidth - 32.dp -> Fit.UNDER_NAME
+                    name + 12.dp + segment * choices <= maxWidth - 16.dp - 8.dp -> Fit.ONE_LINE
+                    maxOf(word + 16.dp, DimmerSize.touch) * choices <= maxWidth - 32.dp -> Fit.UNDER_NAME
                     else -> Fit.LIST
                 }
             }
         }
         Column {
-            parts.forEach { part ->
-                val note = part.note ?: Words.MIXED.takeIf { part.mode == Shared.Mixed }
-                val text: @Composable (Modifier) -> Unit = { m ->
-                    Column(m) {
-                        Text(part.name, style = DimmerType.body, color = Dimmer.colors.text)
-                        if (note != null) Text(note, style = DimmerType.secondary, color = Dimmer.colors.secondaryText)
-                    }
-                }
+            pages.forEach { part ->
                 val selector: @Composable (Modifier) -> Unit = { m ->
-                    ModeSelector(
-                        part.name, part.mode.valueOrNull, { onMode(part.key, it) }, m,
+                    Selector(
+                        part.name, SectionMode.entries, Words::mode, part.mode.valueOrNull, { onMode(part.key, it) }, m,
                         segmentWidth = segment.takeIf { fit == Fit.ONE_LINE }, vertical = fit == Fit.LIST,
                     )
                 }
                 if (fit == Fit.ONE_LINE) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = if (note == null) DimmerSize.oneLineRow else DimmerSize.twoLineRow)
-                            .padding(start = 16.dp, end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        text(Modifier.weight(1f))
-                        selector(Modifier)
-                    }
+                    PartRow(part, Modifier.padding(start = 16.dp, end = 8.dp)) { selector(Modifier) }
                 } else {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        text(Modifier)
+                        PartName(part)
                         selector(Modifier.fillMaxWidth())
                     }
                 }
             }
+            switches.forEach { part ->
+                val on = when (part.mode.valueOrNull) {
+                    SectionMode.BLOCK -> ToggleableState.On
+                    SectionMode.ALLOW -> ToggleableState.Off
+                    null -> ToggleableState.Indeterminate
+                }
+                PartRow(
+                    part,
+                    // From mixed, the first tap turns it on everywhere.
+                    Modifier
+                        .triStateToggleable(on, role = Role.Switch) {
+                            onMode(part.key, if (on == ToggleableState.On) SectionMode.ALLOW else SectionMode.BLOCK)
+                        }
+                        .padding(horizontal = 16.dp),
+                ) { DimmerSwitch(on) }
+            }
         }
     }
 }
+
+@Composable
+private fun PartRow(part: PartLine, modifier: Modifier, control: @Composable () -> Unit) = Row(
+    Modifier
+        .fillMaxWidth()
+        .then(modifier)
+        .heightIn(min = if (noteOf(part) == null) DimmerSize.oneLineRow else DimmerSize.twoLineRow),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    PartName(part, Modifier.weight(1f))
+    control()
+}
+
+@Composable
+private fun PartName(part: PartLine, modifier: Modifier = Modifier) = Column(modifier) {
+    Text(part.name, style = DimmerType.body, color = Dimmer.colors.text)
+    noteOf(part)?.let { Text(it, style = DimmerType.secondary, color = Dimmer.colors.secondaryText) }
+}
+
+private fun noteOf(part: PartLine): String? = part.note ?: Words.MIXED.takeIf { part.mode == Shared.Mixed }

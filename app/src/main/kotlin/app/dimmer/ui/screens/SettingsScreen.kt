@@ -39,7 +39,7 @@ fun SettingsScreen(
     Page(title = "Settings", onBack = onBack) {
         SwitchRow(
             label = "Pause everything",
-            value = if (state.paused) "Every app works as normal" else "Turns off blocking, waits, greyscale and limits",
+            value = if (state.paused) "Every app works as normal" else null,
             state = ToggleableState(state.paused),
             onChange = onPause,
         )
@@ -52,7 +52,7 @@ fun SettingsScreen(
             GreyStatus.READY, GreyStatus.UNSUPPORTED -> {}
         }
         Spacer(Modifier.height(24.dp))
-        ValueRow("Remove all data", "Clears settings and usage history", { asking = true })
+        ValueRow("Remove all data", null, { asking = true })
         ValueRow("Version", state.version, null)
         ValueRow("Licences", null, onLicences)
     }
