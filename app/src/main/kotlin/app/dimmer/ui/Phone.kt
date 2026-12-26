@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import app.dimmer.core.model.SocialApp
+import app.dimmer.service.AppPackages
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.greyscale.ModeGreyscale
 import kotlinx.coroutines.channels.awaitClose
@@ -50,7 +51,7 @@ class Phone(private val context: Context) : PhoneInfo {
         // Drawn at the largest size used on screen, so it is never scaled up.
         val px = (48 * context.resources.displayMetrics.density).toInt()
         return SocialApp.entries.mapNotNull { app ->
-            app.packages.firstNotNullOfOrNull { name ->
+            AppPackages.of(app).firstNotNullOfOrNull { name ->
                 try {
                     context.packageManager.getApplicationIcon(name).toBitmap(px, px).asImageBitmap()
                 } catch (_: PackageManager.NameNotFoundException) {

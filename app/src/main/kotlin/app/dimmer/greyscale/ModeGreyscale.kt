@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Turns the whole screen grey, with an Android mode where possible and colour correction where a computer allowed it.
@@ -27,7 +28,13 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
         }
 
         private fun create(context: Context): GreyscaleController {
-            val worker = Executors.newSingleThreadExecutor { Thread(it, "greyscale") }
+            val threads = Executors.newSingleThreadScheduledExecutor { Thread(it, "greyscale") }
+            val worker = object : GreyWorker {
+                override fun execute(command: Runnable) = threads.execute(command)
+                override fun later(delayMillis: Long, task: Runnable) {
+                    threads.schedule(task, delayMillis, TimeUnit.MILLISECONDS)
+                }
+            }
             val routes = buildList {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) add(ModeRoute(context))
                 add(ColorCorrectionRoute(context))
@@ -50,12 +57,18 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
         private fun watch(context: Context, controller: GreyscaleController) {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (intent.action == Intent.ACTION_SHUTDOWN) controller.shutDown() else controller.refresh()
+                    when (intent.action) {
+                        Intent.ACTION_SHUTDOWN -> controller.shutDown()
+                        NotificationManager.ACTION_AUTOMATIC_ZEN_RULE_STATUS_CHANGED -> controller.refresh()
+                        else -> controller.accessChanged()
+                    }
                 }
             }
             val filter = IntentFilter(Intent.ACTION_SHUTDOWN).apply {
                 addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED)
                 addAction(NotificationManager.ACTION_AUTOMATIC_ZEN_RULE_STATUS_CHANGED)
+                // Back from another user: Android 15 can bring back a mode that was turned off meanwhile.
+                addAction(Intent.ACTION_USER_FOREGROUND)
             }
             ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         }

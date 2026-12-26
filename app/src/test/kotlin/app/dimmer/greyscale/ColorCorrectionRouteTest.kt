@@ -39,6 +39,7 @@ class ColorCorrectionRouteTest {
         assertEquals(grey, phone.state)
         assertTrue(route.turnOff())
         assertEquals(null to null, phone.state)
+        route.forget()
         assertNull(memory.saved)
     }
 
@@ -107,7 +108,6 @@ class ColorCorrectionRouteTest {
                 phone.writesLeft = Int.MAX_VALUE
                 assertTrue(ColorCorrectionRoute(phone, memory).turnOff())
                 assertEquals("$old after $writes writes", old, phone.state)
-                assertNull(memory.saved)
             }
         }
     }
@@ -123,7 +123,6 @@ class ColorCorrectionRouteTest {
                 phone.writesLeft = Int.MAX_VALUE
                 ColorCorrectionRoute(phone, memory).turnOff()
                 assertEquals("$old after $writes writes", old, phone.state)
-                assertNull(memory.saved)
             }
         }
     }
@@ -136,6 +135,7 @@ class ColorCorrectionRouteTest {
         phone.mode = "11"
         route.turnOff()
         assertEquals("1" to "11", phone.state)
+        route.forget()
         assertNull(memory.saved)
     }
 
@@ -164,5 +164,54 @@ class ColorCorrectionRouteTest {
         assertEquals(GreyscaleAvailability.UNSUPPORTED, route.availability())
         assertFalse(route.turnOff())
         assertEquals(Saved("0", "12"), memory.saved)
+    }
+
+    @Test fun `power lost before Android saved the restored setting`() {
+        val phone = FakePhone("1", "12")
+        val memory = FakeMemory()
+        val route = ColorCorrectionRoute(phone, memory)
+        route.turnOn()
+        route.turnOff()
+        // Android wrote grey to disk but not yet the restored values, so the phone starts grey.
+        phone.enabled = "1"
+        phone.mode = "0"
+        assertTrue(ColorCorrectionRoute(phone, memory).turnOff())
+        assertEquals("1" to "12", phone.state)
+    }
+
+    @Test fun `keeps the saved setting through failed restores until one works`() {
+        val phone = FakePhone("1", "12")
+        val memory = FakeMemory()
+        val route = ColorCorrectionRoute(phone, memory)
+        route.turnOn()
+        phone.writesLeft = 0
+        repeat(3) { assertFalse(route.turnOff()) }
+        phone.granted = false
+        phone.writesLeft = Int.MAX_VALUE
+        assertFalse(route.turnOff())
+        assertEquals(Saved("1", "12"), memory.saved)
+        phone.granted = true
+        assertTrue(route.turnOff())
+        assertEquals("1" to "12", phone.state)
+    }
+
+    @Test fun `wanted again after a failed restore keeps the saved setting`() {
+        val phone = FakePhone("0", "12")
+        val route = ColorCorrectionRoute(phone, FakeMemory())
+        route.turnOn()
+        phone.writesLeft = 0
+        assertFalse(route.turnOff())
+        phone.writesLeft = Int.MAX_VALUE
+        assertTrue(route.turnOn())
+        assertEquals(grey, phone.state)
+        assertTrue(route.turnOff())
+        assertEquals("0" to "12", phone.state)
+    }
+
+    @Test fun `on again straight after off saves the user's setting, not grey`() {
+        val phone = FakePhone("0", "12")
+        val route = ColorCorrectionRoute(phone, FakeMemory())
+        repeat(3) { route.turnOn(); route.turnOff() }
+        assertEquals("0" to "12", phone.state)
     }
 }
