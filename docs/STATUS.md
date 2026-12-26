@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 07:41
+Updated: 26 December 2026, 07:45
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Updated: 26 December 2026, 07:41
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | last full round on all nine apps was on e61fb25. The final one (live, normal, slowed down: `D:\AndroidDev\final-round-2.sh`) starts when the agents are done with the phone | coordinator | t11-join |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **Last review**, everything except the reading: ten findings, eight accepted, fixed and merged. A check of what changed since then found seven small points, four accepted (`docs/review-results.md`). The reading has had its own reviews; what is merged last gets one more look | Codex, subagents | main |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048); the storage tests also pass on the phone (StorageMainThreadTest 1, StorageDeviceTest 3). **Last review**, everything except the reading: ten findings, eight accepted, fixed and merged. A check of what changed since then found seven small points, four accepted (`docs/review-results.md`). The reading has had its own reviews; what is merged last gets one more look | Codex, subagents | main |
 | 13 Release version and README | merged (8a279d8). On the Android 16 virtual phone, by taps: install from Files, setup, and in the old real YouTube the wait before opening, greyscale and "Pause everything"; settings survive a killed process. A practice build shrunk like the release passed all 36 live checks on Instagram, YouTube and TikTok. Not tried: update over an installed version, a phone restart, the daily limit in the release | done | main |
 | 14 Untidy pages | merged, tests only. On upright phones of three sizes, with gestures or buttons, with up to 2,500 extra elements and other odd layouts, every rule still finds its section and nothing else | done | main |
 
