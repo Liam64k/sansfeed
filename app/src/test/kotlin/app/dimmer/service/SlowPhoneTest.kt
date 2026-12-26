@@ -202,6 +202,37 @@ class SlowPhoneTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
+    @Test fun `a cover never lands on an area that was found before the page changed`() {
+        for (after in 500L..2_200L step 100) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            // Until the time used today is known nothing can be decided.
+            h.usage.slow = 2_300
+            h.show(SlowPage(400, 6, sectionAt = 10)); h.pass(after)
+            val next = SlowPage(100, 6, hasSection = false)
+            h.phone.page = next
+            h.session.onContent(INSTAGRAM); h.pass(6_000)
+            val at = h.cover.firstShownAt?.minus(h.clock.elapsed() - 6_000)
+            assertTrue("changed after $after ms, covered $at ms later", at == null || at <= 1_000)
+        }
+    }
+
+    @Test fun `a cover goes soon after a swipe away from a slow page`() {
+        val took = mutableListOf<Long>()
+        // At every moment, so also in the middle of the read that checks the page.
+        for (after in 5_000L..32_000L step 300) {
+            val h = Harness(blocked(INSTAGRAM_REELS)).start()
+            h.show(SlowPage(400, 6)); h.pass(after)
+            assertTrue(h.cover.areas.isNotEmpty())
+            h.phone.page = SlowPage(100, 6, hasSection = false)
+            h.session.onContent(INSTAGRAM)
+            val from = h.clock.elapsed()
+            while (h.cover.areas.isNotEmpty() && h.clock.elapsed() < from + 20_000) h.pass(50)
+            took += h.clock.elapsed() - from
+        }
+        println("COVER GONE after ${took.min()} to ${took.max()} ms, median ${took.sorted()[took.size / 2]}")
+        assertTrue("${took.max()} ms", took.max() <= 4_500)
+    }
+
     @Test fun `a slow section that never stops changing doesn't stay open`() {
         for (millisEach in listOf(2L, 4L, 6L)) {
             val h = Harness(blocked(INSTAGRAM_REELS)).start()

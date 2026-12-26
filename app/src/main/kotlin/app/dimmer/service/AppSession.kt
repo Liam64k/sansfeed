@@ -62,6 +62,8 @@ internal class AppSession(
         val fresh: Boolean,
         /** The rest is still being read. */
         val part: Boolean = false,
+        /** When this read first came across each section. */
+        val foundAt: Map<Section, Long> = emptyMap(),
     ) {
         /** It got to the end of the page. Only then does something missing prove that it isn't there. */
         val complete: Boolean get() = snapshot?.complete == true
@@ -429,10 +431,13 @@ internal class AppSession(
         visit.reading = true
         visit.readingSince = startedAt
         visit.outdated = false
+        val foundAt = mutableMapOf<Section, Long>()
         fun read(shot: ScreenSnapshot, part: Boolean): Read {
+            val now = clock.elapsed()
             val snapshot = shot.copy(packageName = AppPackages.realName(shot.packageName))
             val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
-            return Read(snapshot, found, startedAt, change, fresh, part)
+            for (detection in found) foundAt.putIfAbsent(detection.section, now)
+            return Read(snapshot, found, startedAt, change, fresh, part, foundAt.toMap())
         }
         fun stillThat() = (visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)
         val read = try {
@@ -501,8 +506,11 @@ internal class AppSession(
         if (visit.read?.startedAt != read.startedAt) visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
+            val now = clock.elapsed()
+            // If nothing has changed since, what it found is still there.
+            val foundAt = if (read.change == visit.change) read.foundAt.mapValues { now } else read.foundAt
             visit.sections.update(
-                Sighting(read.detections, read.startedAt, windowId, read.complete, snapshot.windowClass != null, clock.elapsed()),
+                Sighting(read.detections, read.startedAt, windowId, read.complete, snapshot.windowClass != null, foundAt),
             ) { section -> arrival(visit, section, read.startedAt) }
             // A start screen with a logo isn't a place to go back to.
             if (read.complete && snapshot.root.hasAtLeast(REAL_SCREEN_NODES)) {
@@ -730,6 +738,8 @@ internal class AppSession(
             val stay = visit.sections[area.section] ?: return@mapNotNull null
             requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
             if (now >= coverEnds(visit, stay)) return@mapNotNull null
+            // A cover that isn't up yet needs an area that was seen just now.
+            if (area.section !in visit.covered && now >= stay.regionAt + COVER_LASTS_MILLIS) return@mapNotNull null
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }

@@ -23,8 +23,8 @@ internal class Sighting(
     val complete: Boolean = true,
     /** The window is one of the app's own screens, not a dialog over it. */
     val isScreen: Boolean = false,
-    /** With a slow app this can be seconds after [readAt]. */
-    val endedAt: Long = readAt,
+    /** When each area was surely still there. With a slow app that can be seconds after [readAt]. */
+    val foundAt: Map<Section, Long> = emptyMap(),
 )
 
 /** One stay in a section, however often the detector loses sight of it for a moment. */
@@ -53,7 +53,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         windowId = sighting.windowId
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
-            regionAt = sighting.endedAt
+            regionAt = sighting.foundAt[detection.section] ?: sighting.readAt
         }
         // They got out and came straight back, so ask again instead of sending them away.
         if (missingForSure && sighting.readAt - (missingSince ?: sighting.readAt) >= LEFT_MILLIS) leavingSince = null
