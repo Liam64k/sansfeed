@@ -376,9 +376,11 @@ class LabChecks : Instrumentation() {
         fun onlyButtonsCovered() = overlays().toSet() == buttons().values.toSet()
         following[app]?.let { (suggested, followed) ->
             for (direct in listOf(true, false)) {
+                // Each from outside the app. Within one visit Dimmer opens Instagram's menu only once.
+                ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+                await { current == null }
+                SystemClock.sleep(3_000)
                 if (direct) {
-                    ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
-                    await { current == null }
                     launch(suggested)
                 } else {
                     launch("menu")
