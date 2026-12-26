@@ -114,9 +114,14 @@ object SettingsEdits {
     fun <T> common(s: DimmerSettings, selector: (AppSettings) -> T): T? =
         s.apps.values.map(selector).distinct().singleOrNull()
 
-    /** Moves numbers to the nearest choice on offer and drops sections that belong to another app. */
-    fun valid(s: DimmerSettings): DimmerSettings =
-        s.copy(apps = s.apps.mapValues { (app, settings) -> valid(app, settings) })
+    /**
+     * Moves numbers to the nearest choice on offer and drops sections that belong to another app. Setting up again
+     * ends the note about damaged settings.
+     */
+    fun valid(s: DimmerSettings): DimmerSettings = s.copy(
+        apps = s.apps.mapValues { (app, settings) -> valid(app, settings) },
+        resetAfterDamage = s.resetAfterDamage && !s.onboardingDone,
+    )
 
     private fun valid(app: SocialApp, a: AppSettings) = a.copy(
         // Allowed sections are left out, so equal settings always compare as equal.

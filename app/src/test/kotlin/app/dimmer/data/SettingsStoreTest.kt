@@ -45,7 +45,7 @@ class SettingsStoreTest {
 
     /** Opens the file as the app would after a fresh start. */
     private fun <T> open(block: suspend (SettingsStore) -> T): T =
-        withFileStore(file, SettingsSerializer) { block(DataStoreSettingsStore(it)) }
+        withFileStore(file, SettingsSerializer, whenCorrupted = settingsWhenCorrupted) { block(DataStoreSettingsStore(it)) }
 
     private fun load(json: String): DimmerSettings {
         file.writeText(json)
@@ -122,13 +122,27 @@ class SettingsStoreTest {
         assertEquals(AppSettings(waitSeconds = 5, unlockMinutes = 60), open { it.settings.first() }.apps[SocialApp.X])
     }
 
-    @Test fun `corrupted data gives the defaults and can be saved over`() {
+    @Test fun `corrupted data gives the defaults with a note and can be saved over`() {
         for (bad in listOf("", "{", "not json", "[]", "null", "7", "\u0000\u0000\u0000", """{"apps":{"instagram":""")) {
-            assertEquals("'$bad'", DimmerSettings(), load(bad))
+            assertEquals("'$bad'", DimmerSettings(resetAfterDamage = true), load(bad))
             file.writeText(bad)
             open { store -> store.update { full } }
             assertEquals("'$bad'", full, open { it.settings.first() })
         }
+    }
+
+    @Test fun `the note about damaged settings stays until setup is finished`() {
+        assertEquals(true, load("{").resetAfterDamage)
+        assertEquals("after a restart", true, open { it.settings.first() }.resetAfterDamage)
+        open { store -> store.update { it.copy(theme = ThemeMode.DARK) } }
+        assertEquals("after another edit", true, open { it.settings.first() }.resetAfterDamage)
+        open { store -> store.update { it.copy(onboardingDone = true) } }
+        assertEquals("after setup", false, open { it.settings.first() }.resetAfterDamage)
+    }
+
+    @Test fun `a fresh start and settings from an older version have no note about damage`() {
+        assertEquals(false, open { it.settings.first() }.resetAfterDamage)
+        assertEquals(false, load("""{"apps":{"x":{}},"onboardingDone":false}""").resetAfterDamage)
     }
 
     @Test fun `edits at the same moment are all kept`() {
@@ -158,7 +172,7 @@ class SettingsStoreTest {
 
     private val disk = TestDisk()
     private fun <T> onDisk(block: suspend (SettingsStore) -> T): T =
-        withFileStore(file, SettingsSerializer, disk) { block(DataStoreSettingsStore(it)) }
+        withFileStore(file, SettingsSerializer, disk, settingsWhenCorrupted) { block(DataStoreSettingsStore(it)) }
 
     @Test fun `a failed save throws and keeps the last saved settings`() = onDisk { store ->
         store.update { full }
@@ -189,7 +203,7 @@ class SettingsStoreTest {
         file.writeText("{")
         disk.full = true
         onDisk { store ->
-            assertEquals(DimmerSettings(), store.settings.first())
+            assertEquals(DimmerSettings(resetAfterDamage = true), store.settings.first())
             assertWriteFails { store.update { full } }
             disk.full = false
             store.update { full }
