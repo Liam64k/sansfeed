@@ -71,4 +71,13 @@ class PictureTurnsTest {
         turns.coverAppeared()
         assertEquals(3700L, turns.nextIn(300))
     }
+
+    @Test fun `another app gets its picture a second after the last one`() {
+        turns.coverAppeared()
+        turns.take(0)
+        turns.succeeded()
+        turns.coverAppeared(newApp = true)
+        assertFalse(turns.take(900))
+        assertTrue(turns.take(1000))
+    }
 }

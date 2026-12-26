@@ -8,7 +8,9 @@ internal class PictureTurns {
     private var refusedInARow = 0
     private var appearedSince = false
 
-    fun coverAppeared() {
+    /** The long pause is for covers that come and go in one app. What was learned there says nothing about a [newApp]. */
+    fun coverAppeared(newApp: Boolean = false) {
+        if (newApp) pause = RETRY_MILLIS
         triesLeft = MAX_TRIES
         refusedInARow = 0
         appearedSince = true

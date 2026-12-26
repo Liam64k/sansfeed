@@ -76,7 +76,7 @@ class WindowCoverOverlay(
         val sameApp = over.app == this.over?.app
         this.over = over
         val before = covers.filter { it.area.isBlank }.map { it.section }
-        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) colours.coverAppeared()
+        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) colours.coverAppeared(newApp = !sameApp)
         val dark = isDark()
         if (dark != this.dark && sameApp) colours.coloursChange(SystemClock.elapsedRealtime())
         this.dark = dark

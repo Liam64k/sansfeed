@@ -31,7 +31,7 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun of(where: Surroundings): Int = known.of(where)
 
-    internal fun coverAppeared() = turns.coverAppeared()
+    internal fun coverAppeared(newApp: Boolean = false) = turns.coverAppeared(newApp)
 
     internal fun coloursChange(now: Long) = turns.coloursChange(now)
 
