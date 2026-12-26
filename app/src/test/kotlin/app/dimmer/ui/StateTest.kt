@@ -294,6 +294,10 @@ class StateTest {
         val one = settings(videos(SocialApp.INSTAGRAM, SectionMode.WAIT), videos(SocialApp.YOUTUBE, SectionMode.BLOCK))
         assertEquals("Wait before Reels, greyscale in short videos", homeState(one, phone, rules).apps.first().summary)
         assertFalse(allAppsState(one, phone, rules).shortVideosBlocked)
+        // In YouTube nothing turns grey, so it isn't true of all of them.
+        assertEquals(Words.ALL_APPS, homeState(one, phone, rules).allApps)
+        val allowed = settings(videos(SocialApp.INSTAGRAM, SectionMode.WAIT), videos(SocialApp.YOUTUBE, SectionMode.ALLOW))
+        assertEquals("Greyscale in short videos", homeState(allowed, phone, rules).allApps)
         assertFalse(appState(SocialApp.THREADS, settings(SocialApp.THREADS to AppSettings()), phone, rules, 0)!!.shortVideosBlocked)
     }
 
