@@ -25,6 +25,7 @@ import app.dimmer.ui.parts.RowFrame
 import app.dimmer.ui.parts.RowText
 import app.dimmer.ui.state.HomeNotice
 import app.dimmer.ui.state.HomeState
+import app.dimmer.ui.state.Words
 import app.dimmer.ui.theme.Dimmer
 import app.dimmer.ui.theme.DimmerSize
 import app.dimmer.ui.theme.DimmerType
@@ -52,21 +53,25 @@ fun HomeScreen(
     }
     if (state.apps.isEmpty()) {
         Text(
-            "No apps added",
+            if (state.canAdd) "No apps added." else "No supported apps installed.",
             style = DimmerType.body,
             color = Dimmer.colors.text,
             modifier = Modifier.padding(horizontal = DimmerSize.margin),
         )
-        Paragraph("Add the apps you want to change.")
-        Spacer(Modifier.height(16.dp))
-        Box(Modifier.padding(horizontal = DimmerSize.margin)) { FilledButton("Add apps", onAdd, minHeight = DimmerSize.touch) }
+        Paragraph(if (state.canAdd) "Add the apps you want to change." else Words.WORKS_WITH, Modifier.padding(top = 4.dp))
+        if (state.canAdd) {
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.padding(horizontal = DimmerSize.margin)) { FilledButton("Add apps", onAdd, minHeight = DimmerSize.touch) }
+        }
         return@Page
     }
-    RowFrame(twoLines = true, modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAll)) {
-        AppFolder(state.apps.map { it.face })
-        RowText("All apps", state.allApps, null)
+    if (state.allApps != null) {
+        RowFrame(twoLines = true, modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAll)) {
+            AppFolder(state.apps.map { it.face })
+            RowText("All apps", state.allApps, null)
+        }
+        Spacer(Modifier.height(16.dp))
     }
-    Spacer(Modifier.height(16.dp))
     state.apps.forEach { line ->
         RowFrame(
             twoLines = true,
@@ -76,6 +81,7 @@ fun HomeScreen(
             RowText(line.face.name, line.summary, null)
         }
     }
+    if (!state.canAdd) return@Page
     Spacer(Modifier.height(16.dp))
     RowFrame(twoLines = false, modifier = Modifier.clickable(role = Role.Button, onClick = onAdd)) {
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {

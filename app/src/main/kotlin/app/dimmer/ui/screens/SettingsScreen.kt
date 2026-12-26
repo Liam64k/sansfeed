@@ -1,5 +1,7 @@
 package app.dimmer.ui.screens
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,13 +12,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.ThemeMode
-import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.parts.Ask
 import app.dimmer.ui.parts.ChoiceSheet
 import app.dimmer.ui.parts.Heading
 import app.dimmer.ui.parts.Page
 import app.dimmer.ui.parts.SwitchRow
 import app.dimmer.ui.parts.ValueRow
+import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.Words
 
@@ -43,13 +45,13 @@ fun SettingsScreen(
         ValueRow("Theme", Words.theme(state.theme), { choosingTheme = true })
         Heading("Access", Modifier.padding(top = 24.dp, bottom = 4.dp))
         ValueRow("Accessibility", if (state.accessOn) "On" else "Off", onAccess)
-        when (state.greyscaleAvailability) {
-            GreyscaleAvailability.NEEDS_ACCESS ->
-                ValueRow("Do Not Disturb", "Off, greyscale needs it", onGreyscaleAccess)
-            GreyscaleAvailability.READY, GreyscaleAvailability.UNSUPPORTED -> {}
+        when (state.greyscaleStatus) {
+            GreyStatus.NEEDS_ACCESS -> ValueRow("Do Not Disturb", "Off, greyscale needs it", onGreyscaleAccess)
+            GreyStatus.MODE_OFF -> ValueRow("Dimmer greyscale mode", "Turned off in Android", onGreyscaleAccess)
+            GreyStatus.READY, GreyStatus.UNSUPPORTED -> {}
         }
-        Heading("Dimmer", Modifier.padding(top = 24.dp, bottom = 4.dp))
-        ValueRow("Remove all data", "Deletes your settings and usage times", { asking = true })
+        Spacer(Modifier.height(24.dp))
+        ValueRow("Remove all data", "Clears settings and usage history", { asking = true })
         ValueRow("Version", state.version, null)
     }
 
@@ -64,7 +66,7 @@ fun SettingsScreen(
     )
     if (asking) Ask(
         title = "Remove all data?",
-        text = "Your apps, settings and usage times are deleted from this phone. Blocking stops.",
+        text = "This clears Dimmer's settings and usage history. Your apps stay installed.",
         confirm = "Remove",
         dismiss = "Cancel",
         onConfirm = { asking = false; onRemoveData() },

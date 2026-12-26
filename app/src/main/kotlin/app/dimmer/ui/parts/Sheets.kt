@@ -39,6 +39,8 @@ fun <T> ChoiceSheet(
     isSelected: (T) -> Boolean,
     onPick: (T) -> Unit,
     onDismiss: () -> Unit,
+    /** A second line under a choice. */
+    note: (T) -> String? = { null },
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -61,14 +63,14 @@ fun <T> ChoiceSheet(
                 choices.forEach { choice ->
                     val on = isSelected(choice)
                     RowFrame(
-                        twoLines = false,
+                        twoLines = note(choice) != null,
                         modifier = Modifier.selectable(on, role = Role.RadioButton) {
                             onPick(choice)
                             scope.launch { sheet.hide() }.invokeOnCompletion { onDismiss() }
                         },
                     ) {
                         RadioButton(selected = on, onClick = null)
-                        RowText(label(choice), null, null)
+                        RowText(label(choice), note(choice), null)
                     }
                 }
             }

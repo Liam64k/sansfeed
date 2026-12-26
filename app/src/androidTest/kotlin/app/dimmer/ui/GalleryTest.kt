@@ -36,7 +36,7 @@ class GalleryTest {
         val folder = File(context.getExternalFilesDir(null), if (borrow) "borrowed" else "gallery").apply { mkdirs() }
         val icons = Phone(context).installedIcons() + if (borrow) borrowedIcons() else emptyMap()
         val s = Samples(icons)
-        val shots = shots(s, icons.keys)
+        val shots = shots(s)
 
         var shot by mutableStateOf<Shot?>(null)
         rule.runOnUiThread { rule.activity.enableEdgeToEdge() }
@@ -49,9 +49,22 @@ class GalleryTest {
             it.before(rule)
             rule.waitForIdle()
             Thread.sleep(250)
-            val picture = instrumentation.uiAutomation.takeScreenshot()
+            var picture = instrumentation.uiAutomation.takeScreenshot()
+            // The picture can be ahead of the screen.
+            repeat(8) {
+                if (!picture.isBlank()) return@repeat
+                Thread.sleep(250)
+                picture = instrumentation.uiAutomation.takeScreenshot()
+            }
             File(folder, "$prefix-${it.name}.png").outputStream().use { out -> picture.compress(Bitmap.CompressFormat.PNG, 100, out) }
         }
+    }
+
+    /** One colour everywhere below the status bar. */
+    private fun Bitmap.isBlank(): Boolean {
+        val soft = copy(Bitmap.Config.ARGB_8888, false)
+        val first = soft.getPixel(width / 2, height / 10)
+        return (height / 10 until height * 95 / 100 step 6).all { y -> (0 until width step 6).all { x -> soft.getPixel(x, y) == first } }
     }
 
     private fun borrowedIcons(): Map<SocialApp, ImageBitmap> {

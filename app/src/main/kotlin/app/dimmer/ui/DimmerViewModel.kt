@@ -7,115 +7,246 @@ import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.state.Edit
+import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.applyEdit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** Everything the screens draw from. */
 data class Snapshot(val settings: DimmerSettings, val phone: PhoneFacts, val support: SectionSupport)
+
+/** Something that was saved, for which the screens may have to move on. [page] is the page it was asked from. */
+sealed interface Done {
+    val page: String
+
+    data class SetUp(override val page: String, val agreed: Boolean) : Done
+    data class Agreed(override val page: String) : Done
+    data class Added(override val page: String) : Done
+    data class Removed(override val page: String, val app: SocialApp, val old: AppSettings) : Done
+    data class DataRemoved(override val page: String) : Done
+}
+
+enum class Problem { NOT_SAVED, DATA_NOT_REMOVED }
+
+enum class Loading {
+    /** Usually over before anyone notices. */
+    QUIET,
+    FAILED,
+    RETRYING,
+}
 
 /** [load] may be slow: it runs in the background and [snapshot] stays null until it and the settings are ready. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class DimmerViewModel(
     private val phone: PhoneInfo,
     private val background: CoroutineDispatcher = Dispatchers.Default,
-    load: suspend () -> UiServices,
+    private val load: suspend () -> UiServices,
 ) : ViewModel() {
-    private val services: Deferred<UiServices> = viewModelScope.async(background) { load() }
+    private val loadOnce = Mutex()
+    private var loaded: UiServices? = null
+
+    /** Tries again after a failure. */
+    private suspend fun services(): UiServices = loadOnce.withLock {
+        loaded ?: withContext(background) { load() }.also { loaded = it }
+    }
 
     /** What the phone answered last. Null until it has been asked. */
     private val asked = MutableStateFlow<PhoneFacts?>(null)
 
-    val snapshot: StateFlow<Snapshot?> = flow {
-        val s = services.await()
-        emitAll(
-            combine(s.settings.settings, asked.filterNotNull(), s.greyscale.availability) { settings, known, greyscale ->
-                Snapshot(settings, known.copy(greyscale = greyscale), s.support)
-            },
-        )
+    private val greyscaleAllowed = MutableStateFlow(false)
+
+    private val attempt = MutableStateFlow(0)
+
+    val snapshot: StateFlow<Snapshot?> = attempt.flatMapLatest {
+        flow {
+            val s = services()
+            emitAll(
+                combine(
+                    s.settings.settings, asked.filterNotNull(), s.greyscale.availability, greyscaleAllowed,
+                ) { settings, known, greyscale, allowed ->
+                    Snapshot(settings, known.copy(greyscale = statusOf(greyscale, allowed)), s.support)
+                },
+            )
+        }.retryWhen { _, failures ->
+            // Waits twice as long each time, up to a minute. The Retry button starts over at once.
+            delay((LOADING_MILLIS shl failures.coerceAtMost(5).toInt()).coerceAtMost(LONGEST_RETRY_MILLIS))
+            true
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val failures = Channel<Unit>(Channel.CONFLATED)
-    /** One item each time a change couldn't be saved. The screens keep showing what really is saved. */
-    val saveFailed: Flow<Unit> = failures.receiveAsFlow()
+    private val _loading = MutableStateFlow(Loading.QUIET)
+    /** Matters only while [snapshot] is null. */
+    val loading: StateFlow<Loading> = _loading.asStateFlow()
+
+    init {
+        failIfStillLoading()
+    }
+
+    fun retryLoading() {
+        if (_loading.value != Loading.FAILED) return
+        _loading.value = Loading.RETRYING
+        attempt.value++
+        refresh()
+        failIfStillLoading()
+    }
+
+    private fun failIfStillLoading() {
+        viewModelScope.launch {
+            delay(LOADING_MILLIS)
+            if (snapshot.value == null) _loading.value = Loading.FAILED
+        }
+    }
+
+    private val problems = Channel<Problem>(Channel.CONFLATED)
+    /** One item each time something couldn't be saved. The screens keep showing what really is saved. */
+    val problem: Flow<Problem> = problems.receiveAsFlow()
+
+    private val finished = Channel<Done>(Channel.UNLIMITED)
+    /** Waits for whichever screen is there, so turning the phone during a save loses nothing. */
+    val done: Flow<Done> = finished.receiveAsFlow()
 
     /** Called each time the user comes back, because all of this can change in Android's own settings. */
     fun refresh() {
         asked.value = asked.value?.copy(accessOn = phone.accessOn())
         viewModelScope.launch {
             asked.value = withContext(background) {
+                greyscaleAllowed.value = phone.greyscaleAllowed()
                 val icons = phone.installedIcons()
                 PhoneFacts(icons = icons, installed = icons.keys, accessOn = phone.accessOn())
             }
-            services.await().greyscale.refresh()
+            // A failure here shows up as settings that can't be loaded.
+            servicesOrNull()?.greyscale?.refresh()
         }
     }
 
-    /** Follows the calendar day, so it starts again at midnight and after a clock or time zone change. */
-    fun usedToday(app: SocialApp): Flow<Long> = phone.today.flatMapLatest { day -> services.await().usage.used(app, day) }
-
-    fun edit(app: SocialApp?, edit: Edit) = save { update { applyEdit(it, app, edit) } }
-
-    fun addApps(apps: Set<SocialApp>, saved: () -> Unit) = save(saved) { update { SettingsEdits.addApps(it, apps) } }
-
-    /** Unlocks go first. If they can't be, the app stays, so an old unlock never outlives a removed app. */
-    fun remove(app: SocialApp, saved: () -> Unit) = save(saved) {
-        unlocks.revoke(app)
-        update { SettingsEdits.removeApp(it, app) }
+    private suspend fun servicesOrNull(): UiServices? = try {
+        services()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
-    fun putBack(app: SocialApp, old: AppSettings) = save { update { it.copy(apps = it.apps + (app to old)) } }
+    /** Follows the calendar day, so it starts again at midnight and after a clock or time zone change. */
+    fun usedToday(app: SocialApp): Flow<Long> = phone.today.flatMapLatest { day -> services().usage.used(app, day) }
+
+    fun edit(app: SocialApp?, edit: Edit) = save { update { applyEdit(it, app, edit, support::supports) } }
+
+    fun addApps(page: String, apps: Set<SocialApp>) = submit(page) {
+        update { SettingsEdits.addApps(it, apps, support::supports) }
+        Done.Added(page)
+    }
+
+    /**
+     * Unlocks go first. If they can't be, the app stays, so an old unlock never outlives a removed app. They go
+     * again afterwards, because the service may have saved one in between and only stops once the app is gone.
+     */
+    fun remove(page: String, app: SocialApp) = submit(page) {
+        unlocks.revoke(app)
+        var old: AppSettings? = null
+        update {
+            old = it.apps[app]
+            SettingsEdits.removeApp(it, app)
+        }
+        try {
+            unlocks.revoke(app)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The app is gone, which is what was asked. An unlock left behind ends by itself within the hour.
+        }
+        old?.let { Done.Removed(page, app, it) }
+    }
+
+    fun putBack(app: SocialApp, old: AppSettings) = save { update { SettingsEdits.putBack(it, app, old) } }
 
     fun setPaused(paused: Boolean) = save { update { it.copy(enabled = !paused) } }
 
     fun setTheme(mode: ThemeMode) = save { update { it.copy(theme = mode) } }
 
-    fun agree(saved: () -> Unit) = save(saved) { update { it.copy(accessibilityConsent = true) } }
-
-    fun finishSetup(apps: Set<SocialApp>, agreed: Boolean, saved: () -> Unit) = save(saved) {
-        update { SettingsEdits.addApps(it, apps).copy(onboardingDone = true, accessibilityConsent = agreed) }
+    fun agree(page: String) = submit(page) {
+        update { it.copy(accessibilityConsent = true) }
+        Done.Agreed(page)
     }
 
-    fun removeData(saved: () -> Unit) = save(saved) {
+    fun finishSetup(page: String, apps: Set<SocialApp>, agreed: Boolean) = submit(page) {
+        update {
+            SettingsEdits.addApps(it, apps, support::supports).copy(onboardingDone = true, accessibilityConsent = agreed)
+        }
+        Done.SetUp(page, agreed)
+    }
+
+    /** Settings go first: from then on the service saves nothing, so nothing deleted can come back. */
+    fun removeData(page: String) = submit(page, Problem.DATA_NOT_REMOVED) {
+        update { DimmerSettings() }
         unlocks.clear()
         usage.clear()
-        update { DimmerSettings() }
+        Done.DataRemoved(page)
     }
 
     private suspend fun UiServices.update(change: (DimmerSettings) -> DimmerSettings) = settings.update(change)
 
-    /** [saved] runs only once everything is stored. */
-    private fun save(saved: () -> Unit = {}, work: suspend UiServices.() -> Unit) {
+    /** Pages with a save under way. A second tap on the same page does nothing. Main thread only. */
+    private val saving = mutableSetOf<String>()
+
+    /** For buttons that leave their page. What [work] returns is sent to [done] once everything is stored. */
+    private fun submit(page: String, problem: Problem = Problem.NOT_SAVED, work: suspend UiServices.() -> Done?) {
+        if (!saving.add(page)) return
+        save(problem) {
+            try {
+                work()?.let { finished.trySend(it) }
+            } finally {
+                saving -= page
+            }
+        }
+    }
+
+    private fun save(problem: Problem = Problem.NOT_SAVED, work: suspend UiServices.() -> Unit) {
         viewModelScope.launch {
             try {
-                services.await().work()
+                // Several steps, so closing the app must not stop halfway.
+                withContext(NonCancellable) { services().work() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                failures.trySend(Unit)
-                return@launch
+                problems.trySend(problem)
             }
-            saved()
+        }
+    }
+
+    private companion object {
+        const val LOADING_MILLIS = 3_000L
+        const val LONGEST_RETRY_MILLIS = 60_000L
+
+        fun statusOf(availability: GreyscaleAvailability, allowed: Boolean): GreyStatus = when (availability) {
+            GreyscaleAvailability.READY -> GreyStatus.READY
+            GreyscaleAvailability.NEEDS_ACCESS -> if (allowed) GreyStatus.MODE_OFF else GreyStatus.NEEDS_ACCESS
+            GreyscaleAvailability.UNSUPPORTED -> GreyStatus.UNSUPPORTED
         }
     }
 }

@@ -12,33 +12,44 @@ import app.dimmer.data.UsageStore
 import app.dimmer.greyscale.Greyscale
 import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.state.Edit
+import app.dimmer.ui.state.GreyStatus
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DimmerViewModelTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(10)
+
     private val dispatcher = UnconfinedTestDispatcher()
     private val log = mutableListOf<String>()
     private var failing = false
+    private var unlocksFailing = false
+    private var usageFailing = false
+    private var slow: CompletableDeferred<Unit>? = null
 
     private val start = DimmerSettings(apps = mapOf(SocialApp.INSTAGRAM to AppSettings()), onboardingDone = true)
 
@@ -46,6 +57,7 @@ class DimmerViewModelTest {
         override val settings = MutableStateFlow(start)
         override suspend fun update(transform: (DimmerSettings) -> DimmerSettings) {
             log += "settings"
+            slow?.await()
             if (failing) throw IOException("disk full")
             settings.value = transform(settings.value)
         }
@@ -53,14 +65,20 @@ class DimmerViewModelTest {
     private val unlocks = object : UnlockStore {
         override val unlocks: Flow<Map<Target, Long>> = flowOf(emptyMap())
         override suspend fun unlock(targets: Set<Target>, durationMillis: Long) = Unit
-        override suspend fun revoke(app: SocialApp) { log += "revoke ${app.name}" }
+        override suspend fun revoke(app: SocialApp) {
+            log += "revoke ${app.name}"
+            if (unlocksFailing) throw IOException("disk full")
+        }
         override suspend fun clear() { log += "clear unlocks" }
     }
     private val usage = object : UsageStore {
         override fun used(app: SocialApp, epochDay: Long): Flow<Long> = flowOf(epochDay * 1000)
         override suspend fun usedMillis(app: SocialApp, epochDay: Long) = 0L
         override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) = Unit
-        override suspend fun clear() { log += "clear usage" }
+        override suspend fun clear() {
+            log += "clear usage"
+            if (usageFailing) throw IOException("disk full")
+        }
     }
     private val greyscale = object : Greyscale {
         override val availability = MutableStateFlow(GreyscaleAvailability.READY)
@@ -72,19 +90,32 @@ class DimmerViewModelTest {
         override fun supports(section: Section) = true
         override fun isProven(section: Section) = true
     }
+    private var allowed = false
     private val phone = object : PhoneInfo {
         override fun installedIcons(): Map<SocialApp, ImageBitmap> = emptyMap()
         override fun accessOn() = true
+        override fun greyscaleAllowed() = allowed
         override val today = MutableStateFlow(100L)
     }
 
     private fun model(load: suspend () -> UiServices = { UiServices(store, usage, unlocks, greyscale, support) }) =
-        DimmerViewModel(phone, dispatcher, load).also { it.refresh() }
+        DimmerViewModel(phone, dispatcher, load).also { it.refresh(); models += it }
+
+    private val models = mutableListOf<DimmerViewModel>()
+
+    /** Ends every model before `runTest` waits for what is left, because a model that keeps retrying never ends. */
+    private fun test(body: suspend TestScope.() -> Unit) = runTest(dispatcher) {
+        try {
+            body()
+        } finally {
+            models.forEach { it.viewModelScope.cancel() }
+        }
+    }
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    @Test fun `nothing is shown until the services have loaded`() = runTest {
+    @Test fun `nothing is shown until the services have loaded`() = test {
         val gate = CompletableDeferred<Unit>()
         val model = model { gate.await(); UiServices(store, usage, unlocks, greyscale, support) }
         assertNull(model.snapshot.value)
@@ -92,34 +123,119 @@ class DimmerViewModelTest {
         assertNotNull(model.snapshot.value)
     }
 
-    @Test fun `removing an app revokes its unlocks first`() = runTest {
+    private fun <T> TestScope.collected(flow: Flow<T>): List<T> =
+        mutableListOf<T>().also { seen -> backgroundScope.launch(dispatcher) { flow.toList(seen) } }
+
+    @Test fun `loading that fails says so after three seconds and can be retried`() = test {
+        var tries = 0
+        val model = model { if (++tries < 4) throw IOException("unreadable") else UiServices(store, usage, unlocks, greyscale, support) }
+        advanceTimeBy(2_900)
+        assertEquals(Loading.QUIET, model.loading.value)
+        advanceTimeBy(200)
+        assertEquals(Loading.FAILED, model.loading.value)
+        assertNull(model.snapshot.value)
+        tries = 3
+        model.retryLoading()
+        assertNotNull(model.snapshot.value)
+        assertEquals(start, model.snapshot.value!!.settings)
+    }
+
+    @Test fun `a store that keeps failing is asked less and less often`() = test {
+        var tries = 0
+        model { tries++; throw IOException("unreadable") }
+        advanceTimeBy(60_000)
+        assertTrue("$tries in the first minute", tries <= 8)
+        val before = tries
+        advanceTimeBy(600_000)
+        assertTrue("${tries - before} in ten more minutes", tries - before <= 11)
+    }
+
+    @Test fun `a retry that doesn't help offers itself again`() = test {
+        val model = model { throw IOException("unreadable") }
+        advanceTimeBy(3_100)
+        model.retryLoading()
+        assertEquals(Loading.RETRYING, model.loading.value)
+        advanceTimeBy(3_100)
+        assertEquals(Loading.FAILED, model.loading.value)
+    }
+
+    @Test fun `removing an app revokes its unlocks before and after`() = test {
         val model = model()
-        var saved = false
-        model.remove(SocialApp.INSTAGRAM) { saved = true }
-        assertEquals(listOf("revoke INSTAGRAM", "settings"), log)
-        assertTrue(saved)
+        val done = collected(model.done)
+        model.remove("page", SocialApp.INSTAGRAM)
+        assertEquals(listOf("revoke INSTAGRAM", "settings", "revoke INSTAGRAM"), log)
+        assertEquals(listOf<Done>(Done.Removed("page", SocialApp.INSTAGRAM, AppSettings())), done)
         assertTrue(model.snapshot.value!!.settings.apps.isEmpty())
     }
 
-    @Test fun `a failed save says so and shows what is really saved`() = runTest {
+    @Test fun `an app whose unlocks can't be revoked stays`() = test {
         val model = model()
-        val failures = mutableListOf<Unit>()
-        backgroundScope.launch(dispatcher) { model.saveFailed.toList(failures) }
+        val done = collected(model.done)
+        val problems = collected(model.problem)
+        unlocksFailing = true
+        model.remove("page", SocialApp.INSTAGRAM)
+        assertEquals(start, model.snapshot.value!!.settings)
+        assertEquals(listOf(Problem.NOT_SAVED), problems)
+        assertTrue(done.isEmpty())
+    }
+
+    @Test fun `undo after adding the app again changes nothing`() = test {
+        val model = model()
+        model.edit(SocialApp.INSTAGRAM, Edit.WaitSeconds(45))
+        val newer = model.snapshot.value!!.settings
+        model.putBack(SocialApp.INSTAGRAM, AppSettings())
+        assertEquals(newer, model.snapshot.value!!.settings)
+    }
+
+    @Test fun `a second tap during a slow save does nothing`() = test {
+        val model = model()
+        val done = collected(model.done)
+        slow = CompletableDeferred()
+        repeat(2) { model.addApps("page", setOf(SocialApp.YOUTUBE)) }
+        assertTrue(done.isEmpty())
+        slow!!.complete(Unit)
+        assertEquals(listOf<Done>(Done.Added("page")), done)
+        assertEquals(listOf("settings"), log)
+        // The page works again afterwards.
+        model.addApps("page", setOf(SocialApp.TIKTOK))
+        assertEquals(2, done.size)
+    }
+
+    @Test fun `what finished while no screen was there is told to the next one`() = test {
+        val model = model()
+        model.addApps("page", setOf(SocialApp.YOUTUBE))
+        assertEquals(listOf<Done>(Done.Added("page")), collected(model.done))
+    }
+
+    @Test fun `a failed save says so and shows what is really saved`() = test {
+        val model = model()
+        val problems = collected(model.problem)
+        val done = collected(model.done)
         failing = true
-        var saved = false
         model.edit(SocialApp.INSTAGRAM, Edit.WaitBeforeOpening(true))
-        model.finishSetup(emptySet(), agreed = true) { saved = true }
-        assertEquals(2, failures.size)
-        assertFalse(saved)
+        model.finishSetup("page", emptySet(), agreed = true)
+        assertEquals(listOf(Problem.NOT_SAVED, Problem.NOT_SAVED), problems)
+        assertTrue(done.isEmpty())
         assertEquals(start, model.snapshot.value!!.settings)
         // And the next one works.
         failing = false
         model.edit(SocialApp.INSTAGRAM, Edit.WaitBeforeOpening(true))
         assertTrue(model.snapshot.value!!.settings.apps.getValue(SocialApp.INSTAGRAM).waitBeforeOpening)
-        assertEquals(2, failures.size)
+        assertEquals(2, problems.size)
     }
 
-    @Test fun `used today follows the calendar day`() = runTest {
+    @Test fun `a mode turned off in Android is not mistaken for missing access`() = test {
+        greyscale.availability.value = GreyscaleAvailability.NEEDS_ACCESS
+        val model = model()
+        assertEquals(GreyStatus.NEEDS_ACCESS, model.snapshot.value!!.phone.greyscale)
+        allowed = true
+        model.refresh()
+        assertEquals(GreyStatus.MODE_OFF, model.snapshot.value!!.phone.greyscale)
+        greyscale.availability.value = GreyscaleAvailability.READY
+        assertEquals(GreyStatus.READY, model.snapshot.value!!.phone.greyscale)
+    }
+
+    @Test fun `used today follows the calendar day`() = test {
         val model = model()
         val seen = mutableListOf<Long>()
         backgroundScope.launch(dispatcher) { model.usedToday(SocialApp.INSTAGRAM).toList(seen) }
@@ -127,10 +243,25 @@ class DimmerViewModelTest {
         assertEquals(listOf(100_000L, 101_000L), seen)
     }
 
-    @Test fun `removing data clears everything`() = runTest {
+    @Test fun `removing data clears the settings first, then everything else`() = test {
         val model = model()
-        model.removeData {}
-        assertEquals(listOf("clear unlocks", "clear usage", "settings"), log)
+        val done = collected(model.done)
+        model.removeData("page")
+        assertEquals(listOf("settings", "clear unlocks", "clear usage"), log)
         assertEquals(DimmerSettings(), model.snapshot.value!!.settings)
+        assertEquals(listOf<Done>(Done.DataRemoved("page")), done)
+    }
+
+    @Test fun `data that couldn't all be removed says so and can be removed again`() = test {
+        val model = model()
+        val problems = collected(model.problem)
+        val done = collected(model.done)
+        usageFailing = true
+        model.removeData("page")
+        assertEquals(listOf(Problem.DATA_NOT_REMOVED), problems)
+        assertTrue(done.isEmpty())
+        usageFailing = false
+        model.removeData("page")
+        assertEquals(1, done.size)
     }
 }

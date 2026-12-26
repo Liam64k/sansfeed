@@ -3,10 +3,10 @@ package app.dimmer.ui.state
 import androidx.compose.ui.graphics.ImageBitmap
 import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionGroup
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
-import app.dimmer.greyscale.GreyscaleAvailability
 
 /** One value, or [Mixed] when the apps it covers don't agree. */
 sealed interface Shared<out T> {
@@ -27,24 +27,20 @@ data class AppFace(val app: SocialApp, val icon: ImageBitmap?, val grey: Boolean
 
 data class AppLine(val face: AppFace, val summary: String)
 
+/** Whether the screen can turn grey, and if not, what would fix it. */
+enum class GreyStatus {
+    READY,
+    /** Dimmer isn't allowed to change Android's modes. */
+    NEEDS_ACCESS,
+    /** Dimmer is allowed to, but its mode was turned off in Android's settings. */
+    MODE_OFF,
+    UNSUPPORTED,
+}
+
 enum class HomeNotice { ACCESS_OFF, PAUSED }
 
-data class HomeState(val notice: HomeNotice?, val allApps: String, val apps: List<AppLine>, val canAdd: Boolean)
-
-/**
- * Sections of different apps that can be set together: all short videos, and otherwise those with the same name.
- * Built from the catalog, so a section added there shows up here by itself.
- */
-data class SectionGroup(val displayName: String, val sections: Set<Section>) {
-    companion object {
-        const val SHORT_VIDEOS = "Short videos"
-
-        val all: List<SectionGroup> = SocialApp.entries.flatMap { it.sections }
-            .groupBy { if (it.isShortVideo) SHORT_VIDEOS else it.displayName }
-            .map { (name, sections) -> SectionGroup(name, sections.toSet()) }
-            .sortedBy { it.displayName != SHORT_VIDEOS }
-    }
-}
+/** [allApps] is null while there are fewer than two apps to set together. */
+data class HomeState(val notice: HomeNotice?, val allApps: String?, val apps: List<AppLine>, val canAdd: Boolean)
 
 sealed interface PartKey {
     data class One(val section: Section) : PartKey
@@ -61,11 +57,15 @@ data class RulesState(
     /** Said once under the parts, instead of on every line. */
     val noneProven: Boolean,
     val waitBeforeOpening: Shared<Boolean>,
+    /** False while nothing here ever shows a pause. How long one lasts then makes no difference. */
+    val canPause: Boolean,
     val waitSeconds: Shared<Int>,
     val unlockMinutes: Shared<Int>,
     val greyscale: Shared<GreyscaleMode>,
     val greyscaleChoices: List<GreyscaleMode>,
-    val greyscaleAvailability: GreyscaleAvailability,
+    /** True for all apps when "only in short videos" would leave some of them as they are. */
+    val shortVideoGreyscaleSkipsApps: Boolean,
+    val greyscaleStatus: GreyStatus,
     val dailyLimitMinutes: Shared<Int?>,
     /** Shown only while a limit is set. */
     val usedTodayMinutes: Int?,
@@ -91,12 +91,13 @@ enum class AccessStep {
     ON,
 }
 
-data class AccessState(val step: AccessStep, val mayBeRestricted: Boolean)
+/** [accessOn] is Android's own switch. It can still be on from before when the user hasn't agreed yet. */
+data class AccessState(val step: AccessStep, val mayBeRestricted: Boolean, val accessOn: Boolean = step == AccessStep.ON)
 
 data class SettingsState(
     val paused: Boolean,
     val accessOn: Boolean,
-    val greyscaleAvailability: GreyscaleAvailability,
+    val greyscaleStatus: GreyStatus,
     val theme: ThemeMode,
     val version: String,
 )

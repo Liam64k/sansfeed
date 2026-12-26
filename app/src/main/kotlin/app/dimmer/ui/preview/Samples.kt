@@ -7,8 +7,8 @@ import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
-import app.dimmer.greyscale.GreyscaleAvailability
 import app.dimmer.ui.SectionSupport
+import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
@@ -65,7 +65,7 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
     fun all(s: DimmerSettings = settings) = allAppsState(s, phone, support)
     fun app(
         app: SocialApp,
-        greyscale: GreyscaleAvailability = GreyscaleAvailability.READY,
+        greyscale: GreyStatus = GreyStatus.READY,
         rules: SectionSupport = support,
     ) = appState(app, settings.copy(apps = mapOf(app to AppSettings()) + settings.apps), phone.copy(greyscale = greyscale), rules, usedMillis = 24 * 60_000L)!!
 }

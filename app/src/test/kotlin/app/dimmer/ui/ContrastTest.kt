@@ -6,9 +6,13 @@ import app.dimmer.ui.theme.DarkColors
 import app.dimmer.ui.theme.LightColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.Timeout
 
 class ContrastTest {
+    @get:Rule val timeout: Timeout = Timeout.seconds(10)
+
     private fun ratio(a: Color, b: Color): Float {
         val (high, low) = listOf(a.luminance(), b.luminance()).sortedDescending()
         return (high + 0.05f) / (low + 0.05f)
