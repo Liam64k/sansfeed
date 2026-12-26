@@ -35,7 +35,9 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var regionAt = 0L
         private set
     var backTries = 0
-    val canGoBack: Boolean get() = backTries < arrival.mostBackTries
+    val canGoBack: Boolean get() = !noMoreBack && backTries < arrival.mostBackTries
+    /** The moment for it has passed, for example because they went on in another app first. */
+    var noMoreBack = false
     /** When the user chose "Not now" here, or null. */
     var leavingSince: Long? = null
     private var windowId = sighting.windowId

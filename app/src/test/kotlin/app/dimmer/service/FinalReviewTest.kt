@@ -459,4 +459,26 @@ class FinalReviewTest {
         h.pause.tapNotNow()
         assertEquals(1, h.phone.homes)
     }
+
+    @Test fun `a refused pause is tried again when something in front changes`() {
+        val h = Harness(opening).start()
+        h.open(); h.pass(1_000)
+        h.pause.hide(); h.pass(30_000)
+        assertNull(h.pause.showing)
+        h.windows(shade(), app(INSTAGRAM, focused = false)); h.open()
+        assertNotNull(h.pause.showing)
+    }
+
+    @Test fun `after a call that cut off Not now, the pause returns and nothing is pressed`() {
+        val h = Harness(opening).start()
+        h.open()
+        h.phone.windowsWhenFresh = listOf(app(INSTAGRAM, focused = false))
+        h.pause.tapNotNow(); h.pass(50)
+        h.phone.call = CallState.RINGING; h.session.onClockOrCallChanged(); h.pass(5_000)
+        assertNull(h.pause.showing)
+        h.phone.windowsWhenFresh = null
+        h.phone.call = CallState.NONE; h.pass(1_500)
+        assertNotNull(h.pause.showing)
+        assertEquals(0, h.phone.homes)
+    }
 }

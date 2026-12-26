@@ -42,8 +42,12 @@ internal object SceneReader {
 
         if (focus?.kind == WindowKind.APP) {
             if (focus.packageName in controlled) {
-                val covered = apps.any { it.layer > focus.layer && it.packageName != focus.packageName && focus.isUnder(it) }
-                return focus.here(windows, Standing.IN_FRONT, focused = !covered)
+                val above = apps.firstOrNull { it.layer > focus.layer && it.packageName != focus.packageName && focus.isUnder(it) }
+                return when {
+                    above == null -> focus.here(windows, Standing.IN_FRONT, focused = true)
+                    focus.packageName == current -> Scene.Behind
+                    else -> Scene.Away(above.packageName)
+                }
             }
             val behind = apps.firstOrNull { it.packageName == current && current in controlled }
                 ?: apps.firstOrNull { it.packageName in controlled }
