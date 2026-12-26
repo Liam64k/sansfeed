@@ -75,12 +75,18 @@ internal class AppSession(
         var readAgainAt: Long? = null
         var failedReads = 0
         var sameReads = 0
+        /** Reads in a row that found the same while Android reported no change. */
+        var stillReads = 0
+        val still: Boolean get() = stillReads >= STILL_AFTER_READS
+        /** When a still screen last started to change. */
+        var stillUntil = 0L
 
         /** Screens read before this may still show what Back is leaving. */
         var settledAt = 0L
         /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
         var goingHomeUntil = 0L
         var pauseUp = false
+        var greyTriedAgain = false
         /** The capture hook has something of this visit. */
         var captured = false
         var call = CallState.NONE
@@ -98,7 +104,8 @@ internal class AppSession(
         data object Nothing : Wanted
         data class Pause(val request: Action.ShowPause) : Wanted
         data class Cover(val areas: List<CoverArea>) : Wanted
-        data class Back(val section: Section, val fallback: Bounds?, val announce: Boolean) : Wanted
+        /** @param waiting the section isn't blocked, but its pause was turned down. */
+        data class Back(val section: Section, val fallback: Bounds?, val waiting: Boolean) : Wanted
     }
 
     private val saveQueue = SaveQueue(saves)
@@ -160,14 +167,21 @@ internal class AppSession(
         if (stopped) return
         val visit = visit ?: return
         if (packageName != null && packageName != visit.packageName) return
+        moved(visit)
         visit.change++
         requestRead(visit)
+    }
+
+    private fun moved(visit: Visit) {
+        if (visit.still) visit.stillUntil = clock.elapsed()
+        visit.stillReads = 0
     }
 
     /** The phone was turned, folded or resized. Areas read before this are in the wrong place. */
     fun onScreenChanged() {
         if (stopped) return
         visit?.let {
+            moved(it)
             it.turn++
             it.read = null
             hideCover(it)
@@ -248,6 +262,7 @@ internal class AppSession(
         visit.scene = scene
         visit.unclearSince = if (scene == Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
         if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
+            moved(visit)
             visit.read = null
             visit.failedReads = 0
             hideCover(visit)
@@ -398,6 +413,7 @@ internal class AppSession(
         }
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (same) visit.sameReads + 1 else 0
+        visit.stillReads = if (same && snapshot != null && read.change == visit.change) visit.stillReads + 1 else 0
         visit.readBefore = visit.read
         visit.read = read
         if (snapshot != null) {
@@ -438,7 +454,7 @@ internal class AppSession(
         val found = visit.read?.detections.orEmpty().associateByTo(linkedMapOf()) { it.section }
         for (section in visit.covered) {
             val stay = visit.sections[section] ?: continue
-            if (found[section]?.region?.isEmpty == false || now - stay.regionAt >= COVER_LASTS_MILLIS) continue
+            if (found[section]?.region?.isEmpty == false || now >= coverEnds(visit, stay)) continue
             found[section] = stay.detection.copy(region = stay.region)
         }
         val paused = (overlays.pause.showing?.target as? Target.Part)?.section
@@ -471,9 +487,12 @@ internal class AppSession(
 
         // Until the changed window has been read, short videos are neither there nor gone.
         val unread = visit.read == null && appSettings.greyscale == GreyscaleMode.SHORT_VIDEOS
+        // Neither does a read that was cut short prove that they are gone.
+        val unsure = visit.read.let { it?.snapshot != null && !it.complete } && inShortVideos(visit)
         // Grey affects the whole display, so not while another app is being used beside this one.
         val beside = scene is Scene.Here && scene.standing == Standing.BESIDE
-        setGrey(scene != Scene.Behind && !beside && (decision.greyscale || unread && grey))
+        setGrey(scene != Scene.Behind && !beside && (decision.greyscale || (unread || unsure) && grey))
+        if (grey) tryGreyAgain(visit)
         if (scene is Scene.Here && call != CallState.RINGING) {
             when (scene.standing) {
                 Standing.IN_FRONT -> carryOut(visit, wanted, scene, justRead)
@@ -492,6 +511,10 @@ internal class AppSession(
         count(visit)
         wakeAt(visit, decision.recheckAtMillis, call)
     }
+
+    /** Or were a moment ago, as far as can be told. */
+    private fun inShortVideos(visit: Visit): Boolean =
+        visit.app.sections.any { it.isShortVideo && visit.sections[it]?.isOver(clock.elapsed()) == false }
 
     private fun unclearFor(visit: Visit): Long = visit.unclearSince?.let { clock.elapsed() - it } ?: 0L
 
@@ -526,7 +549,7 @@ internal class AppSession(
         hidePause(visit)
         when (wanted) {
             is Wanted.Cover -> showCover(visit, wanted.areas, scene)
-            is Wanted.Back -> showCover(visit, listOfNotNull(wanted.fallback?.let { CoverArea(wanted.section, it) }), scene)
+            is Wanted.Back -> showCover(visit, listOfNotNull(wanted.fallback?.let { CoverArea(wanted.section, it, wanted.waiting) }), scene)
             else -> hideCover(visit)
         }
     }
@@ -540,12 +563,13 @@ internal class AppSession(
 
     /** Back is lost while the pause still has the focus, so leave a moment for the app to get it. */
     private fun hidePause(visit: Visit) {
-        // It may have taken itself down after a tap.
-        if (visit.pauseUp || overlays.pause.showing != null) {
+        val showing = overlays.pause.showing != null
+        if (visit.pauseUp || showing) {
             visit.pauseUp = false
             visit.settledAt = maxOf(visit.settledAt, clock.elapsed() + FOCUS_RETURNS_MILLIS)
         }
-        overlays.pause.hide()
+        // After a tap it takes itself down, and gives the sound back only once the app has been left.
+        if (showing) overlays.pause.hide()
     }
 
     private fun hideOverlays(visit: Visit) {
@@ -574,9 +598,9 @@ internal class AppSession(
     private fun showCover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here) {
         val now = clock.elapsed()
         val visible = areas.mapNotNull { area ->
-            val foundAt = visit.sections[area.section]?.regionAt ?: return@mapNotNull null
-            requestRead(visit, foundAt + COVER_CHECK_MILLIS)
-            if (now - foundAt >= COVER_LASTS_MILLIS) return@mapNotNull null
+            val stay = visit.sections[area.section] ?: return@mapNotNull null
+            requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
+            if (now >= coverEnds(visit, stay)) return@mapNotNull null
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
@@ -584,7 +608,15 @@ internal class AppSession(
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.covered = visible.mapTo(mutableSetOf()) { it.section }
-        overlays.cover.show(visible)
+        overlays.cover.show(visible) { section -> onOpen(visit, section) }
+    }
+
+    /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
+    private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
+        val section = stay.detection.section
+        val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
+        return if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
+        else maxOf(stay.regionAt, visit.stillUntil) + COVER_LASTS_MILLIS
     }
 
     private fun setGrey(on: Boolean) {
@@ -593,12 +625,22 @@ internal class AppSession(
         graph.greyscale.set(on)
     }
 
+    /** Turning it on can fail for a moment. This changes nothing if it worked. */
+    private fun tryGreyAgain(visit: Visit) {
+        if (visit.greyTriedAgain) return
+        visit.greyTriedAgain = true
+        visit.scope.launch {
+            delay(GREY_AGAIN_MILLIS)
+            if (grey) graph.greyscale.set(true)
+        }
+    }
+
     // Leaving a section
 
     private fun wanted(visit: Visit, action: Action, call: CallState): Wanted = when (action) {
         Action.None -> Wanted.Nothing
         is Action.Cover -> Wanted.Cover(action.areas)
-        is Action.GoBack -> waysOut(visit, action.section, action.fallback, announce = true) ?: Wanted.Nothing
+        is Action.GoBack -> waysOut(visit, action.section, action.fallback, waiting = false) ?: Wanted.Nothing
         is Action.ShowPause -> leaving(visit, action) ?: when {
             call == CallState.INTERNET_CALL || clock.elapsed() < visit.goingHomeUntil -> Wanted.Nothing
             else -> Wanted.Pause(action)
@@ -606,12 +648,12 @@ internal class AppSession(
     }
 
     /** Back as often as [Arrival] allows for one stay in a section, then its cover. Null when there is nothing left to try. */
-    private fun waysOut(visit: Visit, section: Section, region: Bounds?, announce: Boolean): Wanted? {
+    private fun waysOut(visit: Visit, section: Section, region: Bounds?, waiting: Boolean): Wanted? {
         val stay = visit.sections[section] ?: return null
-        val cover = region?.takeUnless { it.isEmpty }?.let { Wanted.Cover(listOf(CoverArea(section, it))) }
+        val cover = region?.takeUnless { it.isEmpty }?.let { Wanted.Cover(listOf(CoverArea(section, it, waiting))) }
         return when {
             stay.detection.escape == Escape.COVER -> cover
-            stay.canGoBack -> Wanted.Back(section, region, announce)
+            stay.canGoBack -> Wanted.Back(section, region, waiting)
             else -> cover
         }
     }
@@ -620,7 +662,7 @@ internal class AppSession(
     private fun leaving(visit: Visit, pause: Action.ShowPause): Wanted? {
         val stay = (pause.target as? Target.Part)?.let { visit.sections[it.section] } ?: return null
         val since = stay.leavingSince ?: return null
-        val out = waysOut(visit, stay.detection.section, stay.detection.region, announce = false)
+        val out = waysOut(visit, stay.detection.section, stay.detection.region, waiting = true)
         val stuck = out is Wanted.Back && clock.elapsed() - maxOf(since, visit.settledAt) >= STUCK_MILLIS
         if (out != null && !stuck) return out
         stay.leavingSince = null
@@ -644,7 +686,7 @@ internal class AppSession(
         stay.backTries++
         visit.settledAt = now + SETTLE_MILLIS
         attempt("Pressing Back") { phone.back() }
-        if (back.announce && stay.backTries == 1) overlays.notice.show(back.section)
+        if (!back.waiting && stay.backTries == 1) overlays.notice.show(back.section)
         visit.scope.launch {
             delay(SETTLE_MILLIS)
             requestRead(visit)
@@ -681,11 +723,18 @@ internal class AppSession(
         apply(visit)
     }
 
+    /** Tapped on the cover of a section whose pause was turned down. */
+    private fun onOpen(visit: Visit, section: Section) {
+        if (visit !== this.visit) return
+        visit.sections[section]?.leavingSince = null
+        apply(visit)
+    }
+
     private fun onLeave(visit: Visit, request: Action.ShowPause) {
         if (visit !== this.visit) return
         hidePause(visit)
         val stay = (request.target as? Target.Part)?.let { visit.sections[it.section] }
-        val out = stay?.let { waysOut(visit, it.detection.section, it.detection.region, announce = false) }
+        val out = stay?.let { waysOut(visit, it.detection.section, it.detection.region, waiting = true) }
         val goHome = stay == null || out == null
         // Before looking, or the same pause would come straight back.
         if (goHome) {
@@ -729,7 +778,8 @@ internal class AppSession(
             // Android 11 and older don't say when a call starts or ends, and a pause could hide the answer button.
             CALL_CHECK_MILLIS.takeIf { call != CallState.NONE || visit.pauseUp },
             visit.unclearSince?.let { it + UNCLEAR_LASTS_MILLIS - now }?.takeIf { it > 0 },
-            visit.covered.mapNotNull { visit.sections[it]?.regionAt }.minOrNull()?.let { it + COVER_LASTS_MILLIS - now },
+            visit.covered.mapNotNull { visit.sections[it] }.minOfOrNull { coverEnds(visit, it) - now },
+            UNSURE_CHECK_MILLIS.takeIf { grey && visit.read?.complete == false },
             STUCK_MILLIS.takeIf { isLeaving(visit, now) },
         ).min().coerceAtLeast(if (usage.counting) SHORTEST_WAKE_MILLIS else SHORTEST_IDLE_WAKE_MILLIS)
         visit.wake?.cancel()
@@ -775,5 +825,9 @@ internal class AppSession(
         const val SHORTEST_IDLE_WAKE_MILLIS = 1_000L
         const val COVER_LASTS_MILLIS = 1_200L
         const val COVER_CHECK_MILLIS = 500L
+        const val STILL_AFTER_READS = 4
+        const val STILL_CHECK_MILLIS = 5_000L
+        const val UNSURE_CHECK_MILLIS = 1_000L
+        const val GREY_AGAIN_MILLIS = 5_000L
     }
 }

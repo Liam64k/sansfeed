@@ -161,7 +161,9 @@ internal class Harness(
         /** "Not now" was tapped. The real one gives up the focus and calls back a moment later. */
         var leaving = false
         var failsToHide = false
+        var hides = 0
         override fun hide() {
+            hides++
             if (failsToHide) throw IllegalStateException("window gone")
             if (showing != null) {
                 goneAt = now()
@@ -248,7 +250,14 @@ internal class Harness(
         val log = mutableListOf<String>()
         val on get() = log.lastOrNull { it != "recover" } == "on"
         override fun refresh() = Unit
-        override fun set(enabled: Boolean) { log += if (enabled) "on" else "off" }
+        /** How many times turning it on fails. */
+        var failures = 0
+        override fun set(enabled: Boolean) {
+            // Like the real one, asking again for what is there already does nothing.
+            if (enabled && on) return
+            if (enabled && failures > 0) { failures--; return }
+            log += if (enabled) "on" else "off"
+        }
         override fun recover() { log += "recover" }
     }
 

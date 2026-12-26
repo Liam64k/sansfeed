@@ -17,9 +17,15 @@ import android.view.accessibility.AccessibilityWindowInfo
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenSnapshot
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 
 /** Answers [Phone] through the running accessibility service. */
-internal class AndroidPhone(private val service: AccessibilityService) : Phone {
+internal class AndroidPhone(
+    private val service: AccessibilityService,
+    background: Executor,
+    /** A window that events didn't name has told its app, or won't. */
+    private val onOwnerFound: () -> Unit,
+) : Phone {
     private val power: PowerManager? = service.getSystemService(PowerManager::class.java)
     private val keyguard: KeyguardManager? = service.getSystemService(KeyguardManager::class.java)
     private val audio: AudioManager? = service.getSystemService(AudioManager::class.java)
@@ -28,10 +34,11 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
 
     private var level = Listening.NOTHING
 
-    /** Which app a window belongs to never changes. Events usually say so. */
-    private val windowOwners = mutableMapOf<Int, String>()
-    /** Windows that had to be asked, once, for the name of their app. */
-    private val asked = mutableSetOf<Int>()
+    private val owners = WindowOwners({ background.execute(it) }, { service.mainExecutor.execute(it) }) {
+        // Asking can make Android keep a copy again.
+        if (level != Listening.SCREEN) attempt("Forgetting a window") { keepNothing() }
+        onOwnerFound()
+    }
 
     override fun usable(): Boolean = attempt("Looking at the lock screen", otherwise = false) {
         power?.isInteractive != false && keyguard?.isKeyguardLocked != true
@@ -41,7 +48,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
 
     /** What an event says about its window. */
     fun onWindowEvent(windowId: Int, packageName: String?, className: String?) {
-        if (packageName != null) rememberOwner(windowId, packageName)
+        if (packageName != null) owners.learn(windowId, packageName)
         // Other apps' screens are none of our business.
         if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
@@ -53,12 +60,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         true
     } catch (_: PackageManager.NameNotFoundException) {
         false
-    }
-
-    private fun rememberOwner(windowId: Int, packageName: String) {
-        if (windowId < 0) return
-        if (windowOwners.size >= MOST_OWNERS) windowOwners.clear()
-        windowOwners[windowId] = packageName
     }
 
     override fun windows(look: Look): List<WindowFacts> =
@@ -74,7 +75,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         val windows = service.windows
         val ids = windows.map { it.id }
         screen.onWindows(ids)
-        asked.retainAll(ids)
+        owners.onWindows(ids)
         return windows.map { window ->
             val kind = when (window.type) {
                 AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APP
@@ -83,7 +84,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
                 AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> WindowKind.OVERLAY
                 else -> WindowKind.OTHER
             }
-            val owner = if (kind == WindowKind.APP) ownerOf(window, mayAsk = look == Look.SETTLED) else null
+            val owner = if (kind == WindowKind.APP) owners[window.id] else null
+            if (kind == WindowKind.APP && owner == null && look == Look.SETTLED) askOwner(window)
             WindowFacts(
                 id = window.id,
                 kind = kind,
@@ -92,22 +94,19 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
                 layer = window.layer,
                 focused = window.isFocused,
                 pictureInPicture = window.isInPictureInPictureMode,
-                unnamed = kind == WindowKind.APP && owner == null && window.id !in asked,
+                unnamed = kind == WindowKind.APP && owners.mayStillBeNamed(window.id),
             )
         }
     }
 
-    private fun ownerOf(window: AccessibilityWindowInfo, mayAsk: Boolean): String? {
-        windowOwners[window.id]?.let { return it }
-        // Once is enough, because an app that doesn't answer holds up the main thread.
-        if (!mayAsk || !asked.add(window.id)) return null
+    private fun askOwner(window: AccessibilityWindowInfo) = owners.ask(window.id) {
         val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Only the top element: the rest of this app is none of our business.
-            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS).also { if (level != Listening.SCREEN) keepNothing() }
+            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)
         } else {
             window.root
         }
-        return root?.packageName?.toString()?.also { rememberOwner(window.id, it) }
+        root?.packageName?.toString()
     }
 
     /**
@@ -183,7 +182,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : Phone {
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
         private const val SYSTEM_UI = "com.android.systemui"
-        private const val MOST_OWNERS = 64
     }
 }
 
