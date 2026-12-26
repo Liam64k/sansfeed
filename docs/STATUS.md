@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 06:21
+Updated: 26 December 2026, 06:35
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Updated: 26 December 2026, 06:21
 | 1b Independent decision tests | merged | done | main |
 | 2 Rules: Instagram, YouTube, TikTok, Facebook | merged at 9d2ffbb, 52 tests pass, no section proven on a real app | done | main |
 | 3 Rules, other five apps, and review fixes | merged at 453d627, 90 rule tests pass, nothing proven on a real app | done | main |
-| 4 Watcher service | 866ff73 on t4-service, not merged. One element that Android withholds, or a page of over 600 elements, used to stop all blocking on that page (still so on `main`). Now pages may have 3,000 elements and gaps. Measured on the virtual phone in the launcher, Settings, YouTube, Chrome and Play Store: 14 to 92 elements, nothing withheld, but only small pages. Public dumps of Instagram and TikTok: at most 347 elements; dumps leave out withheld ones. Also fixed: ten of twelve findings of the last reading review. Codex then found four problems that would block the merge and four smaller ones; seven are fixed in 5ff5895, one is a known gap (`docs/review-results.md`). fc085a2: 187 core and 461 app tests pass. Phone results so far: opened directly, Reels is covered, also on a slowed-down phone. From the feed, Back never came on pages under 30 elements: fixed in 0a5c182, together with Codex's three leftovers; Back is now seen on the phone. In the recorded run it came 3.1 s after the tap: 1.8 s until Android had the new page in front, 1.3 s until the app had handed over its content, 7 ms in Dimmer. Left: the full pass on three apps (running since 06:19), and why the first cover or pause is slow | subagent, Codex | t4-service |
+| 4 Watcher service | merged (fdacdf5): 188 core and 480 app tests pass. A withheld element or a page of up to 3,000 elements no longer stops all blocking; three more rounds of Codex findings are fixed (`docs/review-results.md`). Live on the virtual phone, normal pass: Instagram 16 of 16, YouTube 11 of 11, TikTok 9 of 9. From the feed Back came in every round where the feed had really opened and no build ran alongside (6 of 6). A cover was visible over a conversation for at most 1.0 s. Measured on real pages: 14 to 92 elements, nothing withheld, but only small pages; public dumps of Instagram and TikTok have at most 347. Left: the first cover or pause after Dimmer starts takes 3 to 3.5 s to draw in the debug build; being measured in a shrunk build and fixed if it is slow there | subagent | t4-service |
 | 5 Overlays | done; review fixes 1 to 4 merged (aad6812), PC tests only. Real app end to end on 8821c4a: waits, greyscale, "Pause everything", daily limit and a killed process worked. Left: 5-minute Shorts unlock running out and "Only in short videos", both on the version with the reading fixes | waiting | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
