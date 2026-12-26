@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name="app.dimmer.lab.LabChecks" android:targetPackage="${applicationId}" />
+    <application android:allowBackup="false" android:label="@string/lab_name"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="app.dimmer.lab.LabActivity" android:windowSoftInputMode="adjustResize|stateAlwaysHidden" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

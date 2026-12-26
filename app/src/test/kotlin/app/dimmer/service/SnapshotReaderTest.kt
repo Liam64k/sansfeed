@@ -1,0 +1,85 @@
+package app.dimmer.service
+
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenNode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SnapshotReaderTest {
+    private class Node(
+        override val resourceName: String? = null,
+        private val children: List<Node?> = emptyList(),
+        override val label: String? = null,
+        override val editable: Boolean = false,
+        override val visible: Boolean = true,
+    ) : UiNode {
+        override val className = "android.view.View"
+        override val bounds = Bounds(0, 0, 10, 10)
+        override val selected = false
+        override val scrollable = false
+        override val clickable = false
+        override val childCount get() = children.size
+        override fun child(index: Int) = children[index]
+    }
+
+    private var now = 0L
+    private fun read(root: Node, reader: SnapshotReader = SnapshotReader({ now }), keepGoing: () -> Boolean = { true }) =
+        reader.read(root, INSTAGRAM, "1.0", SCREEN, keepGoing = keepGoing)
+
+    private fun ScreenNode.count(): Int = 1 + children.sumOf { it.count() }
+    private fun ScreenNode.levels(): Int = 1 + (children.maxOfOrNull { it.levels() } ?: 0)
+    private fun ScreenNode.find(id: String): ScreenNode? =
+        if (viewId == id) this else children.firstNotNullOfOrNull { it.find(id) }
+
+    @Test fun `a small screen is copied whole, with short names`() {
+        val shot = read(Node("$INSTAGRAM:id/root", listOf(Node("$INSTAGRAM:id/clips_tab", label = "Reels"))))
+        assertTrue(shot.complete)
+        assertEquals("root", shot.root.viewId)
+        assertEquals("Reels", shot.root.children.single().label)
+        assertEquals("clips_tab", shot.root.children.single().viewId)
+    }
+
+    @Test fun `a long list stops at 600 and still leaves room for the tabs after it`() {
+        val list = Node("list", List(100) { Node("row", List(20) { Node("cell") }) })
+        val shot = read(Node("root", listOf(list, Node("tabs", listOf(Node("clips_tab"))))))
+        assertEquals(600, shot.root.count())
+        assertFalse(shot.complete)
+        assertTrue(shot.root.find("clips_tab") != null)
+    }
+
+    @Test fun `exactly 600 elements is complete`() {
+        assertTrue(read(Node("root", List(599) { Node() })).complete)
+        assertFalse(read(Node("root", List(600) { Node() })).complete)
+    }
+
+    @Test fun `it stops at 60 levels`() {
+        fun deep(levels: Int): Node = if (levels == 1) Node() else Node(children = listOf(deep(levels - 1)))
+        assertTrue(read(deep(60)).complete)
+        val shot = read(deep(61))
+        assertFalse(shot.complete)
+        assertEquals(60, shot.root.levels())
+    }
+
+    @Test fun `a missing element, a slow app and a cancelled read are incomplete`() {
+        assertFalse(read(Node("root", listOf(null, Node("a")))).complete)
+        assertFalse(read(Node("root", List(10) { Node() }), keepGoing = { false }).complete)
+        val slow = SnapshotReader({ now += 100; now })
+        assertFalse(read(Node("root", List(10) { Node() }), slow).complete)
+    }
+
+    @Test fun `what is typed is left out and long labels are cut`() {
+        val shot = read(Node("root", listOf(Node("message", label = "secret", editable = true), Node("post", label = "x".repeat(500)))))
+        assertNull(shot.root.find("message")!!.label)
+        assertEquals(80, shot.root.find("post")!!.label!!.length)
+    }
+
+    @Test fun `hidden parts are kept but not opened`() {
+        val shot = read(Node("root", listOf(Node("hidden", listOf(Node("inside")), visible = false))))
+        assertTrue(shot.complete)
+        assertNull(shot.root.find("inside"))
+        assertFalse(shot.root.find("hidden")!!.visible)
+    }
+}
