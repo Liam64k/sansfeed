@@ -104,3 +104,17 @@ Codex, on 201992f: `D:/AndroidDev/research/last-review-app.md`. It played throug
 | 8. The line for all apps leaves out sections that all of them block | accepted |
 | 9. "Used 0 min today" while the number is still loading | accepted |
 | 10. An app whose icon can't be loaded counts as not installed | accepted |
+
+### Check of what changed after that
+
+Codex, on 6d7db02: `D:/AndroidDev/research/newest-changes-review.md`. The setup route, the countdown, TikTok's greyscale, the icons, the shortened line and the three reading fixes were found right.
+
+| Finding | Decision |
+|---|---|
+| 1. Killed during "Remove all data", and the settings file is damaged before the next start: used time stays | rejected: two rare things at once |
+| 2. Undo tapped during "Remove all data" puts the app back | accepted |
+| 3. A save that began just before the removal can land after it | rejected: it would have to hang through two storage steps, and leaves at most a minute of use, deleted after 7 days |
+| 4. If clearing fails again at the next start, only "Couldn't save" is shown | rejected: needs storage that keeps failing; nothing new is saved until the old data is gone |
+| 5. After a killed process, Home can hide the line about damaged settings | accepted |
+| 6. The line for all apps promises greyscale in short videos that some apps block | accepted |
+| 7. Yesterday's minutes show as today's for a moment after midnight | accepted |

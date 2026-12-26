@@ -1,7 +1,7 @@
 # Status
 
 Coordinator: the main chat. Updated after every merge.
-Updated: 26 December 2026, 06:35
+Updated: 26 December 2026, 06:41
 
 | Task | State | Who | Branch |
 |---|---|---|---|
@@ -14,11 +14,11 @@ Updated: 26 December 2026, 06:35
 | 5 Overlays | done; review fixes 1 to 4 merged (aad6812), PC tests only. Real app end to end on 8821c4a: waits, greyscale, "Pause everything", daily limit and a killed process worked. Left: 5-minute Shorts unlock running out and "Only in short videos", both on the version with the reading fixes | waiting | t5-overlays |
 | 6 Greyscale | e8c300d merged into t11-join. Works on the Android 16 virtual phone with modes access only | done | t11-join |
 | 7 Storage and edits | merged at 9a99412, passes on the PC and 4 of 4 on the virtual phone | done | main |
-| 8 Interface | merged up to 77dcd7c: after Agree the steps come first, seen on the phone with the release APK installed by a tap; ScreensTest 16, AddAppsTest 3, AccessRouteTest 3, all passed; all 103 pictures retaken. In work: review fixes 6, 8, 9, 10 and a picture of the welcome line after damaged settings | subagent | t8-interface |
+| 8 Interface | merged up to f5349f3 with review fixes 6, 8, 9 and 10. In work: four small points from the check of the newest changes. Then on the phone: AppPageTest (new), AccessRouteTest, AddAppsTest, ScreensTest, Undo while turning the phone, the welcome line after damaged settings | subagent | t8-interface |
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | Normal pass on e61fb25: everything passes on all nine, except the Facebook message page while the keyboard is open, where the check was too strict (corrected). Slowed-down pass on that version, three apps: **a section stays open for at least 10 s when the app opens straight on it** (Instagram Reels, YouTube Shorts, TikTok feed); every later section was blocked. Kept in `D:\AndroidDev\research\slow-before.txt` to compare with. **To do once the four findings are fixed and merged:** all three passes on all nine, with `/d/AndroidDev/final-round-2.sh` | coordinator | main |
-| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **Last review**, everything except the reading: ten findings, eight accepted and being fixed on t5-overlays (1 to 4) and t8-interface (6, 8, 9, 10). The reading has had its own reviews; what is merged last gets one more look | Codex, subagents | main |
+| 12 Adversarial review | first round done: `docs/review-results.md`. Codex on limits, unlocks, greyscale and storage: five findings, all accepted. All fixed and merged (0cf83a9, 1084048), so far with PC tests only. **Last review**, everything except the reading: ten findings, eight accepted, fixed and merged. A check of what changed since then found seven small points, four accepted (`docs/review-results.md`). The reading has had its own reviews; what is merged last gets one more look | Codex, subagents | main |
 | 13 Release version and README | merged (8a279d8). On the Android 16 virtual phone, by taps: install from Files, setup, and in the old real YouTube the wait before opening, greyscale and "Pause everything"; settings survive a killed process. A practice build shrunk like the release passed all 36 live checks on Instagram, YouTube and TikTok. Not tried: update over an installed version, a phone restart, the daily limit in the release | done | main |
 | 14 Untidy pages | merged, tests only. On upright phones of three sizes, with gestures or buttons, with up to 2,500 extra elements and other odd layouts, every rule still finds its section and nothing else | done | main |
 
