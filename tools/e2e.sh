@@ -48,6 +48,49 @@ install_debug() {
 }
 install_debug dimmer app/build/outputs/apk/debug/app-debug.apk || fail 'dimmer install'
 
+# The live pass needs Dimmer's service on and everything blocked in the checked apps. The phone's own settings come back
+# at the end. Dimmer is killed, not force-stopped, because a force stop also switches its accessibility service off.
+dimmer=app.dimmer.debug
+service=$dimmer/app.dimmer.service.DimmerAccessibilityService
+settings_file=files/datastore/settings.json
+saved=
+restart_dimmer() { device 10 shell "run-as $dimmer kill -9 \$(pidof $dimmer)" >/dev/null 2>&1 || true; }
+write_settings() {
+    device 10 shell "run-as $dimmer sh -c 'mkdir -p files/datastore; cat > $settings_file'"
+    restart_dimmer
+}
+restore() {
+    if [[ -n $saved ]]; then
+        if [[ -s $saved ]]; then
+            write_settings < "$saved"
+        else
+            device 10 shell "run-as $dimmer rm -f $settings_file"
+            restart_dimmer
+        fi || printf 'FAIL settings were not put back\n'
+        rm -f "$saved"
+    fi
+    rmdir "$lock"
+}
+block_everything() {
+    local blocked on
+    blocked=$(python tools/blocked-settings.py "$@") || fail 'live settings'
+    saved=$(mktemp)
+    trap restore EXIT
+    device 10 shell "run-as $dimmer cat $settings_file 2>/dev/null || true" > "$saved"
+    write_settings <<< "$blocked" || fail 'writing live settings'
+    on=$(device 10 shell settings get secure enabled_accessibility_services)
+    if [[ $on != *"$service"* ]]; then
+        [[ $on == null ]] && on=
+        device 10 shell settings put secure enabled_accessibility_services "${on:+$on:}$service"
+    fi
+    device 10 shell settings put secure accessibility_enabled 1
+    for _ in {1..30}; do
+        [[ $(device 10 shell dumpsys accessibility) == *'Service[label=Dimmer'* ]] && return
+        sleep 1
+    done
+    fail "Dimmer's service isn't running"
+}
+
 run_checks() {
     local app=$1 output status=0
     output=$(device 240 shell am instrument -w -r -e live "${DIMMER_LIVE:-0}" \
@@ -75,6 +118,7 @@ run_checks() {
     fi
 }
 
+if [[ ${DIMMER_LIVE:-0} == 1 ]]; then block_everything "${apps[@]}"; fi
 failed=0
 for app in "${apps[@]}"; do
     if install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk"; then
