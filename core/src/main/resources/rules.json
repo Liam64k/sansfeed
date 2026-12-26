@@ -18,7 +18,8 @@
             "clips_viewer_view_pager inside swipeable_tab_view_pager on the Reels tab and from Home and Explore, never from a message: captures of 453, 455, 456.1 and 459.1 and Hush. From a profile it is outside, so the older rules stay",
             "the tab's selected flag can be missing, and stays on a profile opened from Reels, so it is not enough: LightLock 457, OffTrack 458",
             "no capture shows direct_inbox_action_bar on screen with a player. In the Hush one its parent is hidden and has no width, so it is skipped",
-            "feed_tab as the way out, pressed from the Reels tab on a phone: whitelister 457, LightLock 457. A Reel opened from a message has no tab_bar"
+            "feed_tab as the way out, pressed from the Reels tab on a phone: whitelister 457, LightLock 457. A Reel opened from a message has no tab_bar",
+            "the rule with only the field for a comment looks the same as a Reel from a message whose sender Android did not return, so it needs the whole screen"
           ],
           "rules": [
             {
@@ -74,6 +75,7 @@
             },
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [
                 { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
@@ -126,6 +128,7 @@
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [
                 { "ids": ["reel_viewer_root"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["reel_viewer_media_container"], "minWidth": 0.5, "minHeight": 0.4 }
@@ -272,11 +275,39 @@
             "reel_recycler, reel_player_page_container, toolbar_container, pivot_bar: Scroll-Sloth captures of 21.41.525",
             "reel_recycler, reel_player_page_container, reel_watch_player, reel_watch_fragment_root, engagement_panel_title_header, shorts_engagement_panel_top_bar: resource names inside the installed YouTube 19.17.42, player not seen running",
             "watch_player is also there as a mini player at the bottom: reelsblocker notes on 21.47.483. Only a player at the top or a large one stops the rule",
-            "first item of pivot_bar as the way out: ScrollBreak pressed it on an emulator with 21.51.370. Home can stay selected in a Short opened from it, and is pressed then as well. That this helps is assumed"
+            "first item of pivot_bar as the way out: ScrollBreak pressed it on an emulator with 21.51.370. Home can stay selected in a Short opened from it, and is pressed then as well. That this helps is assumed",
+            "pivot_bar stays below a Short and is not there on an ordinary video: SingleD and Scroll-Sloth captures for the first, the second is assumed. Without it only what is missing tells them apart"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
+              "all": [
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["pivot_bar"], "minTop": 0.75 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                { "ids": ["engagement_panel_title_header"], "minWidth": 0.8 },
+                { "ids": ["shorts_engagement_panel_top_bar"] },
+                { "ids": ["search_query", "search_edit_text"] }
+              ],
+              "region": {
+                "of": {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                "belowIfShown": [{"ids": ["toolbar_container"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}]
+              }
+            },
+            {
+              "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [
                 {
                   "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
@@ -608,11 +639,13 @@
           "proven": false,
           "evidence": [
             "window class LivePlayActivity: tolerance on 47.5 and 47.6, December 2026; Taku OS review, December 2026. No capture of what is in it",
-            "a live video inside the feed keeps the feed's own screen: 47.6, tolerance"
+            "a live video inside the feed keeps the feed's own screen: 47.6, tolerance",
+            "the window class is unknown when the service starts inside a live video. Nothing in it is known that would do instead: the ids of its close button changed between 48.0.4 and 48.2.4. So it stays open until another window opens"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "windowClasses": ["com.ss.android.ugc.aweme.live.LivePlayActivity"],
               "all": [],
               "unless": [{"className": "android.widget.TabHost"}]
@@ -845,11 +878,13 @@
           "evidence": [
             "window class StoryViewerActivity: Unscroll capture from October 2026; sitr test data recorded on 588",
             "ProgressBar and EditText in the viewer: the same Unscroll capture, one story only and without sizes. That they sit at the top and bottom is an assumption",
-            "list and the row of tabs, which show that the feed is back: see facebook_feed"
+            "list and the row of tabs, which show that the feed is back: see facebook_feed",
+            "the window class is unknown when the service starts inside a story. The one capture has no names, only classes that other video pages have as well, so it stays open until another window opens"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "windowClasses": ["com.facebook.stories.viewer.activity.StoryViewerActivity"],
               "all": [{"className": "android.widget.ProgressBar", "maxBottom": 0.25}, {"className": "android.widget.EditText", "minTop": 0.75}],
               "unless": [
@@ -966,11 +1001,13 @@
           "evidence": [
             "spotlight_container and ngs_spotlight_icon_container: slowth capture of 14.37.0.56, absent from Camera, Chat, Stories and Map in its notes; spotlight_container also in reel-counter, distraction_blocker and SimonSmartAssistant",
             "screens left out (chat, search, sending a Snap): Puma, 14.33.1.0",
-            "ngs_chat_icon_container as the way out: terminal-launcher captures of 14.31.0.56; Custos, Kairo and SocialBreak press it, without a published check. No button is ever marked as selected"
+            "ngs_chat_icon_container as the way out: terminal-launcher captures of 14.31.0.56; Custos, Kairo and SocialBreak press it, without a published check. No button is ever marked as selected",
+            "the bar stays in the tree under other pages, so Spotlight may as well. A chat over it is then only known by its own elements"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["ngs_spotlight_icon_container"]}],
               "unless": [{"className": "android.widget.EditText", "maxBottom": 0.75}],
               "region": {
@@ -1036,6 +1073,7 @@
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [
                 { "ids": ["opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["context_chrome_header/chrome_subscribe_button"], "maxBottom": 0.35 }
@@ -1055,6 +1093,7 @@
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [{ "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 }],
               "unless": [
                 { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 }
@@ -1284,6 +1323,7 @@
           "rules": [
             {
               "escape": "GO_BACK",
+              "needsWhole": true,
               "all": [
                 {
                   "ids": ["fbp_vertical_pager"],
