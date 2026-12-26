@@ -25,18 +25,18 @@ import app.dimmer.ui.theme.DimmerTheme
 class MainActivity : ComponentActivity() {
     private val phone by lazy { Phone(applicationContext) }
     private val model: DimmerViewModel by viewModels {
-        viewModelFactory { initializer { DimmerViewModel(services(), phone) } }
+        viewModelFactory { initializer { DimmerViewModel(phone) { services() } } }
     }
 
-    /** The one place to swap the stand-ins for the real app graph. */
-    private fun services(): UiServices = StandIns.services
+    /** At merge: `(application as DimmerApp).appGraph.uiServices()`. Runs in the background. */
+    private suspend fun services(): UiServices = StandIns.services
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by model.settings.collectAsStateWithLifecycle()
-            val theme = settings?.theme
+            val snapshot by model.snapshot.collectAsStateWithLifecycle()
+            val theme = snapshot?.settings?.theme
             val dark = when (theme) {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(bars, bars)
                 onDispose {}
             }
-            DimmerTheme(dark) { DimmerUi(model, phone, BuildConfig.VERSION_NAME) }
+            DimmerTheme(dark) { DimmerUi(model, snapshot, phone, BuildConfig.VERSION_NAME) }
         }
     }
 

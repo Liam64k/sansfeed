@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +48,6 @@ import app.dimmer.ui.screens.SettingsScreen
 import app.dimmer.ui.screens.WelcomeScreen
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
-import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.allAppsState
@@ -73,29 +74,32 @@ private object Route {
 }
 
 @Composable
-fun DimmerUi(model: DimmerViewModel, phone: Phone, version: String) {
-    val settings by model.settings.collectAsStateWithLifecycle()
-    val facts by model.facts.collectAsStateWithLifecycle()
+fun DimmerUi(model: DimmerViewModel, snapshot: Snapshot?, phone: Phone, version: String) {
     Box(Modifier.fillMaxSize().background(Dimmer.colors.background)) {
-        // Both are read in a few milliseconds. An empty page is calmer than a spinner that flashes past.
-        val s = settings
-        val f = facts
-        if (s != null && f != null) Screens(model, phone, version, s, f)
+        // Loading takes a moment. An empty page is calmer than a spinner that flashes past.
+        if (snapshot != null) Screens(model, phone, version, snapshot)
     }
 }
 
 @Composable
-private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: DimmerSettings, facts: PhoneFacts) {
+private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snapshot: Snapshot) {
+    val (s, facts, support) = snapshot
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
     val messages = remember { SnackbarHostState() }
     var picked by rememberSaveable { mutableStateOf(emptySet<SocialApp>()) }
     // Decided once. Finishing setup navigates by itself.
     val start = rememberSaveable { if (s.onboardingDone) Route.HOME else Route.WELCOME }
-    val support = model.support
     val toggle = { app: SocialApp -> picked = if (app in picked) picked - app else picked + app }
 
     fun home() = nav.navigate(Route.HOME) { popUpTo(nav.graph.id) { inclusive = true } }
+
+    LaunchedEffect(model) {
+        model.saveFailed.collect {
+            messages.currentSnackbarData?.dismiss()
+            launch { messages.showSnackbar("Couldn't save. Try again.") }
+        }
+    }
 
     NavHost(
         navController = nav,
@@ -125,16 +129,6 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: Di
             )
         }
         composable(Route.ACCESS) {
-            val finish = { agreed: Boolean ->
-                if (!s.onboardingDone) {
-                    model.finishSetup(picked, agreed)
-                    picked = emptySet()
-                    home()
-                } else {
-                    if (agreed) model.agree()
-                    nav.popBackStack()
-                }
-            }
             AccessScreen(
                 state = AccessState(
                     step = when {
@@ -145,10 +139,14 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: Di
                     mayBeRestricted = remember { phone.mayBeRestricted() },
                 ),
                 onAgree = {
-                    finish(true)
-                    if (!facts.accessOn) phone.openAccessibilitySettings()
+                    val next = { if (!facts.accessOn) phone.openAccessibilitySettings() }
+                    if (s.onboardingDone) model.agree(saved = next)
+                    else model.finishSetup(picked, agreed = true) { home(); next() }
                 },
-                onNotNow = { finish(false) },
+                onNotNow = {
+                    if (s.onboardingDone) nav.popBackStack()
+                    else model.finishSetup(picked, agreed = false) { home() }
+                },
                 onOpenSettings = phone::openAccessibilitySettings,
                 onOpenAppInfo = phone::openAppInfo,
                 onBack = { nav.popBackStack() },
@@ -171,7 +169,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: Di
                 picked = picked,
                 settingUp = false,
                 onToggle = toggle,
-                onDone = { model.addApps(picked); nav.popBackStack() },
+                onDone = { model.addApps(picked) { nav.popBackStack() } },
                 onBack = { nav.popBackStack() },
             )
         }
@@ -199,11 +197,15 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: Di
                     onOpenGreyscaleAccess = phone::openGreyscaleAccess,
                     onRemove = {
                         s.apps[app]?.let { old ->
-                            model.remove(app)
-                            nav.popBackStack()
-                            scope.launch {
-                                val result = messages.showSnackbar("${app.displayName} removed", "Undo")
-                                if (result == SnackbarResult.ActionPerformed) model.putBack(app, old)
+                            model.remove(app) {
+                                nav.popBackStack()
+                                scope.launch {
+                                    messages.currentSnackbarData?.dismiss()
+                                    val result = messages.showSnackbar(
+                                        "${app.displayName} removed", "Undo", duration = SnackbarDuration.Long,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) model.putBack(app, old)
+                                }
                             }
                         }
                     },
@@ -225,8 +227,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, s: Di
                 onGreyscaleAccess = phone::openGreyscaleAccess,
                 onTheme = model::setTheme,
                 onRemoveData = {
-                    model.removeData()
-                    nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
+                    model.removeData { nav.navigate(Route.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } } }
                 },
                 onBack = { nav.popBackStack() },
             )
