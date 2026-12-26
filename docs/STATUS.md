@@ -18,7 +18,7 @@ Updated: 26 December 2026, 00:55
 | 9 Lab apps | merged, run on the phone | done | main |
 | 10 Screen inspector | merged, 12 tests pass, not tried on the phone yet | done | main |
 | 11 Join together | done. All nine practice apps being checked with `/d/AndroidDev/e2e-all.sh` | coordinator | main |
-| 12 Adversarial review | final round running: blocking and timing, lifetime and privacy, code quality, first use and look. Reports in `D:/AndroidDev/research/final-*.md` | four reviewers | main |
+| 12 Adversarial review | final round running: timing (final-a), lifetime and privacy (final-b), kept promises (final-c), crashes and races by Codex (final-d). Reports in `D:/AndroidDev/research/final-*.md` and `codex-out/final-d.md` | three subagents, Codex | main |
 
 Contracts v2 (branch `contracts-v2`) came from the design review in `D:/AndroidDev/codex-out/codex-design-review.md`. It is on `main`.
 
