@@ -295,9 +295,9 @@ class LabChecks : Instrumentation() {
     }
 
     /** The buttons that can be hidden, by the page each opens. */
-    private val hideable = mapOf(Section.INSTAGRAM_REELS_BUTTON to "reels", Section.YOUTUBE_SHORTS_BUTTON to "shorts",
+    private val hideable by lazy { mapOf(Section.INSTAGRAM_REELS_BUTTON to "reels", Section.YOUTUBE_SHORTS_BUTTON to "shorts",
         Section.SNAPCHAT_SPOTLIGHT_BUTTON to "spotlight", Section.SNAPCHAT_MAP_BUTTON to "map",
-        Section.X_EXPLORE_BUTTON to "search", Section.FACEBOOK_REELS_BUTTON to "reels").filterKeys { it.app == social }
+        Section.X_EXPLORE_BUTTON to "search", Section.FACEBOOK_REELS_BUTTON to "reels").filterKeys { it.app == social } }
     /** The buttons that do nothing while their page is blocked. X Explore can only be hidden, its page has no rule. */
     private val guarded by lazy { hideable.values.filter { it in sections.getValue(app) } }
 
