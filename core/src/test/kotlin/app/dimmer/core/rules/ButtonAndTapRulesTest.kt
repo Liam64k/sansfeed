@@ -38,13 +38,21 @@ class ButtonAndTapRulesTest {
     }
 
     @Test fun `Facebook's reels button is found by name in any place`() {
-        fun tab(name: String, at: Int, type: String) = node(null, Bounds(at * 180, 201, at * 180 + 180, 322), type = type, label = name)
+        fun tabs(name: String, at: Int, type: String, count: Int = 6) = Array(count) {
+            node(null, Bounds(it * 180, 201, it * 180 + 180, 322), type = type, label = if (it == at) name else "x")
+        }
         for (type in listOf(VIEW, "android.app.ActionBar\$Tab")) for (at in 0..5) {
             val name = if (at % 2 == 0) "Reels, tab ${at + 1} of 6" else "Reels, onglet ${at + 1} sur 6"
-            assertEquals(Bounds(at * 180, 201, at * 180 + 180, 322), screen(FACEBOOK, tab(name, at, type)).regionOf(Section.FACEBOOK_REELS_BUTTON))
+            assertEquals(Bounds(at * 180, 201, at * 180 + 180, 322), screen(FACEBOOK, node(null, row(201, 322), *tabs(name, at, type))).regionOf(Section.FACEBOOK_REELS_BUTTON))
         }
         val post = node(null, row(900, 1100), type = VIEW, label = "Reels")
         assertEquals("a shelf in the feed", null, screen(FACEBOOK, post).regionOf(Section.FACEBOOK_REELS_BUTTON))
+
+        val parts = node(null, row(201, 322), *tabs("Reels", 2, VIEW))
+        val list = node(null, row(80, 2276), parts, type = RECYCLER, scrollable = true)
+        assertEquals("part of a profile", null, screen(FACEBOOK, list).regionOf(Section.FACEBOOK_REELS_BUTTON))
+        assertEquals("parts that scroll sideways", null, screen(FACEBOOK, parts.copy(scrollable = true, children = listOf(parts))).regionOf(Section.FACEBOOK_REELS_BUTTON))
+        assertEquals("too few", null, screen(FACEBOOK, node(null, row(201, 322), *tabs("Reels", 2, VIEW, count = 3))).regionOf(Section.FACEBOOK_REELS_BUTTON))
     }
 
     @Test fun `a button is hidden whole when only its name or icon is recognised`() {
@@ -60,9 +68,8 @@ class ButtonAndTapRulesTest {
         val icon = Bounds(292, 2242, 355, 2305)
         val instagram = node(null, tab, node("clips_tab", icon), clickable = true)
         assertEquals(tab, screen(INSTAGRAM, instagram).regionOf(Section.INSTAGRAM_REELS_BUTTON))
-        val named = node(null, Bounds(240, 2230, 400, 2320), type = VIEW, label = "Reels, tab 2 of 6")
-        assertEquals(tab, screen(FACEBOOK, node(null, tab, named, clickable = true)).regionOf(Section.FACEBOOK_REELS_BUTTON))
-        assertEquals("a page around it", named.bounds, screen(FACEBOOK, node(null, PHONE, named, clickable = true)).regionOf(Section.FACEBOOK_REELS_BUTTON))
+        val named = Array(6) { node(null, Bounds(it * 180, 2230, it * 180 + 180, 2320), type = VIEW, label = if (it == 1) "Reels, tab 2 of 6" else "x") }
+        assertEquals("a page around it", named[1].bounds, screen(FACEBOOK, node(null, PHONE, *named, clickable = true)).regionOf(Section.FACEBOOK_REELS_BUTTON))
     }
 
     // Instagram: a menu, and Following in it.
