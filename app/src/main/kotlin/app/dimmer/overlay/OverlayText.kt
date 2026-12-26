@@ -26,7 +26,7 @@ internal object OverlayText {
         return "Open for $length"
     }
 
-    fun blocked(section: Section): String = "${section.displayName} is blocked"
+    fun blocked(section: Section): String = "${section.displayName} blocked"
 
     const val HEAR_TIME_LEFT = "hear the time left"
 

@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.Section
 
-/** "Reels is blocked", near the bottom of the screen for two seconds. Never takes a touch. */
+/** "Reels blocked", near the bottom of the screen for two seconds. Never takes a touch. */
 class WindowNotice(
     private val service: AccessibilityService,
     private val theme: OverlayTheme = OverlayTheme(),

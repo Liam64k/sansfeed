@@ -24,7 +24,9 @@ class OverlayTextTest {
         assertEquals("Open for 30 min", OverlayText.open(30))
         assertEquals("Not now", OverlayText.NOT_NOW)
         assertEquals("Daily limit reached", OverlayText.LIMIT_REACHED)
-        assertEquals("Reels is blocked", OverlayText.blocked(Section.INSTAGRAM_REELS))
+        assertEquals("Reels blocked", OverlayText.blocked(Section.INSTAGRAM_REELS))
+        assertEquals("Stories blocked", OverlayText.blocked(Section.INSTAGRAM_STORIES))
+        assertEquals("Home feed blocked", OverlayText.blocked(Section.INSTAGRAM_FEED))
     }
 
     @Test fun `reads the countdown as words`() {
