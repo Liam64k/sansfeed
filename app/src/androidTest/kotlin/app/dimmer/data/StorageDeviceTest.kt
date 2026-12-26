@@ -29,16 +29,16 @@ class StorageDeviceTest {
 
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, UsageDatabase::class.java).build()
-    private val usage = RoomUsageStore(database.usage()) { ZoneOffset.UTC }
+    private val usage = RoomUsageStore(database.usage())
     private val day = 24 * 60 * 60 * 1000L
 
     @After fun close() = database.close()
 
     @Test fun useAddsUpSplitsAndIsPruned() = runBlocking<Unit> {
         val app = SocialApp.INSTAGRAM
-        for (date in 100L..109L) usage.add(app, date * day + 5_000, 5_000)
-        usage.add(app, 109 * day + 9_000, 1_000)
-        usage.add(app, 110 * day + 1_000, 3_000)
+        for (date in 100L..109L) usage.add(app, date * day + 5_000, 5_000, ZoneOffset.UTC)
+        usage.add(app, 109 * day + 9_000, 1_000, ZoneOffset.UTC)
+        usage.add(app, 110 * day + 1_000, 3_000, ZoneOffset.UTC)
         assertEquals(0L, usage.usedMillis(app, 103))
         assertEquals(5_000L, usage.usedMillis(app, 104))
         assertEquals(8_000L, usage.usedMillis(app, 109))

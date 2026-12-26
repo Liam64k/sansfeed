@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.time.ZoneId
 import kotlin.math.abs
 
 /**
@@ -35,10 +36,13 @@ internal class UsageMeter(
         var watching: Job? = null
     }
 
-    /** A running stretch. The wall time is taken at its start, so a clock change in the middle can't move it. */
-    private class Stretch(val startElapsed: Long, val startWall: Long)
+    /**
+     * A running stretch. The wall time and time zone are taken at its start, so changing them in the middle can't move
+     * it to another day.
+     */
+    private class Stretch(val startElapsed: Long, val startWall: Long, val zone: ZoneId)
 
-    private class Piece(val endWall: Long, val duration: Long, val day: Day) {
+    private class Piece(val endWall: Long, val duration: Long, val zone: ZoneId, val day: Day) {
         var tries = 0
     }
 
@@ -90,15 +94,15 @@ internal class UsageMeter(
 
     fun setCounting(on: Boolean) {
         if (day == null || on == counting) return
-        if (on) stretch = Stretch(clock.elapsed(), clock.wall()) else { save(); stretch = null }
+        if (on) stretch = newStretch() else { save(); stretch = null }
     }
 
-    /** Notices a new day, a changed clock and a full minute. Call before using [usedToday]. */
+    /** Notices a new day, a changed clock or time zone and a full minute. Call before using [usedToday]. */
     fun sync() {
         val day = day ?: return
         stretch?.let {
             val passed = clock.elapsed() - it.startElapsed
-            val clockChanged = abs(clock.wall() - it.startWall - passed) >= CLOCK_CHANGE_MILLIS
+            val clockChanged = abs(clock.wall() - it.startWall - passed) >= CLOCK_CHANGE_MILLIS || clock.zone() != it.zone
             if (passed >= SAVE_EVERY_MILLIS || clockChanged || day.epochDay != clock.epochDay()) save()
         }
         if (day.epochDay != clock.epochDay()) {
@@ -142,25 +146,27 @@ internal class UsageMeter(
         }
     }
 
+    private fun newStretch() = Stretch(clock.elapsed(), clock.wall(), clock.zone())
+
     /** Ends the running stretch, saves it and starts the next one. */
     private fun save() {
         val day = day ?: return
         val done = stretch ?: return
-        stretch = Stretch(clock.elapsed(), clock.wall())
+        stretch = newStretch()
         val duration = clock.elapsed() - done.startElapsed
         val again = lost.toList()
         lost.clear()
         again.forEach(::record)
         if (duration > 0) {
             day.unsaved += duration
-            record(Piece(done.startWall + duration, duration, day))
+            record(Piece(done.startWall + duration, duration, done.zone, day))
         }
     }
 
     private fun record(piece: Piece) = saves.add {
         try {
             if (piece.day.discarded || !mayWrite(piece.day.app)) return@add
-            store.add(piece.day.app, piece.endWall, piece.duration)
+            store.add(piece.day.app, piece.endWall, piece.duration, piece.zone)
         } catch (e: Exception) {
             // Still counted for this visit after the last try, only no longer saved.
             if (++piece.tries < MOST_TRIES) lost += piece

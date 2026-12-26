@@ -214,4 +214,60 @@ class ColorCorrectionRouteTest {
         repeat(3) { route.turnOn(); route.turnOff() }
         assertEquals("0" to "12", phone.state)
     }
+
+    @Test fun `grey the user turns on right after a restore stays theirs`() {
+        val phone = FakePhone("0", "12")
+        val memory = FakeMemory()
+        val route = ColorCorrectionRoute(phone, memory)
+        route.turnOn()
+        assertTrue(route.turnOff())
+        // Before the note is forgotten.
+        phone.enabled = "1"
+        phone.mode = "0"
+        assertTrue(route.turnOn())
+        assertNull("A later process would undo it", memory.saved)
+        assertTrue(route.turnOff())
+        assertEquals(grey, phone.state)
+    }
+
+    @Test fun `restoring twice leaves what the user chose in between`() {
+        val phone = FakePhone("0", "12")
+        val route = ColorCorrectionRoute(phone, FakeMemory())
+        route.turnOn()
+        assertTrue(route.turnOff())
+        phone.enabled = "1"
+        phone.mode = "0"
+        // Asked for again when access changes.
+        assertTrue(route.turnOff())
+        assertEquals(grey, phone.state)
+    }
+
+    @Test fun `after the user's own grey has ended, Dimmer's grey is undone again`() {
+        val phone = FakePhone("0", "12")
+        val route = ColorCorrectionRoute(phone, FakeMemory())
+        route.turnOn()
+        route.turnOff()
+        phone.enabled = "1"
+        phone.mode = "0"
+        route.turnOn()
+        route.turnOff()
+        phone.enabled = "0"
+        phone.mode = "11"
+        assertTrue(route.turnOn())
+        assertEquals(grey, phone.state)
+        assertTrue(route.turnOff())
+        assertEquals("0" to "11", phone.state)
+    }
+
+    @Test fun `grey found after the process was killed is undone, because it may be Dimmer's`() {
+        val phone = FakePhone("0", "12")
+        val memory = FakeMemory()
+        ColorCorrectionRoute(phone, memory).run { turnOn(); turnOff() }
+        phone.enabled = "1"
+        phone.mode = "0"
+        val next = ColorCorrectionRoute(phone, memory)
+        next.turnOn()
+        next.turnOff()
+        assertEquals("0" to "12", phone.state)
+    }
 }

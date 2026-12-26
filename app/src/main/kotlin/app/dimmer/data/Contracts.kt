@@ -4,6 +4,7 @@ import app.dimmer.core.engine.Target
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.SocialApp
 import kotlinx.coroutines.flow.Flow
+import java.time.ZoneId
 
 /**
  * All three stores: writes throw [java.io.IOException] when they fail, and a failed read keeps the last good value.
@@ -19,10 +20,11 @@ interface UsageStore {
     fun used(app: SocialApp, epochDay: Long): Flow<Long>
     suspend fun usedMillis(app: SocialApp, epochDay: Long): Long
     /**
-     * Adds a stretch of use that ended at wall-clock [endMillis], split if it crosses midnight.
+     * Adds a stretch of use that ended at wall-clock [endMillis], split if it crosses midnight in [zone],
+     * the zone it was used in. The phone may be in another one by now.
      * [durationMillis] is measured with elapsed time, so a clock change can't stretch it.
      */
-    suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long)
+    suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId)
     suspend fun clear()
 }
 

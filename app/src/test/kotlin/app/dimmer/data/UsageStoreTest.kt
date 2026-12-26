@@ -49,8 +49,7 @@ class UsageStoreTest {
     }
 
     private val dao = FakeDao()
-    private var zone = london
-    private val store = RoomUsageStore(dao) { zone }
+    private val store = RoomUsageStore(dao)
 
     private fun at(text: String) = LocalDateTime.parse(text).atZone(london).toInstant().toEpochMilli()
     private fun day(text: String) = LocalDate.parse(text).toEpochDay()
@@ -58,9 +57,9 @@ class UsageStoreTest {
     private val noon = at("2026-12-25T12:00")
 
     @Test fun `use adds up per app`() = runTest {
-        store.add(INSTAGRAM, noon, minute)
-        store.add(INSTAGRAM, noon + hour, minute)
-        store.add(YOUTUBE, noon, 5 * minute)
+        store.add(INSTAGRAM, noon, minute, london)
+        store.add(INSTAGRAM, noon + hour, minute, london)
+        store.add(YOUTUBE, noon, 5 * minute, london)
         assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
         assertEquals(5 * minute, store.usedMillis(YOUTUBE, today))
         assertEquals(0L, store.usedMillis(REDDIT, today))
@@ -68,26 +67,25 @@ class UsageStoreTest {
     }
 
     @Test fun `use across midnight goes to both days`() = runTest {
-        store.add(INSTAGRAM, at("2026-12-26T00:20"), 50 * minute)
+        store.add(INSTAGRAM, at("2026-12-26T00:20"), 50 * minute, london)
         assertEquals(30 * minute, store.usedMillis(INSTAGRAM, today))
         assertEquals(20 * minute, store.usedMillis(INSTAGRAM, today + 1))
     }
 
     @Test fun `a duration that makes no sense counts nothing`() = runTest {
         for (bad in listOf(0, -1, -hour, 24 * hour + 1, Long.MAX_VALUE, Long.MIN_VALUE)) {
-            store.add(INSTAGRAM, noon, bad)
-            store.add(INSTAGRAM, Long.MIN_VALUE, bad)
-            store.add(INSTAGRAM, Long.MAX_VALUE, bad)
+            store.add(INSTAGRAM, noon, bad, london)
+            store.add(INSTAGRAM, Long.MIN_VALUE, bad, london)
+            store.add(INSTAGRAM, Long.MAX_VALUE, bad, london)
         }
         assertTrue(dao.rows.value.toString(), dao.rows.value.isEmpty())
     }
 
-    @Test fun `use goes to the date in the zone the phone is in`() = runTest {
+    @Test fun `use goes to the date in the zone it was used in`() = runTest {
         val end = at("2026-12-25T23:30")
-        store.add(INSTAGRAM, end, 10 * minute)
-        zone = ZoneId.of("Asia/Tokyo")
-        store.add(INSTAGRAM, end, 5 * minute)
-        assertEquals("earlier use stays on its date", 10 * minute, store.usedMillis(INSTAGRAM, today))
+        store.add(INSTAGRAM, end, 10 * minute, london)
+        store.add(INSTAGRAM, end, 5 * minute, ZoneId.of("Asia/Tokyo"))
+        assertEquals(10 * minute, store.usedMillis(INSTAGRAM, today))
         assertEquals(5 * minute, store.usedMillis(INSTAGRAM, today + 1))
     }
 
@@ -95,30 +93,30 @@ class UsageStoreTest {
         val seen = mutableListOf<Long>()
         backgroundScope.launch { store.used(INSTAGRAM, today).toList(seen) }
         runCurrent()
-        store.add(INSTAGRAM, noon, minute); runCurrent()
-        store.add(YOUTUBE, noon, minute); runCurrent()
-        store.add(INSTAGRAM, noon + 24 * hour, minute); runCurrent()
+        store.add(INSTAGRAM, noon, minute, london); runCurrent()
+        store.add(YOUTUBE, noon, minute, london); runCurrent()
+        store.add(INSTAGRAM, noon + 24 * hour, minute, london); runCurrent()
         store.clear(); runCurrent()
         assertEquals(listOf(0L, minute, 0L), seen)
     }
 
     @Test fun `only the last seven days of use are kept`() = runTest {
-        for (date in 1..20) store.add(INSTAGRAM, at("2026-12-%02dT10:00".format(date)), minute)
+        for (date in 1..20) store.add(INSTAGRAM, at("2026-12-%02dT10:00".format(date)), minute, london)
         assertEquals((14..20).map { day("2026-12-$it") }, dao.rows.value.keys.map { it.first }.sorted())
     }
 
     @Test fun `a clock set wrong for a moment does not lose today's use`() = runTest {
-        store.add(INSTAGRAM, noon, minute)
-        store.add(INSTAGRAM, at("2030-06-01T10:00"), minute)
-        store.add(INSTAGRAM, at("1970-01-02T10:00"), minute)
-        store.add(INSTAGRAM, noon + hour, minute)
+        store.add(INSTAGRAM, noon, minute, london)
+        store.add(INSTAGRAM, at("2030-06-01T10:00"), minute, london)
+        store.add(INSTAGRAM, at("1970-01-02T10:00"), minute, london)
+        store.add(INSTAGRAM, noon + hour, minute, london)
         assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
     }
 
     @Test fun `days saved while the clock was years ahead do not push out today`() = runTest {
-        for (date in 1..9) store.add(INSTAGRAM, at("2030-06-%02dT10:00".format(date)), minute)
-        store.add(INSTAGRAM, noon, minute)
-        store.add(INSTAGRAM, noon + hour, minute)
+        for (date in 1..9) store.add(INSTAGRAM, at("2030-06-%02dT10:00".format(date)), minute, london)
+        store.add(INSTAGRAM, noon, minute, london)
+        store.add(INSTAGRAM, noon + hour, minute, london)
         assertEquals(2 * minute, store.usedMillis(INSTAGRAM, today))
     }
 
@@ -130,13 +128,13 @@ class UsageStoreTest {
             override suspend fun millis(day: Long, app: String): Long? { check(); return super.millis(day, app) }
             override suspend fun clear() { check(); super.clear() }
         }
-        val store = RoomUsageStore(flaky) { london }
-        assertWriteFails { store.add(INSTAGRAM, noon, minute) }
+        val store = RoomUsageStore(flaky)
+        assertWriteFails { store.add(INSTAGRAM, noon, minute, london) }
         assertWriteFails { store.clear() }
         // A made-up zero would look like the daily limit had not been reached.
         assertWriteFails { store.usedMillis(INSTAGRAM, today) }
         flaky.broken = false
-        store.add(INSTAGRAM, noon, minute)
+        store.add(INSTAGRAM, noon, minute, london)
         assertEquals(minute, store.usedMillis(INSTAGRAM, today))
     }
 
@@ -148,7 +146,7 @@ class UsageStoreTest {
                 changes.map { if (broken) throw SQLException() else it }
         }
         val seen = mutableListOf<Long>()
-        backgroundScope.launch { RoomUsageStore(flaky) { london }.used(INSTAGRAM, today).toList(seen) }
+        backgroundScope.launch { RoomUsageStore(flaky).used(INSTAGRAM, today).toList(seen) }
         runCurrent()
         broken = true
         changes.value = 2 * minute
@@ -164,6 +162,6 @@ class UsageStoreTest {
         val flaky = object : FakeDao() {
             override fun watch(day: Long, app: String): Flow<Long?> = flow { if (tries++ == 0) throw SQLException() else emit(minute) }
         }
-        assertEquals(minute, RoomUsageStore(flaky) { london }.used(INSTAGRAM, today).first())
+        assertEquals(minute, RoomUsageStore(flaky).used(INSTAGRAM, today).first())
     }
 }
