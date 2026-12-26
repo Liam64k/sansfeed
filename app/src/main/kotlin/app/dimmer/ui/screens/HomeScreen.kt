@@ -40,7 +40,7 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onAdvanced: () -> Unit,
     onSettings: () -> Unit,
-    onTurnOnAccess: () -> Unit,
+    onAccess: () -> Unit,
     onResume: () -> Unit,
 ) = Page(
     title = "Dimmer",
@@ -48,9 +48,10 @@ fun HomeScreen(
 ) {
     when (state.notice) {
         HomeNotice.ACCESS_OFF -> Notice(
-            "Access is off", "Nothing is blocked until you turn it on.", "Turn on", onTurnOnAccess,
+            "Access is off", "Nothing is blocked until you turn it on.", "Turn on", onAccess,
         )
         HomeNotice.PAUSED -> Notice("Dimmer is paused", "Every app works as normal.", "Resume", onResume)
+        HomeNotice.ASK_PICTURES -> Notice("Match each app's background", "This needs your agreement.", "Review", onAccess)
         null -> {}
     }
     if (state.apps.isEmpty()) {

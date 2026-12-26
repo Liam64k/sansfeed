@@ -97,6 +97,7 @@ class DimmerViewModelTest {
     }
     private var allowed = false
     private var refusing = false
+    private var picturesPossible = true
     private fun <T> answer(value: T): T = if (refusing) throw SecurityException("service unavailable") else value
     private val phone = object : PhoneInfo {
         override fun installed() = answer(setOf(SocialApp.INSTAGRAM))
@@ -105,6 +106,7 @@ class DimmerViewModelTest {
         override fun greyscaleAllowed() = answer(allowed)
         override fun messageMillis(millis: Long) = answer(millis)
         override fun clock24() = answer(true)
+        override fun takesPictures() = answer(picturesPossible)
         override val now = MutableStateFlow(NOON)
     }
 
@@ -365,6 +367,24 @@ class DimmerViewModelTest {
         model.edit(SocialApp.INSTAGRAM, grey)
         assertEquals(GreyscaleMode.WHOLE_APP, model.snapshot.value!!.settings.apps.getValue(SocialApp.INSTAGRAM).greyscale)
         assertEquals(2, problems.size)
+    }
+
+    @Test fun `agreeing covers pictures, and they can be turned off alone`() = test {
+        val model = model()
+        fun consent() = model.snapshot.value!!.settings.let { it.accessibilityConsent to it.pictureConsent }
+        model.finishSetup("later", emptySet(), agreed = false)
+        assertEquals(false to null, consent())
+        model.agree("page")
+        assertEquals(true to true, consent())
+        model.setPictures(false)
+        assertEquals(true to false, consent())
+    }
+
+    @Test fun `a phone that can't take pictures leaves the question open`() = test {
+        picturesPossible = false
+        val model = model()
+        model.agree("page")
+        assertEquals(null, model.snapshot.value!!.settings.pictureConsent)
     }
 
     @Test fun `a mode turned off in Android is not mistaken for missing access`() = test {

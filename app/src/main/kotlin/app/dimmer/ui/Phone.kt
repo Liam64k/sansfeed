@@ -45,6 +45,8 @@ interface PhoneInfo {
     /** How long a message with a button stays: [millis], or longer for people who told Android they need more time. */
     fun messageMillis(millis: Long): Long
     fun clock24(): Boolean
+    /** Apps can't take pictures of the screen on Android 10. */
+    fun takesPictures(): Boolean
     /** The local time. Sends the new one every minute, and when the clock or time zone is changed. */
     val now: Flow<ZonedDateTime>
 }
@@ -96,6 +98,8 @@ class Phone(private val context: Context) : PhoneInfo {
         )?.toLong() ?: millis
 
     override fun clock24(): Boolean = DateFormat.is24HourFormat(context)
+
+    override fun takesPictures(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     override val now: Flow<ZonedDateTime> = callbackFlow {
         val receiver = object : BroadcastReceiver() {

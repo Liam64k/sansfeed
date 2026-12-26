@@ -178,6 +178,7 @@ class DimmerViewModel(
                     installed = ask(emptySet()) { installed() },
                     accessOn = ask(false) { accessOn() },
                     clock24 = ask(false) { clock24() },
+                    takesPictures = picturesPossible(),
                 )
             }
             // A failure here shows up as settings that can't be loaded.
@@ -252,13 +253,22 @@ class DimmerViewModel(
     fun setTheme(mode: ThemeMode) = save { update { it.copy(theme = mode) } }
 
     fun agree(page: String) = submit(page) {
-        update { it.copy(accessibilityConsent = true) }
+        update { it.copy(accessibilityConsent = true, pictureConsent = agreedToPictures()) }
         null
     }
 
+    private fun picturesPossible() = ask(false) { takesPictures() }
+
+    /** Where nothing was said about pictures, it stays unanswered. */
+    private fun agreedToPictures(): Boolean? = if (picturesPossible()) true else null
+
+    fun setPictures(allowed: Boolean) = save { update { it.copy(pictureConsent = allowed) } }
+
     fun finishSetup(page: String, apps: Set<SocialApp>, agreed: Boolean) = submit(page) {
         update {
-            SettingsEdits.addApps(it, apps, support::supports).copy(onboardingDone = true, accessibilityConsent = agreed)
+            SettingsEdits.addApps(it, apps, support::supports).copy(
+                onboardingDone = true, accessibilityConsent = agreed, pictureConsent = if (agreed) agreedToPictures() else null,
+            )
         }
         Done.SetUp(page, agreed)
     }

@@ -450,6 +450,12 @@ class StateTest {
         assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(enabled = false), off, all).notice)
         // Android's switch is on, but the user never agreed.
         assertEquals(HomeNotice.ACCESS_OFF, homeState(s.copy(accessibilityConsent = false), phone, all).notice)
+        // Agreed under 0.2.0, which took no pictures.
+        val before = s.copy(pictureConsent = null)
+        assertEquals(HomeNotice.ASK_PICTURES, homeState(before, phone, all).notice)
+        assertEquals(HomeNotice.PAUSED, homeState(before.copy(enabled = false), phone, all).notice)
+        assertNull(homeState(s.copy(pictureConsent = false), phone, all).notice)
+        assertNull(homeState(before, phone.copy(takesPictures = false), all).notice)
         // With no apps there is nothing to ask for.
         assertNull(homeState(settings(), off, all).notice)
     }

@@ -133,6 +133,10 @@ object Words {
     fun greyscaleCommand(packageName: String): String =
         "adb shell pm grant $packageName ${Manifest.permission.WRITE_SECURE_SETTINGS}"
 
+    /** What Dimmer takes a picture of. One window alone is possible since Android 14. */
+    fun pictured(sdk: Int = Build.VERSION.SDK_INT): String =
+        if (sdk >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) "its window" else "the screen"
+
     fun theme(mode: ThemeMode): String = when (mode) {
         ThemeMode.SYSTEM -> "Same as phone"
         ThemeMode.LIGHT -> "Light"

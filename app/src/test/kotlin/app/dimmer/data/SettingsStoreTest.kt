@@ -50,7 +50,7 @@ class SettingsStoreTest {
             Schedule(id = 1, days = Weekday.entries.toSet(), sections = setOf(Section.YOUTUBE_SHORTS)),
             Schedule(id = 2, apps = emptySet()),
         ),
-        enabled = false, onboardingDone = true, accessibilityConsent = true, theme = ThemeMode.DARK,
+        enabled = false, onboardingDone = true, accessibilityConsent = true, pictureConsent = false, theme = ThemeMode.DARK,
     )
 
     /** Opens the file as the app would after a fresh start. */
@@ -74,7 +74,7 @@ class SettingsStoreTest {
         assertEquals(
             """{"apps":{"x":{"sections":{},"greyscale":"OFF"}},"schedules":[{"id":1,"days":[],"start":540,"end":1020,""" +
                 """"apps":null,"sections":[],"greyscale":false,"enabled":true}],"enabled":true,"onboardingDone":false,""" +
-                """"accessibilityConsent":false,"theme":"SYSTEM","resetAfterDamage":false,"removingData":false}""",
+                """"accessibilityConsent":false,"pictureConsent":null,"theme":"SYSTEM","resetAfterDamage":false,"removingData":false}""",
             file.readText(),
         )
     }

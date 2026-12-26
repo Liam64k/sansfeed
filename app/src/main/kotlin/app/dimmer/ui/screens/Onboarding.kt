@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.SocialApp
 import app.dimmer.ui.parts.AppIcon
@@ -24,6 +25,7 @@ import app.dimmer.ui.parts.PageTitle
 import app.dimmer.ui.parts.Paragraph
 import app.dimmer.ui.parts.RowFrame
 import app.dimmer.ui.parts.RowText
+import app.dimmer.ui.parts.SwitchRow
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.PickLine
@@ -119,6 +121,7 @@ fun AccessScreen(
     state: AccessState,
     onAgree: () -> Unit,
     onNotNow: () -> Unit,
+    onPictures: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onBack: () -> Unit,
@@ -126,12 +129,13 @@ fun AccessScreen(
     title = when (state.step) {
         AccessStep.ASK -> "Let Dimmer see which screen is open"
         AccessStep.TURN_ON -> "Turn on Dimmer in Android settings"
+        AccessStep.PICTURES -> "Match each app's background"
         AccessStep.ON -> "Access is on"
     },
     onBack = onBack,
     bottom = {
         when (state.step) {
-            AccessStep.ASK -> {
+            AccessStep.ASK, AccessStep.PICTURES -> {
                 FilledButton("Agree", onAgree, Modifier.fillMaxWidth())
                 OutlinedButton("Not now", onNotNow, Modifier.fillMaxWidth())
             }
@@ -152,19 +156,33 @@ fun AccessScreen(
                 "restricted settings.",
         )
     }
+    if (state.step == AccessStep.PICTURES) {
+        PicturesFact()
+        Paragraph("Without it, blocked feeds are still empty, but their colour may not match.")
+        return@Page
+    }
     Fact(
         "What it reads",
         "Which app is in front, and the layout of the screen in the apps you add. That is how it tells Reels " +
             "from your messages.",
     )
+    // Someone who hasn't agreed to pictures yet is asked once access is on.
+    if (state.pictures != null && (state.step != AccessStep.TURN_ON || state.pictures)) PicturesFact()
+    if (state.step == AccessStep.ON && state.pictures != null) SwitchRow(
+        label = "Match background colours",
+        value = null,
+        state = ToggleableState(state.pictures),
+        onChange = onPictures,
+        modifier = Modifier.padding(bottom = 24.dp),
+    )
     Fact(
         "Why",
-        "To block or grey out the parts you choose, to open the Following tab for you, and to show how long you " +
-            "used each part. It uses Android's Accessibility permission for this.",
+        "To block or grey out the parts you choose, to press Home or Following in an app for you, and to show your " +
+            "time in each part. It uses Android's Accessibility permission for this.",
     )
     Fact(
         "Where it goes",
-        "Nowhere. Dimmer has no internet access. It saves your settings and the time in each part, and never " +
+        "Nowhere. Dimmer has no internet access. It saves your settings and the time in each part, never " +
             "messages, names or anything you type.",
     )
     if (state.step == AccessStep.ASK) Paragraph(
@@ -172,6 +190,13 @@ fun AccessScreen(
         else "After you agree, you turn Dimmer on in Android's Accessibility settings.",
     )
 }
+
+@Composable
+private fun PicturesFact() = Fact(
+    "Pictures",
+    "To match an app's background, Dimmer takes a picture of ${Words.pictured()} and at once reduces it to one " +
+        "colour in memory. The picture is never kept, saved or sent. Android calls this taking screenshots.",
+)
 
 @Composable
 private fun Fact(title: String, text: String) = Column(Modifier.padding(bottom = 24.dp)) {

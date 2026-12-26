@@ -27,6 +27,8 @@ data class DimmerSettings(
     val enabled: Boolean = true,
     val onboardingDone: Boolean = false,
     val accessibilityConsent: Boolean = false,
+    /** Whether Dimmer may take pictures of an app to match its background. Null until asked, which 0.2.0 never did. */
+    val pictureConsent: Boolean? = null,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     /** The saved file was damaged and these settings replaced it. Until setup is finished, so that can be explained. */
     val resetAfterDamage: Boolean = false,
