@@ -3,12 +3,14 @@ package app.dimmer.data
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Schedule
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SettingsEdits
 import app.dimmer.core.model.SocialApp
-import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.model.ThemeMode
+import app.dimmer.core.model.Weekday
+import app.dimmer.core.rules.RuleSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -34,11 +36,19 @@ class SettingsStoreTest {
     private val full = DimmerSettings(
         apps = mapOf(
             SocialApp.INSTAGRAM to AppSettings(
-                mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK, Section.INSTAGRAM_EXPLORE to SectionMode.WAIT),
-                waitBeforeOpening = true, waitSeconds = 45, unlockMinutes = 60,
-                greyscale = GreyscaleMode.SHORT_VIDEOS, dailyLimitMinutes = 90,
+                mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK, Section.INSTAGRAM_REELS_BUTTON to SectionMode.BLOCK),
+                greyscale = GreyscaleMode.SHORT_VIDEOS,
             ),
             SocialApp.TIKTOK to SettingsEdits.defaultsFor(SocialApp.TIKTOK, supports),
+        ),
+        schedules = listOf(
+            Schedule(
+                id = 3, days = setOf(Weekday.MONDAY, Weekday.SUNDAY), start = 22 * 60 + 5, end = 6 * 60,
+                apps = setOf(SocialApp.INSTAGRAM, SocialApp.X), sections = setOf(Section.INSTAGRAM_FEED, Section.X_FOR_YOU),
+                greyscale = true, enabled = false,
+            ),
+            Schedule(id = 1, days = Weekday.entries.toSet(), sections = setOf(Section.YOUTUBE_SHORTS)),
+            Schedule(id = 2, apps = emptySet()),
         ),
         enabled = false, onboardingDone = true, accessibilityConsent = true, theme = ThemeMode.DARK,
     )
@@ -60,67 +70,176 @@ class SettingsStoreTest {
     }
 
     @Test fun `saved data states every value, so a later change of defaults cannot alter it`() {
-        open { store -> store.update { DimmerSettings(mapOf(SocialApp.X to AppSettings())) } }
-        val text = file.readText()
-        for (key in listOf("waitBeforeOpening", "waitSeconds", "unlockMinutes", "greyscale", "dailyLimitMinutes", "enabled", "theme")) {
-            assertEquals(key, true, "\"$key\"" in text)
-        }
+        open { store -> store.update { DimmerSettings(mapOf(SocialApp.X to AppSettings()), listOf(Schedule(id = 1))) } }
+        assertEquals(
+            """{"apps":{"x":{"sections":{},"greyscale":"OFF"}},"schedules":[{"id":1,"days":[],"start":540,"end":1020,""" +
+                """"apps":null,"sections":[],"greyscale":false,"enabled":true}],"enabled":true,"onboardingDone":false,""" +
+                """"accessibilityConsent":false,"theme":"SYSTEM","resetAfterDamage":false,"removingData":false}""",
+            file.readText(),
+        )
     }
 
-    @Test fun `unknown apps, sections, modes and fields are skipped and the rest is kept`() {
+    // Files from version 1
+
+    /** What version 1 wrote for settings where every value had been changed. */
+    private val version1 = """{"apps":{"instagram":{"sections":{"instagram_reels":"BLOCK","instagram_explore":"WAIT","instagram_stories":"ALLOW"},""" +
+        """"waitBeforeOpening":true,"waitSeconds":45,"unlockMinutes":60,"greyscale":"SHORT_VIDEOS","dailyLimitMinutes":90},""" +
+        """"tiktok":{"sections":{"tiktok_feed":"WAIT"},"waitBeforeOpening":false,"waitSeconds":10,"unlockMinutes":30,""" +
+        """"greyscale":"WHOLE_APP","dailyLimitMinutes":null}},"enabled":false,"onboardingDone":true,""" +
+        """"accessibilityConsent":true,"theme":"DARK","resetAfterDamage":false,"removingData":false}"""
+
+    private val fromVersion1 = DimmerSettings(
+        apps = mapOf(
+            SocialApp.INSTAGRAM to AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK), GreyscaleMode.SHORT_VIDEOS),
+            SocialApp.TIKTOK to AppSettings(greyscale = GreyscaleMode.WHOLE_APP),
+        ),
+        enabled = false, onboardingDone = true, accessibilityConsent = true, theme = ThemeMode.DARK,
+    )
+
+    @Test fun `a file from version 1 keeps everything but waits and limits`() = assertEquals(fromVersion1, load(version1))
+
+    @Test fun `every section version 1 could block is still blocked`() {
+        val sections = listOf(
+            "instagram_feed", "instagram_reels", "instagram_explore", "instagram_stories", "tiktok_feed",
+            "youtube_home", "youtube_shorts", "snapchat_spotlight", "snapchat_stories", "x_home", "x_for_you", "x_explore",
+            "x_videos", "facebook_feed", "facebook_reels", "facebook_stories", "reddit_home", "reddit_popular",
+            "reddit_videos", "threads_home", "pinterest_home",
+        )
+        val apps = sections.groupBy { it.substringBefore('_') }.entries.joinToString(",") { (app, own) ->
+            """"$app":{"sections":{${own.joinToString(",") { """"$it":"BLOCK"""" }}}}"""
+        }
+        assertEquals(
+            sections.toSet(),
+            load("""{"apps":{$apps}}""").apps.values.flatMapTo(mutableSetOf()) { app -> app.sections.keys.map { it.savedName } },
+        )
+    }
+
+    @Test fun `the first edit after the update writes a version 2 file`() {
+        file.writeText(version1)
+        open { store -> store.update { SettingsEdits.putSchedule(it, Schedule(id = 1)) } }
+        val text = file.readText()
+        for (old in listOf("WAIT", "wait", "unlock", "Limit")) assertEquals(old, false, old in text)
+        assertEquals(fromVersion1.copy(schedules = listOf(Schedule(id = 1))), open { it.settings.first() })
+    }
+
+    @Test fun `a removal that version 1 did not finish is still known`() = assertEquals(
+        DimmerSettings(removingData = true),
+        load("""{"apps":{},"enabled":true,"onboardingDone":false,"accessibilityConsent":false,"theme":"SYSTEM","resetAfterDamage":false,"removingData":true}"""),
+    )
+
+    // Unknown and unusable values
+
+    @Test fun `a file from a newer version keeps what this one knows`() {
         val s = load(
-            """{"apps":{
+            """{"version":9,"apps":{
                 "instagram":{"sections":{"instagram_reels":"BLOCK","instagram_notes":"BLOCK","instagram_stories":"HIDE"},
-                             "waitSeconds":20,"greyscale":"SEPIA","newThing":{"a":[1]}},
-                "bluesky":{"sections":{"bluesky_feed":"WAIT"}},
-                "youtube":{"dailyLimitMinutes":60}},
-              "onboardingDone":true,"accessibilityConsent":true,"theme":"MIDNIGHT","schedule":[1,2]}""",
+                             "greyscale":"SEPIA","newThing":{"a":[1]}},
+                "bluesky":{"sections":{"bluesky_feed":"BLOCK"}},
+                "youtube":{"greyscale":"WHOLE_APP"}},
+              "schedules":[{"id":4,"name":"Work","days":["mon","holiday"],"start":60,"end":120,"apps":["x","bluesky"],
+                            "sections":["x_home","bluesky_feed"],"greyscale":true,"enabled":true,"repeat":{"weeks":2}}],
+              "onboardingDone":true,"accessibilityConsent":true,"theme":"MIDNIGHT"}""",
         )
         assertEquals(
             DimmerSettings(
                 mapOf(
-                    SocialApp.INSTAGRAM to AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK), waitSeconds = 20),
-                    SocialApp.YOUTUBE to AppSettings(dailyLimitMinutes = 60),
+                    SocialApp.INSTAGRAM to AppSettings(mapOf(Section.INSTAGRAM_REELS to SectionMode.BLOCK)),
+                    SocialApp.YOUTUBE to AppSettings(greyscale = GreyscaleMode.WHOLE_APP),
                 ),
+                listOf(Schedule(4, setOf(Weekday.MONDAY), 60, 120, setOf(SocialApp.X), setOf(Section.X_HOME), greyscale = true)),
                 onboardingDone = true, accessibilityConsent = true,
+            ),
+            s,
+        )
+        open { store -> store.update { it.copy(theme = ThemeMode.LIGHT) } }
+        assertEquals("after an edit", s.copy(theme = ThemeMode.LIGHT), open { it.settings.first() })
+    }
+
+    @Test fun `values of the wrong type fall back one by one`() {
+        val s = load(
+            """{"apps":{"instagram":{"sections":[],"greyscale":7},"youtube":5,"x":{"sections":{"x_home":null,"x_explore":{},"x_videos":"BLOCK"}}},
+                "schedules":{"id":1},"enabled":"maybe","onboardingDone":true}""",
+        )
+        assertEquals(
+            DimmerSettings(
+                mapOf(
+                    SocialApp.INSTAGRAM to AppSettings(), SocialApp.YOUTUBE to AppSettings(),
+                    SocialApp.X to AppSettings(mapOf(Section.X_VIDEOS to SectionMode.BLOCK)),
+                ),
+                onboardingDone = true,
             ),
             s,
         )
     }
 
-    @Test fun `an edit after reading newer data keeps the settings this version knows`() {
-        file.writeText("""{"apps":{"instagram":{"waitSeconds":20},"bluesky":{}},"onboardingDone":true}""")
-        open { store -> store.update { it.copy(theme = ThemeMode.LIGHT) } }
+    @Test fun `a section saved under another app is dropped`() = assertEquals(
+        AppSettings(), load("""{"apps":{"x":{"sections":{"instagram_reels":"BLOCK"}}}}""").apps[SocialApp.X],
+    )
+
+    // Schedules
+
+    /** The schedules in the file, next to a good one with id 99 that must always survive. */
+    private fun schedules(vararg json: String): List<Schedule> {
+        val good = """{"id":99,"days":["fri"],"start":1,"end":2,"apps":null,"sections":[],"greyscale":true,"enabled":true}"""
+        val all = load("""{"schedules":[${(json.toList() + good).joinToString(",")}],"onboardingDone":true}""")
+        assertEquals(true, all.onboardingDone)
+        assertEquals(Schedule(99, setOf(Weekday.FRIDAY), 1, 2, greyscale = true), all.schedules.last())
+        return all.schedules.dropLast(1)
+    }
+
+    @Test fun `only null means every app`() {
+        fun apps(value: String) = schedules("""{"id":1,"start":60,"end":120$value}""").map { it.apps }
+        assertEquals(listOf(null), apps(""","apps":null"""))
+        assertEquals(listOf(emptySet<SocialApp>()), apps(""","apps":[]"""))
+        assertEquals(listOf(setOf(SocialApp.X)), apps(""","apps":["bluesky",null,7,{},["tiktok"],"x"]"""))
+        assertEquals("only apps it doesn't know", listOf(emptySet<SocialApp>()), apps(""","apps":["bluesky"]"""))
+        for (bad in listOf("", ""","apps":"x"""", ""","apps":{"x":true}""", ""","apps":7""", ""","apps":true""")) {
+            assertEquals("'$bad'", emptyList<Any>(), apps(bad))
+        }
+    }
+
+    @Test fun `a schedule without an id or times is dropped`() {
+        for (bad in listOf(
+            "null", "5", "[]", "{}", "\"x\"",
+            """{"start":60,"end":120,"apps":null}""",
+            """{"id":1,"end":120,"apps":null}""",
+            """{"id":1,"start":60,"apps":null}""",
+            """{"id":1,"start":"nine","end":120,"apps":null}""",
+            """{"id":1,"start":60,"end":null,"apps":null}""",
+            """{"id":{},"start":60,"end":120,"apps":null}""",
+            """{"id":1,"start":"NaN","end":120,"apps":null}""",
+        )) assertEquals(bad, emptyList<Schedule>(), schedules(bad))
+    }
+
+    @Test fun `unknown days and sections are dropped and the rest of the schedule is kept`() {
         assertEquals(
-            DimmerSettings(mapOf(SocialApp.INSTAGRAM to AppSettings(waitSeconds = 20)), onboardingDone = true, theme = ThemeMode.LIGHT),
-            open { it.settings.first() },
-        )
-    }
-
-    @Test fun `values of the wrong type fall back one by one`() {
-        val s = load(
-            """{"apps":{"instagram":{"sections":[],"waitSeconds":"soon","unlockMinutes":null,"waitBeforeOpening":7,"dailyLimitMinutes":{}},
-                "youtube":5},"enabled":"maybe","onboardingDone":true}""",
+            listOf(Schedule(1, setOf(Weekday.TUESDAY), 60, 120, sections = setOf(Section.REDDIT_HOME))),
+            schedules(
+                """{"id":1,"days":["tue","MONDAY","someday",1,null],"start":60,"end":120,"apps":null,
+                    "sections":["reddit_home","reddit_home","reddit_answers",{},null]}""",
+            ),
         )
         assertEquals(
-            DimmerSettings(mapOf(SocialApp.INSTAGRAM to AppSettings(), SocialApp.YOUTUBE to AppSettings()), onboardingDone = true),
-            s,
+            "lists that can't be read", listOf(Schedule(1, emptySet(), 60, 120)),
+            schedules("""{"id":1,"days":"mon","start":60,"end":120,"apps":null,"sections":7,"greyscale":[],"enabled":null}"""),
         )
     }
 
-    @Test fun `out of range numbers are brought into range when read`() {
-        fun numbers(wait: String, unlock: String, limit: String) =
-            load("""{"apps":{"x":{"waitSeconds":$wait,"unlockMinutes":$unlock,"dailyLimitMinutes":$limit}}}""")
-                .apps.getValue(SocialApp.X).let { Triple(it.waitSeconds, it.unlockMinutes, it.dailyLimitMinutes) }
-        assertEquals(Triple(5, 5, null), numbers("-5", "0", "-10"))
-        assertEquals(Triple(60, 60, 240), numbers("99999999999", "1e300", "100000"))
-        assertEquals(Triple(10, 30, null), numbers("null", "null", "null"))
+    @Test fun `times out of range are brought into range when read and when saved`() {
+        fun times(start: String, end: String) =
+            schedules("""{"id":1,"start":$start,"end":$end,"apps":null}""").single().let { it.start to it.end }
+        assertEquals(0 to 1439, times("-5", "1440"))
+        assertEquals(1439 to 0, times("99999999999", "-1e300"))
+        assertEquals(540 to 1439, times("540.9", "1e999"))
+        file.delete()
+        open { store -> store.update { DimmerSettings(schedules = listOf(Schedule(1, start = -1, end = 5000))) } }
+        assertEquals(listOf(Schedule(1, start = 0, end = 1439)), open { it.settings.first() }.schedules)
     }
 
-    @Test fun `out of range numbers are brought into range when saved`() {
-        open { store -> store.update { DimmerSettings(mapOf(SocialApp.X to AppSettings(waitSeconds = 0, unlockMinutes = 999))) } }
-        assertEquals(AppSettings(waitSeconds = 5, unlockMinutes = 60), open { it.settings.first() }.apps[SocialApp.X])
-    }
+    @Test fun `the first of two schedules with the same id is kept`() = assertEquals(
+        listOf(60),
+        schedules("""{"id":1,"start":60,"end":120,"apps":null}""", """{"id":1,"start":70,"end":120,"apps":null}""").map { it.start },
+    )
 
     @Test fun `corrupted data gives the defaults with a note and can be saved over`() {
         for (bad in listOf("", "{", "not json", "[]", "null", "7", "\u0000\u0000\u0000", """{"apps":{"instagram":""")) {
@@ -154,13 +273,15 @@ class SettingsStoreTest {
         val apps = SocialApp.entries
         open { store ->
             store.update { SettingsEdits.addApps(it, apps, supports) }
-            (apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(waitSeconds = 45) } } } +
-                apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(dailyLimitMinutes = 120) } } } +
+            (apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(greyscale = GreyscaleMode.WHOLE_APP) } } } +
+                Section.entries.map { section -> store.edit { SettingsEdits.setSection(it, section, SectionMode.BLOCK) } } +
+                (1..5).map { id -> store.edit { SettingsEdits.putSchedule(it, Schedule(id)) } } +
                 store.edit { it.copy(theme = ThemeMode.DARK) }).joinAll()
         }
         val s = open { it.settings.first() }
-        assertEquals(45, SettingsEdits.common(s) { it.waitSeconds })
-        assertEquals(120, SettingsEdits.common(s) { it.dailyLimitMinutes })
+        assertEquals(setOf(GreyscaleMode.WHOLE_APP), s.apps.values.mapTo(mutableSetOf()) { it.greyscale })
+        assertEquals(Section.entries.toSet(), s.apps.values.flatMapTo(mutableSetOf()) { it.sections.keys })
+        assertEquals((1..5).toSet(), s.schedules.mapTo(mutableSetOf()) { it.id })
         assertEquals(ThemeMode.DARK, s.theme)
     }
 

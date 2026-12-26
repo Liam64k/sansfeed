@@ -18,7 +18,7 @@ class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStor
     constructor(context: Context) : this(UsageDatabase.get(context).usage())
 
     override fun use(firstDay: Long, lastDay: Long): Flow<List<Use>> = dao.watch(firstDay, lastDay)
-        .map { rows -> rows.mapNotNull { it.toUse() } }
+        .map { rows -> rows.mapNotNull { it.toUse() }.addedUp() }
         .retryWhen { cause, attempt ->
             if (cause !is SQLException) return@retryWhen false
             logStorageProblem("Reading use failed", cause)
@@ -32,6 +32,10 @@ class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStor
         val app = apps[app] ?: return null
         return Use(day, app, sections[section]?.takeIf { it.app == app }, millis)
     }
+
+    /** Several sections this version doesn't know become one entry together with the rest of their app. */
+    private fun List<Use>.addedUp(): List<Use> =
+        groupBy { it.copy(millis = 0) }.map { (key, same) -> key.copy(millis = same.sumOf { it.millis }) }
 
     /** Saves all or nothing, so after a failure the same stretches can safely be added again. */
     override suspend fun add(stretches: List<Stretch>) {
