@@ -1,0 +1,584 @@
+package app.dimmer.service
+
+import app.dimmer.AppGraph
+import app.dimmer.core.engine.Action
+import app.dimmer.core.engine.CoverArea
+import app.dimmer.core.engine.EngineInput
+import app.dimmer.core.engine.Target
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.GreyscaleMode
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * Watches which controlled app is in front and carries out what the engine decides.
+ *
+ * Everything that is done belongs to one [Visit]. Leaving the app ends the visit, which cancels its timers and
+ * reads, takes its overlays down and makes its callbacks do nothing. Where the user is gets checked on every window
+ * event and again right before each Back press. Only reading the screen is slowed down.
+ *
+ * Main thread only.
+ *
+ * @param scope ends with the service.
+ * @param saves outlives the service, so the last stretch of use is still saved.
+ * @param readContext one background thread, because reading the screen waits for the other app.
+ */
+internal class AppSession(
+    private val graph: AppGraph,
+    private val overlays: Overlays,
+    private val phone: Phone,
+    private val clock: SessionClock,
+    private val captures: ScreenCaptureSink,
+    private val scope: CoroutineScope,
+    saves: CoroutineScope,
+    private val readContext: CoroutineContext,
+) {
+    private class Read(val snapshot: ScreenSnapshot?, val detections: List<Detection>, val startedAt: Long) {
+        val complete: Boolean get() = snapshot?.complete == true
+    }
+
+    private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromAnotherApp: Boolean) {
+        val startedAt = clock.elapsed()
+        val scope = CoroutineScope(this@AppSession.scope.coroutineContext + SupervisorJob(this@AppSession.scope.coroutineContext.job))
+        val sections = SectionVisits()
+
+        /** The last read of the window as it is now, or null after it changed. */
+        var read: Read? = null
+        var reading = false
+        var nextRead: Job? = null
+        var nextReadAt: Long? = null
+        var readAgainAt: Long? = null
+        var failedReads = 0
+        var sameReads = 0
+
+        /** Screens read before this may still show what Back is leaving. */
+        var settledAt = 0L
+        /** Going to the home screen takes a moment, and the pause mustn't come back meanwhile. */
+        var goingHomeUntil = 0L
+        var pauseUp = false
+        var wake: Job? = null
+    }
+
+    /** What to do about the engine's decision after the limits on Back are applied. */
+    private sealed interface Wanted {
+        data object Nothing : Wanted
+        data class Pause(val request: Action.ShowPause) : Wanted
+        data class Cover(val areas: List<CoverArea>) : Wanted
+        data class Back(val section: Section, val fallback: Bounds?, val announce: Boolean) : Wanted
+    }
+
+    private val saveQueue = SaveQueue(saves)
+    private val usage = UsageMeter(graph.usage, saveQueue, scope, clock) { visit?.let(::apply) }
+
+    private var settings: DimmerSettings? = null
+    private var savedUnlocks: Map<Target, Long>? = null
+    /** Unlocks the store hasn't confirmed yet. Without these, the pause would come straight back. */
+    private val newUnlocks = mutableMapOf<Target, Long>()
+
+    private var visit: Visit? = null
+    /** The app in front before this one. */
+    private var lastFront: String? = null
+    private var listening: Listening? = null
+    private var grey = false
+    private var lastReadAt = Long.MIN_VALUE / 2
+    private var secondLook: Job? = null
+
+    fun start() {
+        listen(Listening.NOTHING)
+        graph.greyscale.recover()
+        scope.launch { keepCollecting({ graph.settings.settings }, ::onSettings) }
+        scope.launch { keepCollecting({ graph.unlocks.unlocks }, ::onUnlocks) }
+        scope.launch {
+            // Access can be granted while an app that should be grey is in front.
+            keepCollecting({ graph.greyscale.availability }) { if (grey) graph.greyscale.set(true) }
+        }
+    }
+
+    /** Leaves nothing behind. The session can't be started again. */
+    fun stop() {
+        endVisit()
+        listen(Listening.NOTHING)
+        graph.greyscale.set(false)
+        captures.close()
+        scope.cancel()
+        saveQueue.close()
+    }
+
+    /** A window opened, closed, moved or got the focus, or the screen went on or off. Never delayed. */
+    fun onWindows(fresh: Boolean = false) {
+        look(fresh)
+        // Android sometimes updates its list of windows only after it reports the change.
+        if (controlled().isEmpty()) return
+        secondLook?.cancel()
+        secondLook = scope.launch {
+            delay(SECOND_LOOK_MILLIS)
+            look(fresh = true)
+        }
+    }
+
+    /** Something inside [packageName] changed. */
+    fun onContent(packageName: String?) {
+        visit?.let { if (it.packageName == packageName) requestRead(it) }
+    }
+
+    /** The phone was turned, folded or resized. Areas read before this are in the wrong place. */
+    fun onScreenChanged() {
+        visit?.let {
+            it.read = null
+            overlays.cover.hide()
+            requestRead(it)
+        }
+        onWindows(fresh = true)
+    }
+
+    /** The clock or time zone changed, or a call started or ended. */
+    fun onClockOrCallChanged() {
+        visit?.let(::apply)
+    }
+
+    // Where the user is
+
+    private fun controlled(): Set<String> {
+        val settings = settings ?: return emptySet()
+        if (!settings.accessibilityConsent || !settings.enabled) return emptySet()
+        return settings.apps.keys.flatMapTo(mutableSetOf()) { it.packages }
+    }
+
+    private fun scene(fresh: Boolean): Scene {
+        val controlled = controlled()
+        if (controlled.isEmpty() || !phone.usable()) return Scene.Away(null)
+        return SceneReader.read(phone.windows(fresh), controlled, visit?.packageName)
+    }
+
+    private fun look(fresh: Boolean = false) {
+        val scene = scene(fresh)
+        val current = visit
+        when {
+            scene is Scene.Away -> {
+                endVisit()
+                lastFront = scene.front
+            }
+            scene is Scene.Here && scene.window.packageName != current?.packageName -> {
+                endVisit()
+                startVisit(scene)
+            }
+            current != null -> update(current, scene)
+        }
+        updateListening()
+    }
+
+    private fun startVisit(scene: Scene.Here) {
+        val packageName = scene.window.packageName
+        val app = SocialApp.fromPackage(packageName) ?: return
+        val visit = Visit(app, packageName, scene, fromAnotherApp = lastFront?.let { !phone.isHome(it) } ?: false)
+        this.visit = visit
+        lastFront = packageName
+        usage.open(app)
+        requestRead(visit)
+        // The app may finish drawing before Android starts reporting changes inside it.
+        for (wait in FIRST_READS_MILLIS) visit.scope.launch {
+            delay(wait)
+            requestRead(visit)
+        }
+    }
+
+    private fun endVisit() {
+        val ended = visit ?: return
+        visit = null
+        ended.scope.cancel()
+        overlays.pause.hide()
+        overlays.cover.hide()
+        overlays.hideNotice()
+        setGrey(false)
+        usage.close()
+        captures.onLeft()
+    }
+
+    private fun update(visit: Visit, scene: Scene) {
+        val before = visit.scene
+        val pauseGone = visit.pauseUp && overlays.pause.showing == null
+        if (before == scene && !pauseGone) return
+        visit.scene = scene
+        if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
+            visit.read = null
+            overlays.cover.hide()
+        }
+        apply(visit)
+        requestRead(visit)
+    }
+
+    private fun updateListening() = listen(
+        when {
+            controlled().isEmpty() -> Listening.NOTHING
+            visit?.let(::needsScreen) == true -> Listening.SCREEN
+            else -> Listening.WINDOWS
+        },
+    )
+
+    private fun listen(level: Listening) {
+        if (level == listening) return
+        listening = level
+        phone.listen(level)
+    }
+
+    // Settings and unlocks
+
+    private fun onSettings(new: DimmerSettings) {
+        val removed = settings?.apps?.keys.orEmpty() - new.apps.keys
+        settings = new
+        for (app in removed) {
+            newUnlocks.keys.removeAll { it.app == app }
+            saveQueue.add { graph.unlocks.revoke(app) }
+        }
+        look()
+        val visit = visit ?: return
+        if (!needsScreen(visit)) visit.read = null
+        apply(visit)
+        requestRead(visit)
+    }
+
+    private fun onUnlocks(new: Map<Target, Long>) {
+        savedUnlocks = new
+        newUnlocks.keys.removeAll(new.keys)
+        visit?.let(::apply)
+    }
+
+    private fun unlocks(): Map<Target, Long>? {
+        val saved = savedUnlocks ?: return null
+        newUnlocks.values.removeAll { it <= clock.elapsed() }
+        return if (newUnlocks.isEmpty()) saved else saved + newUnlocks
+    }
+
+    // Reading the screen
+
+    private fun needsScreen(visit: Visit): Boolean =
+        captures.wantsScreen || settings?.apps?.get(visit.app)?.dependOnScreen() == true
+
+    private fun AppSettings.dependOnScreen() =
+        greyscale == GreyscaleMode.SHORT_VIDEOS || sections.values.any { it != SectionMode.ALLOW }
+
+    /** Reads soon, or not before [at]. An earlier read that is already planned stands: it asks again if it has to. */
+    private fun requestRead(visit: Visit, at: Long = clock.elapsed()) {
+        if (visit !== this.visit || !needsScreen(visit)) return
+        val now = clock.elapsed()
+        val every = if (visit.sameReads < STEADY_AFTER_READS) READ_EVERY_MILLIS else READ_STEADY_EVERY_MILLIS
+        val due = maxOf(at, now, lastReadAt + every)
+        if (visit.reading) {
+            visit.readAgainAt = minOf(visit.readAgainAt ?: due, due)
+            return
+        }
+        if (visit.nextReadAt.let { it != null && it <= due }) return
+        visit.nextRead?.cancel()
+        visit.nextReadAt = due
+        visit.nextRead = visit.scope.launch {
+            delay(due - now)
+            visit.nextReadAt = null
+            read(visit)
+        }
+    }
+
+    private suspend fun read(visit: Visit) {
+        look()
+        val here = visit.scene as? Scene.Here ?: return
+        // Coming back into view asks for a new read.
+        if (visit !== this.visit || here.standing == Standing.UNDER_SYSTEM) return
+        val startedAt = clock.elapsed()
+        lastReadAt = startedAt
+        visit.reading = true
+        val read = try {
+            withContext(readContext) {
+                phone.capture(here.window, fresh = startedAt < visit.settledAt + FRESH_AFTER_BACK_MILLIS) { isActive }
+                    ?.let { snapshot -> Read(snapshot, graph.detector.detect(snapshot).filter { it.section.app == visit.app }, startedAt) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logProblem("Reading the screen failed", e)
+            null
+        } finally {
+            visit.reading = false
+        }
+        look()
+        if (visit !== this.visit) return
+        val again = visit.readAgainAt
+        visit.readAgainAt = null
+        // If the window moved meanwhile, look() has already asked for another read.
+        if ((visit.scene as? Scene.Here)?.window == here.window && needsScreen(visit)) accept(visit, read, startedAt)
+        if (again != null) requestRead(visit, again)
+    }
+
+    private fun accept(visit: Visit, result: Read?, startedAt: Long) {
+        if (result == null) {
+            visit.failedReads++
+            requestRead(visit, clock.elapsed() + RETRY_READ_MILLIS)
+            // One failed read says nothing. After more, what was seen before is too old to act on.
+            if (visit.failedReads == 1) return
+        } else {
+            visit.failedReads = 0
+        }
+        val read = result ?: Read(null, emptyList(), startedAt)
+        val same = visit.read?.detections == read.detections
+        visit.sameReads = if (same) visit.sameReads + 1 else 0
+        visit.read = read
+        val arriving = visit.fromAnotherApp && startedAt - visit.startedAt < ARRIVAL_MILLIS
+        visit.sections.update(read.detections, read.complete, startedAt, leadsOutside = arriving)
+        result?.snapshot?.let { captures.onCapture(it, read.detections) }
+        apply(visit, justRead = true)
+    }
+
+    /** What is on screen, including the paused section when the detector loses it for a moment behind the pause. */
+    private fun detections(visit: Visit): List<Detection> {
+        val read = visit.read?.detections.orEmpty()
+        val paused = (overlays.pause.showing?.target as? Target.Part)?.section ?: return read
+        if (read.any { it.section == paused }) return read
+        val stay = visit.sections[paused]?.takeUnless { it.isOver(clock.elapsed()) } ?: return read
+        requestRead(visit, clock.elapsed() + SectionVisit.GONE_MILLIS)
+        return read + stay.detection
+    }
+
+    // Carrying out decisions
+
+    /** Makes the phone match the engine's decision. Back is only pressed when the screen was [justRead]. */
+    private fun apply(visit: Visit, justRead: Boolean = false) {
+        if (visit !== this.visit) return
+        usage.sync()
+        val appSettings = settings?.apps?.get(visit.app) ?: return
+        val used = usage.usedToday() ?: return
+        val unlocks = unlocks() ?: return
+        val decision = graph.engine.decide(
+            EngineInput(visit.app, appSettings, detections(visit), unlocks, used, usage.epochDay, clock.elapsed()),
+        )
+        val scene = visit.scene
+        val call = phone.call()
+        val wanted = wanted(visit, decision.action, call)
+
+        // Until the changed window has been read, short videos are neither there nor gone.
+        val unread = visit.read == null && appSettings.greyscale == GreyscaleMode.SHORT_VIDEOS
+        setGrey(scene != Scene.Behind && (decision.greyscale || unread && grey))
+        if (scene is Scene.Here && call != CallState.RINGING) {
+            when (scene.standing) {
+                Standing.IN_FRONT -> carryOut(visit, wanted, scene, justRead)
+                Standing.BESIDE -> besideAnotherApp(wanted, scene)
+                Standing.UNDER_SYSTEM -> underSystem(visit, wanted)
+            }
+        } else if (scene == Scene.Unclear && call != CallState.RINGING) {
+            underSystem(visit, wanted)
+        } else {
+            hideOverlays()
+        }
+        if (visit !== this.visit) return
+
+        visit.pauseUp = overlays.pause.showing != null
+        usage.setCounting(scene is Scene.Here && scene.standing != Standing.UNDER_SYSTEM && !visit.pauseUp)
+        wakeAt(visit, decision.recheckAtMillis, call)
+    }
+
+    private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) {
+        when (wanted) {
+            Wanted.Nothing -> hideOverlays()
+            is Wanted.Pause -> {
+                overlays.cover.hide()
+                showPause(visit, wanted.request)
+            }
+            is Wanted.Cover -> {
+                overlays.pause.hide()
+                showCover(wanted.areas, scene)
+            }
+            is Wanted.Back -> {
+                hideOverlays()
+                goBack(visit, wanted, scene, justRead)
+            }
+        }
+    }
+
+    /** The other half of a split screen is in use. Only the area inside this app may be touched. */
+    private fun besideAnotherApp(wanted: Wanted, scene: Scene.Here) {
+        overlays.pause.hide()
+        when (wanted) {
+            is Wanted.Cover -> showCover(wanted.areas, scene)
+            is Wanted.Back -> showCover(listOfNotNull(wanted.fallback?.let { CoverArea(wanted.section, it) }), scene)
+            else -> overlays.cover.hide()
+        }
+    }
+
+    /** Nothing new appears over the notification shade, but a pause that is already up stays. */
+    private fun underSystem(visit: Visit, wanted: Wanted) {
+        overlays.cover.hide()
+        if (overlays.pause.showing == null) return
+        if (wanted is Wanted.Pause) showPause(visit, wanted.request) else overlays.pause.hide()
+    }
+
+    private fun hideOverlays() {
+        overlays.pause.hide()
+        overlays.cover.hide()
+    }
+
+    private fun showPause(visit: Visit, request: Action.ShowPause) {
+        if (overlays.pause.showing == request) return
+        overlays.pause.show(request, onUnlock = { onUnlock(visit, request) }, onLeave = { onLeave(visit, request) })
+    }
+
+    private fun showCover(areas: List<CoverArea>, scene: Scene.Here) {
+        val visible = areas.mapNotNull { area ->
+            var region = area.region.within(scene.window.bounds)
+            // Covers sit above the keyboard, so keep them off its keys.
+            scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
+            area.copy(region = region).takeUnless { region.isEmpty }
+        }
+        if (visible.isEmpty()) overlays.cover.hide() else overlays.cover.show(visible)
+    }
+
+    private fun setGrey(on: Boolean) {
+        if (on == grey) return
+        grey = on
+        graph.greyscale.set(on)
+    }
+
+    // Leaving a section
+
+    private fun wanted(visit: Visit, action: Action, call: CallState): Wanted = when (action) {
+        Action.None -> Wanted.Nothing
+        is Action.Cover -> Wanted.Cover(action.areas)
+        is Action.GoBack -> waysOut(visit, action.section, action.fallback, announce = true) ?: Wanted.Nothing
+        is Action.ShowPause -> leaving(visit, action) ?: when {
+            call == CallState.INTERNET_CALL || clock.elapsed() < visit.goingHomeUntil -> Wanted.Nothing
+            else -> Wanted.Pause(action)
+        }
+    }
+
+    /** Back at most twice for one stay in a section, then its cover. Null when there is nothing left to try. */
+    private fun waysOut(visit: Visit, section: Section, region: Bounds?, announce: Boolean): Wanted? {
+        val stay = visit.sections[section] ?: return null
+        val cover = region?.takeUnless { it.isEmpty }?.let { Wanted.Cover(listOf(CoverArea(section, it))) }
+        return when {
+            stay.detection.escape == Escape.COVER -> cover
+            stay.leadsOutside && cover != null -> cover
+            stay.backTries < SectionVisit.MAX_BACK_TRIES -> Wanted.Back(section, region, announce)
+            else -> cover
+        }
+    }
+
+    /** After "Not now" on a section: how to get out of it, instead of showing the same pause again. */
+    private fun leaving(visit: Visit, pause: Action.ShowPause): Wanted? {
+        val stay = (pause.target as? Target.Part)?.let { visit.sections[it.section] } ?: return null
+        val since = stay.leavingSince ?: return null
+        val out = waysOut(visit, stay.detection.section, stay.detection.region, announce = false)
+        val stuck = out is Wanted.Back && clock.elapsed() - maxOf(since, visit.settledAt) >= STUCK_MILLIS
+        if (out != null && !stuck) return out
+        stay.leavingSince = null
+        return null
+    }
+
+    private fun goBack(visit: Visit, back: Wanted.Back, scene: Scene.Here, justRead: Boolean) {
+        val now = clock.elapsed()
+        val read = visit.read
+        if (!justRead || read == null || read.startedAt < visit.settledAt) return requestRead(visit, visit.settledAt)
+        // Back would only close the keyboard. Closing it changes the scene, which leads here again.
+        if (scene.keyboard != null) return
+        // The pause that was just taken down can still have the focus.
+        if (!scene.focused) return requestRead(visit)
+        if (scene(fresh = true) != scene) {
+            requestRead(visit)
+            return look(fresh = true)
+        }
+        val stay = visit.sections[back.section] ?: return
+        stay.backTries++
+        visit.settledAt = now + SETTLE_MILLIS
+        phone.back()
+        if (back.announce && stay.backTries == 1) overlays.notice.show(back.section)
+        visit.scope.launch {
+            delay(SETTLE_MILLIS)
+            requestRead(visit)
+        }
+    }
+
+    // The pause screen's buttons
+
+    private fun onUnlock(visit: Visit, request: Action.ShowPause) {
+        if (visit !== this.visit) return
+        overlays.pause.hide()
+        val duration = request.unlockMinutes * MINUTE_MILLIS
+        val targets = request.grants + request.target
+        targets.forEach { newUnlocks[it] = clock.elapsed() + duration }
+        saveQueue.add { graph.unlocks.unlock(targets, duration) }
+        apply(visit)
+    }
+
+    private fun onLeave(visit: Visit, request: Action.ShowPause) {
+        if (visit !== this.visit) return
+        overlays.pause.hide()
+        look(fresh = true)
+        if (visit !== this.visit) return
+        val stay = (request.target as? Target.Part)?.let { visit.sections[it.section] }
+        val out = stay?.let { waysOut(visit, it.detection.section, it.detection.region, announce = false) }
+        if (stay != null && out != null) {
+            stay.leavingSince = clock.elapsed()
+        } else {
+            visit.goingHomeUntil = clock.elapsed() + GOING_HOME_MILLIS
+            phone.home()
+        }
+        apply(visit)
+    }
+
+    // Timers
+
+    /** Decides again at [recheckAt], at midnight, and at least once a minute so that use is saved. */
+    private fun wakeAt(visit: Visit, recheckAt: Long?, call: CallState) {
+        val now = clock.elapsed()
+        val wait = listOfNotNull(
+            UsageMeter.SAVE_EVERY_MILLIS,
+            clock.millisUntilTomorrow(),
+            recheckAt?.let { it - now },
+            (visit.goingHomeUntil - now).takeIf { it > 0 },
+            // Android can't always say when a call ends.
+            CALL_CHECK_MILLIS.takeIf { call != CallState.NONE },
+            STUCK_MILLIS.takeIf { isLeaving(visit, now) },
+        ).min().coerceAtLeast(SHORTEST_WAKE_MILLIS)
+        visit.wake?.cancel()
+        visit.wake = visit.scope.launch {
+            delay(wait)
+            apply(visit)
+        }
+    }
+
+    private fun isLeaving(visit: Visit, now: Long): Boolean = visit.app.sections.any { section ->
+        visit.sections[section].let { it?.leavingSince != null && !it.isOver(now) }
+    }
+
+    private companion object {
+        const val MINUTE_MILLIS = 60_000L
+        const val READ_EVERY_MILLIS = 150L
+        /** Once nothing new has shown up for a while, a video that is playing doesn't need six reads a second. */
+        const val READ_STEADY_EVERY_MILLIS = 400L
+        const val STEADY_AFTER_READS = 10
+        const val RETRY_READ_MILLIS = 500L
+        val FIRST_READS_MILLIS = listOf(300L, 1_000L)
+        const val SECOND_LOOK_MILLIS = 250L
+        /** How long a screen change after Back may take before the result is judged. */
+        const val SETTLE_MILLIS = 600L
+        const val FRESH_AFTER_BACK_MILLIS = 2_000L
+        /** A section found this soon after coming from another app was opened by a link. */
+        const val ARRIVAL_MILLIS = 3_000L
+        const val GOING_HOME_MILLIS = 2_000L
+        const val STUCK_MILLIS = 3_000L
+        const val CALL_CHECK_MILLIS = 1_000L
+        const val SHORTEST_WAKE_MILLIS = 50L
+    }
+}

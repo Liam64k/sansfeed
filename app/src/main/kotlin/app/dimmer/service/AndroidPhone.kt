@@ -1,0 +1,144 @@
+package app.dimmer.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.KeyguardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.media.AudioManager
+import android.os.Build
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenSnapshot
+import java.util.concurrent.ConcurrentHashMap
+
+/** Answers [Phone] through the running accessibility service. */
+internal class AndroidPhone(private val service: AccessibilityService) : Phone {
+    private val power = service.getSystemService(PowerManager::class.java)
+    private val keyguard = service.getSystemService(KeyguardManager::class.java)
+    private val audio = service.getSystemService(AudioManager::class.java)
+    private val reader = SnapshotReader(SystemClock::elapsedRealtime)
+    private val versions = ConcurrentHashMap<String, String>()
+
+    /** Which app a window belongs to never changes, so other apps are asked at most once, and only for their name. */
+    private val windowOwners = mutableMapOf<Int, String>()
+
+    override fun usable(): Boolean = power.isInteractive && !keyguard.isKeyguardLocked
+
+    /** Events name the app, which saves asking. */
+    fun rememberOwner(windowId: Int, packageName: String) {
+        if (windowId < 0) return
+        if (windowOwners.size >= MOST_OWNERS) windowOwners.clear()
+        windowOwners[windowId] = packageName
+    }
+
+    override fun windows(fresh: Boolean): List<WindowFacts> {
+        if (fresh) forgetWhatWasRead()
+        return service.windows.map { window ->
+            val kind = when (window.type) {
+                AccessibilityWindowInfo.TYPE_APPLICATION -> WindowKind.APP
+                AccessibilityWindowInfo.TYPE_INPUT_METHOD -> WindowKind.KEYBOARD
+                AccessibilityWindowInfo.TYPE_SYSTEM -> WindowKind.SYSTEM
+                AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY -> WindowKind.OVERLAY
+                else -> WindowKind.OTHER
+            }
+            WindowFacts(
+                id = window.id,
+                kind = kind,
+                packageName = if (kind == WindowKind.APP) ownerOf(window) else null,
+                bounds = Rect().also(window::getBoundsInScreen).toBounds(),
+                layer = window.layer,
+                focused = window.isFocused,
+                pictureInPicture = window.isInPictureInPictureMode,
+            )
+        }
+    }
+
+    private fun ownerOf(window: AccessibilityWindowInfo): String? {
+        windowOwners[window.id]?.let { return it }
+        val root = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Only the top element: the rest of this app is none of our business.
+            window.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)
+        } else {
+            window.root
+        }
+        return root?.packageName?.toString()?.also { rememberOwner(window.id, it) }
+    }
+
+    override fun call(): CallState = when (audio.mode) {
+        AudioManager.MODE_RINGTONE -> CallState.RINGING
+        AudioManager.MODE_IN_COMMUNICATION -> CallState.INTERNET_CALL
+        else -> CallState.NONE
+    }
+
+    override fun isHome(packageName: String): Boolean {
+        if (packageName == service.packageName || packageName == SYSTEM_UI) return true
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val launcher = service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+        return launcher?.activityInfo?.packageName == packageName
+    }
+
+    override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): ScreenSnapshot? {
+        if (fresh) forgetWhatWasRead()
+        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return null
+        if (root.packageName?.toString() != window.packageName) return null
+        return reader.read(AndroidNode(root), window.packageName, versionOf(window.packageName), window.bounds, keepGoing)
+    }
+
+    private fun versionOf(packageName: String): String? = versions[packageName] ?: try {
+        service.packageManager.getPackageInfo(packageName, 0).versionName?.also { versions[packageName] = it }
+    } catch (_: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    /** Android remembers windows and elements until an event says they changed, and that can be late. */
+    private fun forgetWhatWasRead() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) service.clearCache()
+    }
+
+    override fun back() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
+
+    override fun home() { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
+
+    /**
+     * Without a list of packages, because Android then stops reporting windows opening and closing. Changes inside
+     * apps are only asked for while a controlled app is in front.
+     */
+    override fun listen(level: Listening) {
+        val info: AccessibilityServiceInfo = service.serviceInfo ?: return
+        info.eventTypes = when (level) {
+            Listening.NOTHING -> 0
+            Listening.WINDOWS -> WINDOW_EVENTS
+            Listening.SCREEN -> WINDOW_EVENTS or SCREEN_EVENTS
+        }
+        service.serviceInfo = info
+    }
+
+    companion object {
+        const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
+        private const val SYSTEM_UI = "com.android.systemui"
+        private const val MOST_OWNERS = 64
+    }
+}
+
+private class AndroidNode(private val node: AccessibilityNodeInfo) : UiNode {
+    override val resourceName: String? get() = node.viewIdResourceName
+    override val className: String? get() = node.className?.toString()
+    override val label: String? get() = node.contentDescription?.toString()
+    override val editable: Boolean get() = node.isEditable || node.isPassword
+    override val bounds: Bounds get() = Rect().also(node::getBoundsInScreen).toBounds()
+    override val visible: Boolean get() = node.isVisibleToUser
+    override val selected: Boolean get() = node.isSelected
+    override val scrollable: Boolean get() = node.isScrollable
+    override val clickable: Boolean get() = node.isClickable
+    override val childCount: Int get() = node.childCount
+    override fun child(index: Int): UiNode? = node.getChild(index)?.let(::AndroidNode)
+}
+
+private fun Rect.toBounds() = Bounds(left, top, right, bottom)

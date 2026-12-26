@@ -1,0 +1,124 @@
+package app.dimmer.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.os.Build
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.Executors
+
+/** Passes Android's events on to [AppSession], which holds all the rules. */
+class DimmerAccessibilityService : AccessibilityService() {
+    private var running: Running? = null
+
+    private inner class Running(provider: AppGraphProvider) {
+        val phone = AndroidPhone(this@DimmerAccessibilityService)
+        private val reading = Executors.newSingleThreadExecutor { Thread(it, "ScreenReader") }.asCoroutineDispatcher()
+        val session = AppSession(
+            graph = provider.appGraph,
+            overlays = provider.overlayFactory.create(this@DimmerAccessibilityService),
+            phone = phone,
+            clock = PhoneClock,
+            captures = provider.createCaptureSink(this@DimmerAccessibilityService),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            saves = lastingScope,
+            readContext = reading,
+        )
+        private val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = when (intent.action) {
+                Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_DATE_CHANGED ->
+                    session.onClockOrCallChanged()
+                else -> session.onWindows(fresh = true)
+            }
+        }
+        private var stopCallUpdates: () -> Unit = {}
+
+        fun start() {
+            session.start()
+            val changes = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_DATE_CHANGED)
+            }
+            ContextCompat.registerReceiver(
+                this@DimmerAccessibilityService, receiver, changes, ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val audio = getSystemService(AudioManager::class.java)
+                val listener = AudioManager.OnModeChangedListener { session.onClockOrCallChanged() }
+                audio.addOnModeChangedListener(mainExecutor, listener)
+                stopCallUpdates = { audio.removeOnModeChangedListener(listener) }
+            }
+        }
+
+        fun stop() {
+            session.stop()
+            stopCallUpdates()
+            unregisterReceiver(receiver)
+            reading.close()
+        }
+    }
+
+    override fun onServiceConnected() {
+        stopRunning()
+        val provider = application as? AppGraphProvider
+        if (provider == null) {
+            Log.e("Dimmer", "The application doesn't provide an app graph")
+            return
+        }
+        running = Running(provider).also { it.start() }
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val running = running ?: return
+        val packageName = event.packageName?.toString()
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> running.session.onWindows()
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                if (packageName != null) running.phone.rememberOwner(event.windowId, packageName)
+                running.session.onWindows(fresh = true)
+            }
+            else -> running.session.onContent(packageName)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        running?.session?.onScreenChanged()
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        stopRunning()
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        stopRunning()
+        super.onDestroy()
+    }
+
+    private fun stopRunning() {
+        running?.stop()
+        running = null
+    }
+
+    private companion object {
+        /** Finishes saving after the service has gone. */
+        val lastingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    }
+}
