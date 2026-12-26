@@ -85,3 +85,22 @@ Codex: `D:/AndroidDev/research/reading-final-2-review.md`. Findings 1 to 4 block
 | 6. The second try for a withheld element ignores the time limit | accepted |
 | 7. An app that answers nothing is asked again without a rest | accepted |
 | 8. On a page that never stops changing, a new section can wait about 20 s for a fresh read | known gap |
+
+Codex then checked the seven fixes (201992f): `D:/AndroidDev/research/seven-fixes-review.md`. All seven examples are fixed and nothing blocks the merge. Three rare leftovers were found and accepted: a cover whose area expired while the used time is still loading, a pause started on a read from before a page opening, and a second request for the page after the user has left.
+
+## Last review: everything except the reading
+
+Codex, on 201992f: `D:/AndroidDev/research/last-review-app.md`. It played through the first days with the app, compared every text with the code, and checked the privacy claims. Those hold, apart from finding 1. Found nothing that should stop a normal fresh install.
+
+| Finding | Decision |
+|---|---|
+| 1. If Android kills Dimmer during "Remove all data", used time and unlocks stay behind | accepted |
+| 2. A damaged settings file turns everything off without a word | accepted |
+| 3. A wait that was interrupted on Reels carries on for Stories | accepted |
+| 4. TikTok turns grey although Dimmer says there is nothing to turn grey | accepted |
+| 5. After changing the daily limit, time already opened past the old limit still runs | rejected: what was opened stays open for as long as promised |
+| 6. Undo is gone after turning the phone | accepted |
+| 7. Today's use still counts after removing an app and adding it again | rejected: it is real use |
+| 8. The line for all apps leaves out sections that all of them block | accepted |
+| 9. "Used 0 min today" while the number is still loading | accepted |
+| 10. An app whose icon can't be loaded counts as not installed | accepted |
