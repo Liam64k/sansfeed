@@ -480,8 +480,8 @@ open class LabActivity : Activity() {
             strip(tabs(listOf("home", "explore", "draft", "messages", "profile"), name = "bottom_nav_bar"))
             return@apply
         }
-        strip(label("Home", "home_feed_greeting_header_view"))
-        strip(label("Search", "home_feed_view_pager_tab_layout_container", "search").atTop())
+        strip(label("Home", "home_feed_greeting_header_view", "search").atTop())
+        strip(label("Topics", "home_feed_view_pager_tab_layout_container").inFeed())
         fill(rows("home_feed_container").inFeed())
         strip(tabs(listOf("home", "explore", "draft", "messages", "profile"), "home", "bottom_nav_bar"))
     }
