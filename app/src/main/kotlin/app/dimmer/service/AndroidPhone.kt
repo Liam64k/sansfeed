@@ -171,13 +171,20 @@ internal class AndroidPhone(
     override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
         val search = TapSearch(SystemClock::elapsedRealtime)
         kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target) }
-        forgetWhatWasRead()
-        val root = service.windows.firstOrNull { it.id == window.id }?.root ?: return Found.Nothing
-        if (root.packageName?.toString() != window.packageName) return Found.Nothing
-        val result = search.find(AndroidNode(root), target, landmarks, window.bounds)
+        val result = search.find(freshTop(window) ?: return Found.Nothing, target, landmarks, window.bounds)
         val found = result.node ?: return Found.Nothing
         if (!result.hasLandmarks) return Found.OtherPage
         return button(found, target)
+    }
+
+    private fun freshTop(window: AppWindow): AndroidNode? {
+        forgetWhatWasRead()
+        return service.windows.firstOrNull { it.id == window.id }?.root?.takeIf { it.packageName?.toString() == window.packageName }?.let(::AndroidNode)
+    }
+
+    override fun findList(window: AppWindow, region: Bounds): Found {
+        val list = freshTop(window)?.let { TapSearch(SystemClock::elapsedRealtime).findList(it, region) } ?: return Found.Nothing
+        return Found.Button { list.node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) }
     }
 
     /** It may be pressed some time after it was found. */

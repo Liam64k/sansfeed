@@ -87,6 +87,19 @@ class TapSearchTest {
         assertNull("The page wasn't kept", find(tab()))
     }
 
+    @Test fun `the list to scroll is the innermost one that fills the area, never a row of pages`() {
+        val area = Bounds(0, 200, 1080, 2300)
+        class Scrolls(bounds: Bounds, name: String, visible: Boolean = true, vararg inside: Node) :
+            Node(bounds = bounds, children = inside.toList(), className = name, visible = visible) { override val scrollable = true }
+        val list = Scrolls(area, "androidx.recyclerview.widget.RecyclerView", true, Scrolls(Bounds(0, 500, 1080, 900), "android.widget.HorizontalScrollView"))
+        fun find(vararg nodes: Node) = TapSearch { 0L }.findList(page(*nodes), area)
+        assertSame(list, find(Scrolls(area, "androidx.viewpager.widget.ViewPager", true, list)))
+        assertNull(find(Scrolls(area, "androidx.viewpager.widget.ViewPager")))
+        assertNull(find(Scrolls(area, "androidx.recyclerview.widget.RecyclerView", false)))
+        assertNull(find(Scrolls(Bounds(0, 200, 1080, 600), "androidx.recyclerview.widget.RecyclerView")))
+        assertNull(find())
+    }
+
     @Test fun `what is inside something invisible can't be pressed`() {
         assertNull(find(page(tab(), visible = false)))
     }

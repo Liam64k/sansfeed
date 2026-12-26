@@ -289,6 +289,12 @@ internal class Harness(
                 true
             }
         }
+        /** When a list was scrolled back. */
+        val scrolls = mutableListOf<Long>()
+        var hasList = true
+        var onScroll: () -> Unit = {}
+        override fun findList(window: AppWindow, region: Bounds): Found =
+            if (!hasList) Found.Nothing else Found.Button { scrolls += now(); onScroll(); true }
         var refusesToListen = false
         override fun listen(level: Listening): Boolean {
             if (!refusesToListen) this.level = level

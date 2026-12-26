@@ -108,6 +108,8 @@ internal class AppSession(
         /** Something is being looked for to press it. A slow read must not get in before that. */
         var pressing = false
         var pressingHome = false
+        /** How often a feed was scrolled back to get the app's own bars back. */
+        var barTries = 0
         /** Before this Back and the phone's Home would come on top of a press that is still at work. */
         var backFrom = 0L
         /** The app's Home button, when finding it took so long that the page has to be read again before it is pressed. */
@@ -859,7 +861,7 @@ internal class AppSession(
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
         Wanted.Nothing -> showCover(visit, emptyList(), scene)
-        is Wanted.Cover -> showCover(visit, wanted.areas, scene)
+        is Wanted.Cover -> cover(visit, wanted.areas, scene, justRead)
         is Wanted.Leave -> leave(visit, wanted, scene, justRead)
         is Wanted.Tap -> tap(visit, wanted, scene, justRead)
         Wanted.CloseMenu -> closeMenu(visit, scene, justRead)
@@ -871,12 +873,39 @@ internal class AppSession(
      */
     private fun besideAnotherApp(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
         Wanted.Nothing, Wanted.CloseMenu -> showCover(visit, emptyList(), scene)
-        is Wanted.Cover -> showCover(visit, wanted.areas, scene)
+        is Wanted.Cover -> showCover(visit, wanted.areas.map { withWayOut(visit, it) }, scene)
         is Wanted.Leave ->
             if (wanted.home != null && visit.sections[wanted.section]?.homeTried == false) leave(visit, wanted, scene, justRead)
             else showCover(visit, emptyList(), scene)
         is Wanted.Tap -> showCover(visit, areaOf(wanted.section, wanted.fallback), scene)
     }
+
+    /**
+     * A feed that was scrolled before it was blocked has no bars, and a cover would leave no way out. It is scrolled
+     * back first, which mostly brings them. That is tried twice in a visit.
+     */
+    private fun cover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here, justRead: Boolean) {
+        val open = areas.map { withWayOut(visit, it) }
+        val area = open.firstOrNull { hidesBars(visit, it) }
+        if (area == null || visit.barTries >= MOST_BAR_TRIES || area.section in visit.covered || !scene.focused || scene.keyboard != null) {
+            return showCover(visit, open, scene)
+        }
+        surelyIn(visit, area.section, area.region, scene, justRead) ?: return
+        visit.barTries++
+        act(visit, area.section, scene, isHome = false, { phone.findList(scene.window, area.region) }) { result, _ ->
+            val settles = if (result == Press.DONE) SETTLE_IN_APP_MILLIS else 0L
+            visit.settledAt = clock.elapsed() + settles
+            readWhenSettled(visit, settles)
+        }
+    }
+
+    private fun hidesBars(visit: Visit, area: CoverArea): Boolean =
+        area.style == CoverStyle.BLANK && visit.sections[area.section]?.detection?.barsHidden == true
+
+    /** Leaves the place of the lower bar free while the bars are hidden, where the user can scroll until they are back. */
+    private fun withWayOut(visit: Visit, area: CoverArea): CoverArea =
+        if (!hidesBars(visit, area)) area
+        else area.copy(region = area.region.run { copy(bottom = maxOf(top, bottom - BAR_PIXELS)) })
 
     private fun areaOf(section: Section, region: Bounds?): List<CoverArea> =
         listOfNotNull(region?.takeUnless { it.isEmpty }?.let { CoverArea(section, it) })
@@ -1170,6 +1199,16 @@ internal class AppSession(
         val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target }
         visit.foundHome = null
         if (found != null) return then(if (attempt("Pressing a tab", false) { found.button.press() }) Press.DONE else Press.FAILED)
+        act(visit, section, scene, isHome, { phone.find(scene.window, target, landmarks) }) { result, button ->
+            if (result == Press.LATER) visit.foundHome = FoundHome(scene.window, target, button as Found.Button)
+            then(result)
+        }
+    }
+
+    /** Presses what [find] finds, unless something has happened by then. */
+    private fun act(
+        visit: Visit, section: Section, scene: Scene.Here, isHome: Boolean, find: () -> Found, then: (Press, Found) -> Unit,
+    ) {
         val since = clock.elapsed()
         val change = visit.read?.change
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
@@ -1178,7 +1217,7 @@ internal class AppSession(
         visit.pressingHome = isHome
         visit.scope.launch {
             val found = withContext(readContext) {
-                attempt("Finding a tab", Found.Nothing) { if (visit.tapStands) phone.find(scene.window, target, landmarks) else Found.Nothing }
+                attempt("Finding a tab", Found.Nothing) { if (visit.tapStands) find() else Found.Nothing }
             }
             visit.pressing = false
             // Looking for it takes a moment, in which anything can have happened.
@@ -1189,13 +1228,11 @@ internal class AppSession(
                     !same -> Press.DROPPED
                     found == Found.OtherPage -> Press.OTHER_PAGE
                     // Another page can have the same button in the same place.
-                    isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> {
-                        visit.foundHome = FoundHome(scene.window, target, found)
-                        Press.LATER
-                    }
+                    isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> Press.LATER
                     found is Found.Button && attempt("Pressing a tab", false) { found.press() } -> Press.DONE
                     else -> Press.FAILED
                 },
+                found,
             )
             visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
         }
@@ -1433,6 +1470,9 @@ internal class AppSession(
         const val MOST_PAGE_GONE = 2
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24
+        const val MOST_BAR_TRIES = 2
+        /** About 56 to 64 dp on most phones. */
+        const val BAR_PIXELS = 168
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L
