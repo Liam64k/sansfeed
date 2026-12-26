@@ -221,6 +221,50 @@ class UsageTest {
         assertNull(h.pause.showing)
     }
 
+    @Test fun `time used before the time zone changed stays on its own day`() {
+        val h = Harness(quarterHour, startAt = "2026-12-26T23:30", zone = ZoneId.of("America/Toronto")).start()
+        h.open(); h.pass(45_000)
+        h.clock.zoneNow = ZoneId.of("Europe/London")
+        h.session.onClockOrCallChanged(); h.pass(0)
+        assertEquals(45_000L, h.usage.on("2026-12-26"))
+        assertEquals(0L, h.usage.on("2026-12-27"))
+        h.pass(15 * MINUTE - 100)
+        assertNull("The new day has its whole limit", h.pause.showing)
+        h.pass(100)
+        assertNotNull(h.pause.showing)
+    }
+
+    @Test fun `a time zone further west doesn't move today's time to yesterday`() {
+        val h = Harness(startAt = "2026-12-27T00:30").start()
+        h.open(); h.pass(45_000)
+        h.clock.zoneNow = ZoneId.of("America/Toronto")
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(45_000L, h.usage.on("2026-12-27"))
+        assertEquals(0L, h.usage.on("2026-12-26"))
+    }
+
+    @Test fun `time saved late still counts for the zone it was used in`() {
+        val h = Harness(startAt = "2026-12-26T23:30", zone = ZoneId.of("America/Toronto")).start()
+        h.usage.failing = true
+        h.open(); h.pass(MINUTE)
+        h.clock.zoneNow = ZoneId.of("Europe/London")
+        h.usage.failing = false
+        h.session.onClockOrCallChanged(); h.pass(10_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(MINUTE, h.usage.on("2026-12-26"))
+        assertEquals(10_000L, h.usage.on("2026-12-27"))
+    }
+
+    @Test fun `after the zone changes, midnight is the one of the new zone`() {
+        val h = Harness(startAt = "2026-12-26T23:59:30", zone = ZoneId.of("Europe/Paris")).start()
+        h.open(); h.pass(10_000)
+        h.clock.zoneNow = ZoneId.of("Europe/London") // 22:59:40, still the same day.
+        h.session.onClockOrCallChanged(); h.pass(40_000)
+        h.open(LAUNCHER); h.pass(0)
+        assertEquals(50_000L, h.usage.on("2026-12-26"))
+        assertEquals(0L, h.usage.on("2026-12-27"))
+    }
+
     @Test fun `clearing saved time applies to the visit in progress`() {
         val h = Harness(quarterHour).start()
         h.open(); h.pass(15 * MINUTE)

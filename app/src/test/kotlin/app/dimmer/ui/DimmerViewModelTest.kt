@@ -39,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.Timeout
 import java.io.IOException
+import java.time.ZoneId
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DimmerViewModelTest {
@@ -74,7 +75,7 @@ class DimmerViewModelTest {
     private val usage = object : UsageStore {
         override fun used(app: SocialApp, epochDay: Long): Flow<Long> = flowOf(epochDay * 1000)
         override suspend fun usedMillis(app: SocialApp, epochDay: Long) = 0L
-        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long) = Unit
+        override suspend fun add(app: SocialApp, endMillis: Long, durationMillis: Long, zone: ZoneId) = Unit
         override suspend fun clear() {
             log += "clear usage"
             if (usageFailing) throw IOException("disk full")
