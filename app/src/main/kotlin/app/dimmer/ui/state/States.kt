@@ -98,7 +98,8 @@ enum class UsagePeriod { TODAY, WEEK }
 /** [parts] are the names and times of its sections, the longest first. */
 data class UsageLine(val face: AppFace, val time: String, val parts: List<Pair<String, String>>)
 
-data class UsageState(val total: String, val apps: List<UsageLine>)
+/** [total] is null for less than a minute. */
+data class UsageState(val total: String?, val apps: List<UsageLine>)
 
 data class PickLine(val face: AppFace, val startsWith: String)
 

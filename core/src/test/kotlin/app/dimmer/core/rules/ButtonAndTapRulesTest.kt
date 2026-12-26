@@ -145,6 +145,9 @@ class ButtonAndTapRulesTest {
         val list = node("context_menu_options_list", window, *items, type = RECYCLER)
         val menu = ScreenSnapshot(INSTAGRAM, null, window, root = node(null, window, list))
         assertEquals(items[0].bounds, menu.tapFor(Section.INSTAGRAM_SUGGESTED)?.bounds)
+        val other = menu.copy(root = node(null, window, list.copy(children = list.children + items[0])))
+        assertEquals("three rows are another menu", null, other.tapFor(Section.INSTAGRAM_SUGGESTED))
+        assertEquals(null, other.regionOf(Section.INSTAGRAM_SUGGESTED))
     }
 
     @Test fun `YouTube's other tabs inside Home are left alone, wherever Subs is`() {

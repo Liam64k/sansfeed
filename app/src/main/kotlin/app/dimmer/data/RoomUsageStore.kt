@@ -51,7 +51,12 @@ class RoomUsageStore internal constructor(private val dao: UsageDao) : UsageStor
         if (rows.isNotEmpty()) orIoException { dao.record(rows, UsageStore.KEEP_DAYS) }
     }
 
-    override suspend fun clear() = writing.withLock { orIoException { dao.clear() } }
+    override suspend fun clear() = writing.withLock {
+        clears++
+        orIoException { dao.clear() }
+    }
+    @Volatile override var clears = 0
+        private set
 
     private suspend fun <T> orIoException(block: suspend () -> T): T = try {
         block()

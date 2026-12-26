@@ -189,13 +189,13 @@ fun scheduleLines(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport)
         )
     }
 
-/** [uses] are those of the period that is shown. Anything under a minute is left out. */
+/** [uses] are those of the period that is shown. Lines under a minute are left out, but count in the total. */
 fun usageState(uses: List<Use>, s: DimmerSettings, phone: PhoneFacts, support: SectionSupport): UsageState {
     val now = s.withSchedules(phone)
-    val byApp = uses.groupBy { it.app }.mapValues { (_, its) -> its.sumOf { it.millis } }.filterValues { it >= MINUTE_MILLIS }
+    val byApp = uses.groupBy { it.app }.mapValues { (_, its) -> its.sumOf { it.millis } }
     return UsageState(
-        total = Words.used(byApp.values.sum()),
-        apps = byApp.entries.sortedByDescending { it.value }.map { (app, millis) ->
+        total = Words.used(byApp.values.sum()).takeIf { byApp.values.sum() >= MINUTE_MILLIS },
+        apps = byApp.filterValues { it >= MINUTE_MILLIS }.entries.sortedByDescending { it.value }.map { (app, millis) ->
             val parts = uses.filter { it.app == app }.groupBy { it.section }.mapValues { (_, its) -> its.sumOf { it.millis } }
                 .filterValues { it >= MINUTE_MILLIS }
             UsageLine(

@@ -327,8 +327,14 @@ class TapTest {
         assertEquals(0, h.phone.backs)
     }
 
-    @Test fun `a menu without the row is closed once, and then the feed is covered`() {
+    @Test fun `a dialog that opens instead of the menu is left alone`() {
         val h = withMenu(onRow = {}, onTitle = { window(true) })
+        h.open(); h.play(20_000)
+        assertEquals(0, h.phone.backs)
+    }
+
+    @Test fun `a menu without the row is closed once, and then the feed is covered`() {
+        val h = withMenu(onRow = {}, onTitle = { window(true, menuOpen.copy(tap = null)) })
         h.open(); h.play(20_000)
         assertEquals(listOf(MENU), h.phone.tapsTried)
         assertEquals(1, h.phone.backs)
@@ -339,9 +345,9 @@ class TapTest {
     @Test fun `a menu that ignores the press is closed as well`() {
         val h = withMenu(onRow = {})
         h.open(); h.play(30_000)
-        // A press that went through is believed, so the user is asked nothing and nothing is covered.
-        assertEquals(FOLLOWING_ROW, h.phone.tapsTried[1])
-        assertTrue("${h.phone.tapsTried}", h.phone.tapsTried.size <= 3)
+        assertEquals(listOf(MENU, FOLLOWING_ROW, FOLLOWING_ROW), h.phone.tapsTried)
+        assertEquals(1, h.phone.backs)
+        assertEquals("Nothing in it worked", setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
     }
 
     @Test fun `opening the menu always leaves a press for the row in it`() {
@@ -360,6 +366,9 @@ class TapTest {
         val h = withMenu(onRow = { window(false, SUGGESTED.copy(tap = MENU)) })
         h.open(); h.play(30_000)
         assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
+        assertTrue(h.cover.log.isEmpty())
+        // Its title scrolls away, and the bar with it.
+        h.show(SUGGESTED.copy(tap = null)); h.play(5_000)
         assertTrue(h.cover.log.isEmpty())
     }
 

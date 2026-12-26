@@ -139,6 +139,17 @@ class UsageTest {
         assertEquals(20_000L, h.usage.on("2026-03-10"))
     }
 
+    @Test fun `a retry after all data was removed writes nothing, also when the app is back by then`() {
+        val h = Harness().start()
+        h.usage.failing = true
+        h.open(); h.pass(20_000)
+        h.session.stop(); h.pass(1_000)
+        h.usage.clears++
+        h.usage.failing = false
+        h.pass(3 * MINUTE)
+        assertTrue(h.usage.adds.isEmpty())
+    }
+
     @Test fun `time is saved every minute while the phone rings`() {
         val h = Harness().start()
         h.open(); h.pass(55_000)

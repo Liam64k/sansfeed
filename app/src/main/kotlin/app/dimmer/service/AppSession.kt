@@ -160,6 +160,8 @@ internal class AppSession(
     private class OwnMenu(val openedAt: Long, val from: Int) {
         /** The window it turned out to be in. */
         var window: Int? = null
+        /** Another window than [from] has been read since. */
+        var otherSeen = false
         /** Reads in a row that found nothing in it to press. */
         var strangeReads = 0
     }
@@ -561,7 +563,7 @@ internal class AppSession(
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
             }
         }
-        if (snapshot != null && seen) followMenu(visit, read, windowId, isScreen = snapshot.windowClass != null)
+        if (snapshot != null && seen) followMenu(visit, read, windowId)
         if (snapshot != null && seen) {
             visit.captured = true
             captures.onCapture(snapshot, read.detections)
@@ -618,18 +620,20 @@ internal class AppSession(
     }
 
     /** Only the menu that Dimmer opened may be used, not one that the user opens after it. */
-    private fun followMenu(visit: Visit, read: Read, windowId: Int, isScreen: Boolean) {
+    private fun followMenu(visit: Visit, read: Read, windowId: Int) {
         val menu = visit.menu ?: return
         if (read.startedAt < menu.openedAt) return
         val offers = read.detections.any { it.tap?.step == TapStep.IN_MENU }
-        if (menu.window == null && (offers || windowId != menu.from)) menu.window = windowId
-        // The user went to another page.
-        val elsewhere = isScreen && windowId != menu.from && !offers
-        val gone = elsewhere || when (menu.window) {
-            null -> read.startedAt - menu.openedAt >= MENU_OPENS_MILLIS
-            windowId -> windowId == menu.from && !offers && read.provesAbsence
+        // The rule for the menu names no area, unlike the one for the feed.
+        val isMenu = offers || windowId != menu.from && read.detections.any { it.escape == Escape.TAP && it.region == null }
+        if (menu.window == null && isMenu) menu.window = windowId
+        val gone = when (menu.window) {
+            // Whatever came over the page has been closed again, or nothing came.
+            null -> menu.otherSeen && windowId == menu.from || read.startedAt - menu.openedAt >= MENU_OPENS_MILLIS
+            windowId -> !isMenu && read.provesAbsence
             else -> true
         }
+        if (windowId != menu.from) menu.otherSeen = true
         if (gone) visit.menu = null else menu.strangeReads = if (offers || !read.provesAbsence) 0 else menu.strangeReads + 1
     }
 
@@ -844,7 +848,9 @@ internal class AppSession(
 
     private fun wanted(visit: Visit, action: Action): Wanted = when (action) {
         Action.None -> if (inUselessMenu(visit)) Wanted.CloseMenu else Wanted.Nothing
-        is Action.Cover -> Wanted.Cover(action.areas)
+        // Without its title in sight, the other feed can look just like the suggested one.
+        is Action.Cover -> action.areas.filterNot { visit.sections[it.section]?.ledAway == true }
+            .let { if (it.isEmpty()) Wanted.Nothing else Wanted.Cover(it) }
         // Back as often as [Arrival] allows for one stay in a section, then its cover.
         is Action.GoBack ->
             if (visit.sections[action.section]?.canGoBack == true) Wanted.Back(action.section, action.fallback)
@@ -883,6 +889,8 @@ internal class AppSession(
         if (scene.keyboard != null || !scene.focused || inFront(visit, Look.BEFORE_ACTING) != scene) return
         visit.menu = null
         visit.menusOpened = MOST_MENUS
+        // Nothing in it worked.
+        visit.app.sections.forEach { visit.sections[it]?.ledAway = false }
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
         attempt("Closing a menu") { phone.back() }
         readWhenSettled(visit)
@@ -922,7 +930,7 @@ internal class AppSession(
             visit.menusOpened++
         }
         TapStep.IN_MENU -> {
-            visit.menu = null
+            // It is Dimmer's until it is gone, or it would stay open if this did nothing.
             visit.leftByMenu += tap.section
             visit.sections[tap.section]?.ledAway = true
         }

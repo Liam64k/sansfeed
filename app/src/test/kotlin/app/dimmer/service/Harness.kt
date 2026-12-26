@@ -285,6 +285,7 @@ internal class Harness(
     inner class FakeUsage : UsageStore {
         val saved = MutableStateFlow(emptyList<Use>())
         val adds = mutableListOf<List<Stretch>>()
+        override var clears = 0
         /** How often saving was tried, also in vain. */
         var tries = 0
         var slow = 0L

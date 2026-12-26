@@ -234,7 +234,8 @@ class RealPagesTest {
             addPage("conversation over ${positive.name}", positive.page.beside(thread))
         }
         addPage("menu of feeds", menu(2), INSTAGRAM_SUGGESTED)
-        addPage("another menu", menu(3))
+        // Known as a menu, but nothing in it is pressed.
+        addPage("another menu", menu(3), INSTAGRAM_SUGGESTED)
     }
 
     private fun MutableList<Fixture>.youtube() {

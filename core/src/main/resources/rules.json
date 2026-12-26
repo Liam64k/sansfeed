@@ -212,9 +212,9 @@
             },
             {
               "escape": "TAP",
-              "all": [{"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 2}],
+              "all": [{"ids": ["context_menu_options_list"]}],
               "tapStep": "IN_MENU",
-              "tap": { "ids": ["context_menu_item"], "index": 0, "inside": {"ids": ["context_menu_options_list"]} }
+              "tap": { "ids": ["context_menu_item"], "index": 0, "inside": {"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 2} }
             }
           ]
         }

@@ -246,7 +246,7 @@ fun UsageScreen(period: UsagePeriod, onPeriod: (UsagePeriod) -> Unit, state: Usa
             Modifier.fillMaxWidth().padding(horizontal = DimmerSize.margin),
         )
         if (state == null) return@Page
-        if (state.apps.isEmpty()) {
+        if (state.total == null) {
             Paragraph("Nothing yet.", Modifier.padding(top = 16.dp))
             return@Page
         }

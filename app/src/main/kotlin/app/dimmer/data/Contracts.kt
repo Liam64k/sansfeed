@@ -39,6 +39,8 @@ interface UsageStore {
      */
     suspend fun add(stretches: List<Stretch>, mayWrite: suspend (SocialApp) -> Boolean = { true })
     suspend fun clear()
+    /** Goes up with every [clear], so that what was used before it is never written after it. */
+    val clears: Int get() = 0
 
     companion object {
         /** Days that are kept, today included. */

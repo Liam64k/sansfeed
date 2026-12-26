@@ -15,7 +15,10 @@ Updated: 26 December 2026. Version 2 is on branch `v2`. What it does: [version-2
 
 - No section is proven on a real app. The rules rest on public screen dumps and hand-made screens, and `proven` is false for each. YouTube on the virtual phone only shows "Update available", and updating it needs a Play sign-in.
 - No rule, so no switch: Instagram Live and Shop, TikTok Explore and Shop, X Explore and video feed, Reddit Popular, Threads For You.
-- Following only presses a tab or menu in the app. No source shows that every app reacts to that. If nothing happens, the suggested feed is covered.
+- Following only presses a tab or menu in the app. No source shows that every app reacts to that. If nothing happens, the suggested feed is covered. Except on Instagram: when its menu takes the press and closes but the page looks the same, Dimmer believes it, because on some accounts Following is said to open in the same place.
+- TikTok: if its tabs disappear while the feed stays, the suggested feed isn't recognised in that time.
+- When an app answers so slowly that a read takes seconds, the cover over a hidden button can lag behind the bar by a few seconds.
+- A schedule for an app that was removed stays in the list and does nothing until the app is added again. Deleting a schedule has no undo.
 - Following is found by its name on TikTok (seven languages) and YouTube (English), by its place or id on Instagram, X and Reddit.
 - Instagram: after Following has been opened once in a visit and the user goes back, the suggested feed is covered.
 - Snapchat Map and Discover rest on one source from 2024.

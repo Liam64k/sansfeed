@@ -21,7 +21,7 @@ internal class UsageMeter(
      */
     private data class Now(val app: SocialApp, val section: Section?, val startElapsed: Long, val startWall: Long, val zone: ZoneId)
 
-    private class Piece(val stretch: Stretch) {
+    private class Piece(val stretch: Stretch, val clears: Int) {
         var tries = 0
     }
 
@@ -82,7 +82,7 @@ internal class UsageMeter(
         val duration = clock.elapsed() - done.startElapsed
         now = done.copy(startElapsed = clock.elapsed(), startWall = clock.wall(), zone = clock.zone())
         if (duration <= 0) return
-        unsaved += Piece(Stretch(done.app, done.section, done.startWall + duration, duration, done.zone))
+        unsaved += Piece(Stretch(done.app, done.section, done.startWall + duration, duration, done.zone), store.clears)
     }
 
     private fun save() {
@@ -94,7 +94,9 @@ internal class UsageMeter(
         saves.add {
             fun wanted(app: SocialApp) = discards[app] == before[app]
             try {
-                store.add(pieces.map { it.stretch }) { wanted(it) && mayWrite(it) }
+                // A retry can come after all data was removed and the app was added again.
+                val clears = store.clears
+                store.add(pieces.filter { it.clears == clears }.map { it.stretch }) { store.clears == clears && wanted(it) && mayWrite(it) }
             } catch (e: Exception) {
                 // Goes along with the next save, or by itself if the user has left.
                 unsaved += pieces.filter { ++it.tries < MOST_TRIES && wanted(it.stretch.app) }
