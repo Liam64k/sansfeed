@@ -107,6 +107,23 @@ class LongUseFindingsTest {
         assertTrue("$took", took.all { it.third <= 1_000 + 4 * it.first })
     }
 
+    // PromisesTest: seen in all five apps with a page that only Back leaves.
+    @Test fun `a blocked page is left while Android reports windows`() {
+        val took = listOf(false, true).flatMap { gaps -> listOf(60L, 250, 700, 1_570).flatMap { read -> listOf(null, 300L, 450, 600, 1_000).map { every ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
+            if (gaps) sim.apps[0].ghosts = setOf("story3")
+            sim.open(0); sim.pass(12_000)
+            sim.reportsEvery = every?.let { { it } }
+            sim.openPage(Kind.STORY)
+            val opened = sim.now
+            while (sim.presses.isEmpty() && sim.now < opened + 30_000) sim.pass(25)
+            sim.stop()
+            Triple(read, "${if (gaps) "with gaps" else "whole"}, a window every $every ms", sim.now - opened)
+        } } }
+        took.forEach { println("SIM leave, reads ${it.first}, ${it.second}: ${it.third} ms") }
+        assertTrue("$took", took.all { it.third <= (if (it.second.startsWith("with")) 4_500 else 3_500) + 4 * it.first })
+    }
+
     @Test fun `the same with an app that takes a second is fine`() {
         for (stalls in listOf(true, false)) for (model in listOf(Model.INSTAGRAM, Model.YOUTUBE, Model.FACEBOOK)) {
             val sim = phone(model, model.sections.getValue(Kind.SHORTS))
