@@ -24,19 +24,14 @@ fi
 export MSYS_NO_PATHCONV=1
 adb="${LOCALAPPDATA//\\//}/Android/Sdk/platform-tools/adb.exe"
 lock=/d/AndroidDev/phone.lock
-trap '' INT TERM HUP
-# Checks often, so other agents that also wait don't always win. Gives up after 20 minutes.
-until mkdir "$lock" 2>/dev/null; do
-    (( SECONDS < 1200 )) || fail 'shared phone busy for 20 minutes'
-    sleep 0.2
-done
+has_phone=0
 # A build slows the virtual phone down so much that checks fail, so tools/gw.sh waits until this is over.
 builds=/d/AndroidDev/gradle.lock
 release() {
     rm -f "${queue:-/nonexistent}/${ticket:-}"
     if [[ $(cat "$builds/pid" 2>/dev/null) == "$$" ]]; then rm -f "$builds/pid"; rmdir "$builds"; fi
     [[ ${DIMMER_SLOW:-0} == 1 ]] && timeout 10 "$adb" -s emulator-5554 shell "pkill -f dimmer_bus[y]" >/dev/null 2>&1
-    rmdir "$lock"
+    [[ $has_phone == 1 ]] && rmdir "$lock"
 }
 trap release EXIT
 trap 'exit 130' INT TERM HUP
@@ -52,10 +47,21 @@ my_turn() {
         rm -f "$queue/$first"
     done
 }
+# Both locks or neither, so that the phone is never held while a build goes first. Busy phone: the next build may pass.
 until my_turn && mkdir "$builds" 2>/dev/null; do
-    (( SECONDS < 1200 )) || fail 'other builds ran for 20 minutes'
+    (( SECONDS < 1800 )) || fail 'no turn within 30 minutes'
     sleep 0.5
+    if [[ -d $lock ]] && my_turn; then
+        next=$(ls "$queue" | sed -n 2p)
+        if [[ -n $next ]]; then mv "$queue/$ticket" "$queue/$(( ${next%%-*} + 1 ))-$$"; ticket="$(( ${next%%-*} + 1 ))-$$"; fi
+    fi
 done
+echo $$ > "$builds/pid"
+until mkdir "$lock" 2>/dev/null; do
+    (( SECONDS < 1800 )) || fail 'shared phone busy for 30 minutes'
+    sleep 0.2
+done
+has_phone=1
 echo $$ > "$builds/pid"
 rm -f "$queue/$ticket"
 SECONDS=0
