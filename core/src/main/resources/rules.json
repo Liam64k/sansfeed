@@ -599,6 +599,7 @@
             "view_pager_layout_wrapper: slowth docs/view-ids.md, seen on 48.2.4",
             "the row of tabs at the top is away for a moment on two of 30 captures with Home selected. The bar below then still leads out",
             "a video sent in a chat: no TabHost, and at the top Back, a button with the picture and name of who sent it, and a third button. SingleD capture of 47.7.3. A video from a profile, likes or search has a search bar there instead: taktik-bot, 46.93 and 47.03",
+            "a photo post has the same frame and names as a video, but player_view holds a pager of ImageViews instead of the player's View or TextureView: taktik-bot, tt4703_fr_caption_photo_post_link, 47.0.3. No capture shows one opened in a chat",
             "the Friends page has one tab in the row at the top, Home always has two or more: all 39 captures with a row, 43.14 to 47.7.3",
             "a notice over the row of tabs lies outside the TabHost: taktik-bot, 43.14 and 47.03",
             "on a wide screen the bar below floats and takes 0.73 of the width: amara capture of 47.0.3",
@@ -628,6 +629,12 @@
               "all": [
                 { "ids": ["view_pager_layout_wrapper", "view_rootview"], "minWidth": 0.8, "minHeight": 0.5 },
                 {
+                  "classNames": ["android.view.View", "android.view.TextureView"],
+                  "minWidth": 0.3,
+                  "minHeight": 0.1,
+                  "parent": {"ids": ["player_view"], "minWidth": 0.8, "minHeight": 0.5}
+                },
+                {
                   "className": "android.widget.LinearLayout",
                   "clickable": true,
                   "index": 1,
@@ -646,7 +653,8 @@
               ],
               "unless": [
                 {"classNames": ["android.widget.TabHost", "android.widget.EditText"]},
-                {"ids": ["tv_bar_search", "tv_search_sug_word", "vp_story_immersive_feed", "vp_story_collection"]}
+                {"ids": ["tv_bar_search", "tv_search_sug_word", "vp_story_immersive_feed", "vp_story_collection"]},
+                {"className": "android.widget.ImageView", "minHeight": 0.1, "inside": {"ids": ["player_view"]}}
               ]
             },
             {
