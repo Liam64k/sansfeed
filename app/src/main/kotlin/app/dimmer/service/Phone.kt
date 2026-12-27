@@ -15,6 +15,9 @@ internal interface Phone {
     /** Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. */
     fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading?
 
+    /** It is the app of the phone's home screen. */
+    fun isLauncher(packageName: String): Boolean
+
     /** The visit has ended, so nothing remembered about the app's screen may be used again. */
     fun forgetScreen(packageName: String)
 

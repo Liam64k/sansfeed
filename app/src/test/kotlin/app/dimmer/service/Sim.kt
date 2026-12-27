@@ -472,6 +472,7 @@ internal class Sim(
     private fun pressed() { presses += now; if (++alone == 6) fail("PRESS LOOP", "${presses.takeLast(6)} on ${front?.shownKind}") }
     private val phone = object : Phone {
         private var kept: Pair<Int, List<App.Node>>? = null
+        override fun isLauncher(packageName: String) = packageName == LAUNCHER
         override fun usable() = screenOn
         override fun windows(look: Look): List<WindowFacts> {
             if (look == Look.QUICK) return known

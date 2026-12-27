@@ -277,6 +277,12 @@ internal class SectionVisits {
 
     operator fun get(section: Section): SectionVisit? = visits[section]
 
+    /** What was there in an earlier visit, as if it had just been found. */
+    fun recall(detections: List<Detection>, windowId: Int, now: Long) {
+        val sighting = Sighting(detections, now, windowId)
+        detections.forEach { visits[it.section] = SectionVisit(it, Arrival.OUTSIDE, sighting) }
+    }
+
     /** A read got nothing. */
     fun interrupted() = visits.values.forEach { it.interrupted() }
 
