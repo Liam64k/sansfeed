@@ -65,6 +65,19 @@ internal class AndroidPhone(
         if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
 
+    /** Null when what was pressed is gone already. */
+    fun tapped(event: AccessibilityEvent): Tapped? = attempt("Looking at a tab", otherwise = null) {
+        val pressed = event.source ?: return@attempt null
+        Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
+    }
+
+    /** Null when what moved is gone already. */
+    fun scrolled(event: AccessibilityEvent): Scrolled? = attempt("Looking at a list", otherwise = null) {
+        val moved = event.source ?: return@attempt null
+        val sideways = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.scrollDeltaX !in -1..0 && event.scrollDeltaY in -1..0
+        Scrolled(AndroidNode(moved).bounds, upOrDown = !sideways)
+    }
+
     override fun forgetScreen(packageName: String) {
         kept = null
         screen.forget(packageName)
@@ -177,6 +190,15 @@ internal class AndroidPhone(
         return button(found, target, window, landmarks)
     }
 
+    override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
+        val page = (onPage(window, landmarks) + kept?.takeIf { it.first == window.id }?.second.orEmpty()
+            .filter { it.resourceName == null && it.bounds.fillsMostOf(window.bounds) }).ifEmpty { return null }
+        return { TapSearch(SystemClock::elapsedRealtime).hasGone(page, window.bounds) }
+    }
+
+    private fun onPage(window: AppWindow, landmarks: Set<String>): List<AndroidNode> =
+        kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks && it.bounds.fillsMostOf(window.bounds) }
+
     private fun freshTop(window: AppWindow): AndroidNode? {
         forgetWhatWasRead()
         return service.windows.firstOrNull { it.id == window.id }?.root?.takeIf { it.packageName?.toString() == window.packageName }?.let(::AndroidNode)
@@ -190,8 +212,7 @@ internal class AndroidPhone(
     /** It may be pressed some time after it was found. */
     private fun button(found: AndroidNode, target: TapTarget, window: AppWindow, landmarks: Set<String>): Found.Button {
         val search = TapSearch(SystemClock::elapsedRealtime)
-        val onPage = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks }
-        return Found.Button(search.leaving(found, onPage, window.bounds)) {
+        return Found.Button(search.leaving(found, onPage(window, landmarks), window.bounds)) {
             search.isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
     }
@@ -223,7 +244,8 @@ internal class AndroidPhone(
         /** Only for Android 12 and older. */
         private const val FORGET_EVERY_MILLIS = 500L
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
+        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_VIEW_CLICKED
     }
 }
 

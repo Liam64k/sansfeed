@@ -305,6 +305,9 @@ internal class Harness(
                 true
             }
         }
+        /** Whether the page has gone since Back was pressed, and null when the phone can't tell. */
+        var hasGone: (() -> Boolean)? = { false }
+        override fun watch(window: AppWindow, landmarks: Set<String>) = hasGone
         /** When a list was scrolled back. */
         val scrolls = mutableListOf<Long>()
         var hasList = true
@@ -323,14 +326,19 @@ internal class Harness(
         var firstShownAt: Long? = null
         var areas = emptyList<CoverArea>()
         var failsToHide = false
+        /** The numbers of the pages it was shown over. */
+        val pages = mutableListOf<Int>()
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
+        /** Everything that was ever asked for, also when nothing changed. */
+        val asked = mutableListOf<List<CoverArea>>()
         val sections get() = areas.mapTo(mutableSetOf()) { it.section }
         /** What the user can't see. */
         val blank get() = areas.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         override fun show(areas: List<CoverArea>, over: CoveredApp) {
             if (firstShownAt == null && areas.any { it.style == CoverStyle.BLANK }) firstShownAt = clock.elapsed()
             set(areas)
+            if (pages.lastOrNull() != over.page) pages += over.page
         }
         override fun hide() {
             if (failsToHide) throw IllegalStateException("window gone")
@@ -339,6 +347,7 @@ internal class Harness(
         private fun set(new: List<CoverArea>) {
             val before = sections
             areas = new
+            asked += new
             if (sections != before) log += sections
         }
     }

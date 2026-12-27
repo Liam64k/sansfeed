@@ -175,4 +175,22 @@ class SnapchatFacebookTest {
         assertNothing("a list without stories", screen(FACEBOOK, feed(empty, composer, post), topBar, fbTabs(-1)))
         assertNothing("parts of the page are missing", screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(-1)).copy(complete = false))
     }
+
+    /** The list with one of the elements in it missing, for each of them. */
+    private fun ScreenNode.withoutOne(): List<ScreenNode> = children.indices.flatMap { i ->
+        fun with(child: ScreenNode) = copy(children = children.toMutableList().also { it[i] = child })
+        listOf(with(ScreenNode(visible = false))) + children[i].withoutOne().map(::with)
+    }
+
+    @Test fun `with a part missing the stories stay free and the posts are covered`() {
+        val read = node(null, row(1151, 2270), node(null, row(1151, 1300)), node(null, row(1300, 2270)))
+        val pages = feed(empty, composer, stories, read).withoutOne()
+        for (list in pages) {
+            val region = screen(FACEBOOK, list, topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region
+            if (list.children[3].visible) assertEquals("$list", row(1151, 2270), region)
+            else assertTrue("$region for $list", region == null || region.top >= 1151)
+        }
+        val scrolled = node(null, row(91, 1000), node(null, row(91, 1000)))
+        assertEquals("scrolled", row(333, 2270), screen(FACEBOOK, feed(scrolled, read), topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region)
+    }
 }

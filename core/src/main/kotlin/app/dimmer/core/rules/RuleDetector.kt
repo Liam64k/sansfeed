@@ -119,16 +119,21 @@ private class Screen(private val snapshot: ScreenSnapshot) {
      */
     fun under(row: NodeMatch, area: Bounds): Bounds? {
         val shown = find(row, maxOf(window.width, window.height)).maxOfOrNull { it.area.bottom }
-        val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area) ?: return null else area.top
+        val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area, row.index) ?: return null else area.top
         return area.copy(top = maxOf(area.top, top)).takeUnless { it.isEmpty }
     }
 
-    /** Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read. */
-    private fun firstItem(area: Bounds): Int? {
+    /**
+     * Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read.
+     * A row with a [place] in the list has other items above it, which aren't what lies below the row either. A list at its top begins
+     * with an item without a height there, and one that was scrolled doesn't.
+     */
+    private fun firstItem(area: Bounds, place: Int?): Int? {
         val list = elements.firstOrNull { it.node.scrollable && it.area.within(area).run { width * 10 >= area.width * 8 && height * 2 >= area.height } }
+        val items = elements.filter { it.parent === list && list != null && !it.area.isEmpty }
+        val from = if (place == null || items.any { it.index == 0 }) 0 else place + 1
         // An item without anything in it may be the row, with its contents missing.
-        return elements.filter { it.parent === list && list != null && it.last > it.position && it.area.bottom > area.top && !it.area.isEmpty }
-            .minOfOrNull { it.area.top }
+        return items.filter { it.index >= from && it.last > it.position && it.area.bottom > area.top }.minOfOrNull { it.area.top }
     }
 
     /** What shows of the page below [covered], around the buttons of a bar that stands off both sides of it. With a button missing at one

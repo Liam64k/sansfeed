@@ -30,15 +30,40 @@ class FollowingFeedTest {
         assertFalse("The user went back", feed.mayPress(TapStep.ONLY))
     }
 
-    @Test fun `opening the menu isn't getting there, and each menu has two presses for its row`() {
+    @Test fun `opening the menu isn't getting there, and there are three presses in all`() {
         read(titled); feed.pressed(TapStep.OPENS_MENU)
         repeat(3) { read(null) }
         assertFalse(feed.done)
         repeat(2) { assertTrue(feed.mayPress(TapStep.IN_MENU)); feed.pressed(TapStep.IN_MENU) }
         assertFalse(feed.mayPress(TapStep.IN_MENU))
-        feed.pressed(TapStep.OPENS_MENU)
-        assertTrue(feed.mayPress(TapStep.IN_MENU))
+        assertFalse("No second menu once a row was pressed", feed.mayPress(TapStep.OPENS_MENU))
+        feed.renew()
+        repeat(2) { assertTrue(feed.mayPress(TapStep.OPENS_MENU)); feed.pressed(TapStep.OPENS_MENU) }
         assertFalse(feed.mayPress(TapStep.OPENS_MENU))
+        assertTrue(feed.mayPress(TapStep.IN_MENU)); feed.pressed(TapStep.IN_MENU)
+        assertFalse(feed.mayPress(TapStep.IN_MENU))
+    }
+
+    @Test fun `what came between counts for half a miss`() {
+        repeat(6) { assertTrue(feed.mayPress(TapStep.ONLY)); feed.missed(surely = false) }
+        assertFalse(feed.mayPress(TapStep.ONLY))
+    }
+
+    @Test fun `another window without leaving the app is no new start`() {
+        read(titled); repeat(2) { feed.pressed(TapStep.OPENS_MENU) }
+        read(titled, window = 2)
+        assertFalse(feed.mayPress(TapStep.OPENS_MENU))
+        feed.left(1_000); feed.opened(2_000)
+        read(titled, window = 3)
+        assertTrue("The app started again", feed.mayPress(TapStep.OPENS_MENU))
+    }
+
+    @Test fun `blocking it again starts anew`() {
+        feed.blocked(true); read(titled); repeat(2) { feed.pressed(TapStep.OPENS_MENU) }
+        feed.blocked(true)
+        assertFalse(feed.mayPress(TapStep.OPENS_MENU))
+        feed.blocked(false); feed.blocked(true)
+        assertTrue(feed.mayPress(TapStep.OPENS_MENU))
     }
 
     @Test fun `three misses are enough`() {
@@ -72,9 +97,10 @@ class FollowingFeedTest {
         assertTrue(feed.done && feed.isFollowed)
         feed.left(21_000); feed.opened(60_000)
         assertFalse(feed.done)
-        assertTrue("It is still open", feed.isFollowed)
-        read(untitled)
+        assertFalse("What was seen a minute ago is no proof", feed.isFollowed)
+        read(null, onHome = true)
         assertTrue(feed.isFollowed)
+        feed.left(61_000); feed.opened(62_000)
         read(untitled, window = 2)
         assertFalse("Its first page isn't known", feed.isFollowed)
         assertTrue(feed.mayPress(TapStep.OPENS_MENU))
