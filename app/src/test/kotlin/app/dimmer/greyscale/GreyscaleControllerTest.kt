@@ -19,6 +19,7 @@ class GreyscaleControllerTest {
         @Volatile var failures = 0
         @Volatile var calls = 0
         @Volatile var forgets = 0
+        @Volatile var greyed = 0
         /** Like Android's mode: once the user stops it by hand it stays off until it is told "off". */
         @Volatile var stoppedByHand = false
         private fun fails(): Boolean {
@@ -29,7 +30,7 @@ class GreyscaleControllerTest {
         override val staysEnded get() = true
         override fun turnOn(): Boolean {
             if (fails()) return false
-            if (!stoppedByHand) grey = true
+            if (!stoppedByHand) { grey = true; greyed++ }
             return true
         }
         override fun turnOff(): Boolean {
@@ -158,6 +159,68 @@ class GreyscaleControllerTest {
         route.works = true
         grey.refresh()
         assertFalse(route.grey)
+    }
+
+    @Test fun `Dimmer's own screen is in colour whatever is wanted, and grey returns after it`() {
+        val route = FakeRoute()
+        val grey = GreyscaleController(listOf(route), now)
+        grey.set(true)
+        grey.ownScreen(true)
+        assertFalse(route.grey)
+        // Beside it in split screen the grey app can still be the one in use.
+        grey.set(false); grey.set(true); grey.refresh(); grey.recover()
+        now.pass(hour)
+        assertFalse(route.grey)
+        grey.ownScreen(false)
+        now.pass(3_000)
+        assertTrue("The session may never have noticed Dimmer", route.grey)
+        grey.ownScreen(true); grey.set(false); grey.ownScreen(false)
+        now.pass(hour)
+        assertFalse(route.grey)
+        grey.set(true)
+        assertTrue("At once", route.grey)
+    }
+
+    @Test fun `leaving Dimmer for another app doesn't flash grey`() {
+        val route = FakeRoute()
+        val grey = GreyscaleController(listOf(route), now)
+        grey.set(true)
+        grey.ownScreen(true); now.pass(300); grey.ownScreen(false); now.pass(2_500)
+        grey.set(false) // Only now does the session know.
+        now.pass(hour)
+        assertEquals(1, route.greyed)
+    }
+
+    @Test fun `opening Dimmer again right away stays in colour`() {
+        val route = FakeRoute()
+        val grey = GreyscaleController(listOf(route), now)
+        grey.set(true)
+        grey.ownScreen(true); grey.ownScreen(false); now.pass(900); grey.ownScreen(true)
+        now.pass(hour)
+        assertFalse(route.grey)
+    }
+
+    @Test fun `a turn off for Dimmer's own screen that fails is retried`() {
+        val route = FakeRoute()
+        val grey = GreyscaleController(listOf(route), now)
+        grey.set(true)
+        route.failures = 1
+        grey.ownScreen(true)
+        now.pass(1_000)
+        assertFalse(route.grey)
+        val calls = route.calls
+        repeat(50) { grey.set(true); grey.ownScreen(true) }
+        assertEquals(calls, route.calls)
+    }
+
+    @Test fun `opening Dimmer while grey is still being turned on ends in colour`() {
+        val worker = ManualWorker()
+        val route = FakeRoute()
+        val grey = GreyscaleController(listOf(route), worker)
+        grey.set(true); grey.ownScreen(true)
+        worker.runAll()
+        assertFalse(route.grey)
+        assertEquals("never grey in between", 0, route.greyed)
     }
 
     @Test fun `quick changes end in the last wanted state`() {

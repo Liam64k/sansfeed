@@ -156,6 +156,40 @@ class ShortcutOnSlowPhoneTest {
         assertTrue(phone.presses > 50)
     }
 
+    /** The session and Dimmer's own screen report the same change, in any order and at any distance. */
+    @Test fun `quick changes between a grey app and Dimmer end the right way round`() {
+        start()
+        val random = kotlin.random.Random(1)
+        repeat(500) { round ->
+            phone.delay = random.nextLong(50, 1_500)
+            val toDimmer = listOf<() -> Unit>({ grey.ownScreen(true) }, { grey.set(false) })
+            val toApp = listOf<() -> Unit>({ grey.ownScreen(false) }, { grey.set(true) })
+            for (change in listOf(toDimmer, toApp, toDimmer, toApp)) {
+                for (report in change.shuffled(random)) { report(); phone.pass(random.nextLong(0, 400)) }
+            }
+            phone.pass(15_000)
+            assertEquals("Grey app, round $round", "1", phone.enabled)
+            for (change in listOf(toDimmer, toApp, toDimmer)) {
+                for (report in change.shuffled(random)) { report(); phone.pass(random.nextLong(0, 400)) }
+            }
+            phone.pass(15_000)
+            assertEquals("Dimmer, round $round", "0", phone.enabled)
+        }
+    }
+
+    @Test fun `both reports of one change press the shortcut once`() {
+        start()
+        grey.set(true); phone.pass(5_000)
+        assertEquals(1, phone.presses)
+        grey.ownScreen(true); phone.pass(50); grey.set(false); phone.pass(5_000)
+        assertEquals(2, phone.presses)
+        grey.set(true); phone.pass(5_000)
+        assertEquals("Still Dimmer's screen", 2, phone.presses)
+        grey.ownScreen(false); phone.pass(5_000)
+        assertEquals(3, phone.presses)
+        assertEquals("1", phone.enabled)
+    }
+
     /** Every mix of quick, slow and lost presses, and of leaving and coming back in the middle of it. */
     @Test fun `whatever happens to presses, a phone that answers again ends in colour`() {
         val stuck = (0 until 2_000).filter { seed ->
@@ -170,10 +204,11 @@ class ShortcutOnSlowPhoneTest {
             grey.connect(phone::press)
             repeat(12) {
                 phone.delay = when (random.nextInt(4)) { 0 -> null; 1 -> random.nextLong(3_000, 55_000); else -> random.nextLong(50, 4_000) }
-                when (random.nextInt(8)) {
+                when (random.nextInt(10)) {
                     0, 1, 2 -> grey.set(true)
                     3, 4, 5 -> grey.set(false)
                     6 -> grey.refresh()
+                    7, 8 -> grey.ownScreen(random.nextBoolean())
                     // Killed: its waiting work is gone, and Android starts it again.
                     else -> {
                         phone.forgetWork()
@@ -185,7 +220,8 @@ class ShortcutOnSlowPhoneTest {
                 phone.pass(random.nextLong(0, 15_000))
             }
             phone.delay = 100
-            grey.set(false)
+            // Either is enough, whatever the other says.
+            if (seed % 2 == 0) grey.set(false) else { grey.set(true); grey.ownScreen(true) }
             grey.recover()
             phone.pass(300_000)
             phone.enabled == "1"

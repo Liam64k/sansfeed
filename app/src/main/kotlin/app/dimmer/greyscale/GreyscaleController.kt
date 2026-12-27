@@ -47,11 +47,16 @@ internal interface GreyWorker : Executor {
  * is only changed on [worker]. Each task reads what is wanted when it runs, so an old request never undoes a newer one.
  */
 internal class GreyscaleController(private val routes: List<GreyRoute>, private val worker: GreyWorker) : Greyscale {
-    /** Guards the request: [wanted], [queued], [newVisit] and [stopped]. */
+    /** Guards the request: [wanted], [ownScreen], [ownChanges], [inColour], [queued], [newVisit] and [stopped]. */
     private val request = Any()
 
     /** Null until the first [set] in this process. */
     @Volatile private var wanted: Boolean? = null
+    private var ownScreen = false
+    private var ownChanges = 0
+
+    /** Whatever is wanted: from the moment that Dimmer's own screen opens until a little after it. */
+    private var inColour = false
     @Volatile private var stopped = false
     private var queued = false
 
@@ -82,8 +87,9 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
     override fun set(enabled: Boolean) {
         synchronized(request) {
             if (stopped) return
+            if (enabled && !ownScreen) inColour = false
             if (wanted == enabled) {
-                if (queued || applied == enabled) return
+                if (queued || applied == (enabled && !inColour)) return
                 // Nothing to gain until access changes, which ends in refresh().
                 if (enabled && availability.value != GreyscaleAvailability.READY) return
             }
@@ -92,6 +98,33 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
             queued = true
         }
         worker.execute(::applyAnew)
+    }
+
+    /**
+     * Dimmer's own screen is in use. It is always in colour, and known here at once, while Android's list of windows
+     * can be late. In split screen it can also be beside a grey app.
+     */
+    fun ownScreen(visible: Boolean) {
+        val change: Int
+        synchronized(request) {
+            if (stopped || ownScreen == visible) return
+            ownScreen = visible
+            change = ++ownChanges
+            if (visible) inColour = true
+        }
+        if (visible) worker.execute(::applyAnew) else worker.later(AFTER_OWN_SCREEN_MILLIS) { endOwnScreen(change) }
+    }
+
+    /**
+     * What was wanted before Dimmer opened may be out of date, and the screen would flash grey on the way to another
+     * app. Someone who is really back in a grey app gets it at once with [set], or here if that never noticed Dimmer.
+     */
+    private fun endOwnScreen(change: Int) {
+        synchronized(request) {
+            if (change != ownChanges || !inColour) return
+            inColour = false
+        }
+        applyAnew()
     }
 
     override fun refresh() = worker.execute {
@@ -146,7 +179,7 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
         val on: Boolean
         val restart: Boolean
         synchronized(request) {
-            on = wanted == true
+            on = wanted == true && !inColour
             restart = on && newVisit
             newVisit = false
             queued = false
@@ -234,6 +267,8 @@ internal class GreyscaleController(private val routes: List<GreyRoute>, private 
 
     private companion object {
         const val SHUT_DOWN_WAIT_MILLIS = 500L
+        /** Longer than the session waits for a clear list of windows, which is 2 seconds. */
+        const val AFTER_OWN_SCREEN_MILLIS = 3_000L
         const val FORGET_AFTER_MILLIS = 10_000L
         val RETRY_AFTER_MILLIS = longArrayOf(1_000, 5_000, 30_000, 120_000)
     }

@@ -123,4 +123,5 @@ Updated: 27 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 - Allow or Block only. No waits, limits, counts, streaks or modes.
 - Schedules only add blocks and grey, they never allow anything.
 - Grey stays on under the notification shade on purpose, so the screen does not flash.
+- Dimmer's own screen is always in colour, also beside a grey app in split screen. It reports itself to the greyscale code instead of waiting for Android's list of windows. After it closes, grey comes back as soon as a grey app is seen in front, or after 3 seconds if the session never noticed Dimmer, such as when it was open for less than a second.
 - Don't trim features to satisfy Play Store rules.
