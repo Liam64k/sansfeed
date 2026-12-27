@@ -23,10 +23,11 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, Instagram seed 7. The app starts on Reels, and its main thread is busy for 1.3 s after Home was pressed.
+    // Then it draws the old page for another half second.
     @Test fun `FAILS a frozen app that takes the Home button late isn't closed with Back`() {
         val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS)
         sim.react = { Reaction(1_300, stalls = true) }
-        sim.draw = { Drawing(oldPageStays = 200) }
+        sim.draw = { Drawing(oldPageStays = 500) }
         sim.open(0, Kind.SHORTS)
         sim.staysOpen("Home worked, then Back closed the app")
     }
@@ -38,7 +39,7 @@ class LongUseFindingsTest {
         sim.tapTab(Kind.PROFILE); sim.pass(3_000)
         sim.openPage(Kind.VIEWER); sim.pass(150)
         sim.react = { Reaction(1_600, stalls = true) }
-        sim.draw = { Drawing(oldPageStays = 200) }
+        sim.draw = { Drawing(oldPageStays = 500) }
         sim.staysOpen("one Back was enough", from = Kind.PROFILE)
     }
 
