@@ -164,7 +164,7 @@ fun AccessScreen(
     }
     if (state.step == AccessStep.PICTURES) {
         PicturesFact()
-        Paragraph("Without it, blocked feeds are still empty, but their colour may not match.")
+        Paragraph("Without it, blocked feeds may not match in colour, and hidden buttons stay visible but blocked.")
         return@Page
     }
     Fact(
@@ -201,8 +201,9 @@ fun AccessScreen(
 @Composable
 private fun PicturesFact() = Fact(
     "Pictures",
-    "To match an app's background, Dimmer can take a picture of ${Words.pictured()}. It is reduced to one colour in " +
-        "memory at once, and never kept, saved or sent. Android calls this taking screenshots.",
+    "To match an app's background, Dimmer can take a picture of ${Words.pictured()}. On the phone it is reduced to the " +
+        "background colours of the page and its bar, then thrown away. It is never saved or sent. Android calls this " +
+        "taking screenshots.",
 )
 
 @Composable
