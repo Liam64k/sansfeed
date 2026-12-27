@@ -75,6 +75,8 @@ internal class AppSession(
         /** How long it took. */
         val cost: Long = 0,
         val landmarks: Set<String> = emptySet(),
+        /** A video from a chat that was found is still open now that the read is over. */
+        val stillOpen: Boolean = false,
     ) {
         /** It got to the end of the page. */
         val complete: Boolean get() = snapshot?.complete == true
@@ -639,6 +641,7 @@ internal class AppSession(
         val fresh = mustBeFresh(visit)
         visit.confirming = null
         val freshBefore = visit.freshAt
+        val elsewhere = visit.landmarksElsewhere.mapValues { it.value.toSet() }
         if (fresh) visit.freshAt = startedAt
         // Android copied the first part a moment ago, when the last read ran out of time.
         val goesOn = visit.read.let { it != null && it.fresh && !it.complete && it.change == change }
@@ -658,7 +661,14 @@ internal class AppSession(
                     val snapshot = reading?.snapshot?.let { it.copy(packageName = AppPackages.realName(it.packageName)) }
                         ?: return@withContext nothing
                     val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
-                    nothing.copy(snapshot = snapshot, detections = found, fresh = reading.fresh || goesOn, hasGaps = reading.hasGaps, landmarks = snapshot.landmarks())
+                    val landmarks = snapshot.landmarks()
+                    val video = found.firstOrNull { it.fromChat }?.takeIf { clock.elapsed() - began > NORMAL_READ_MILLIS }
+                    val own = if (video == null) emptySet() else landmarks - elsewhere[video.section].orEmpty()
+                    val stillOpen = own.isNotEmpty() && phone.watch(here.window, own)?.invoke() == false
+                    nothing.copy(
+                        snapshot = snapshot, detections = found, fresh = reading.fresh || goesOn, hasGaps = reading.hasGaps,
+                        landmarks = landmarks, stillOpen = stillOpen,
+                    )
                 }
             }
         } finally {
@@ -1139,13 +1149,15 @@ internal class AppSession(
     /**
      * One slow read is enough for what was covered in this window before. Otherwise two in a row are, because some
      * windows are reported as new all the time, and a slow read never sees the end of that. The next one [check]s it.
+     * A video from a chat was looked for once more right after the read, so that it can't be watched until the next.
      */
     private fun mayReturn(visit: Visit, stay: SectionVisit, scene: Scene.Here): Boolean {
         val read = visit.read ?: return false
         val section = stay.detection.section
         fun Read?.found() = this != null && detections.any { it.section == section }
         val known = scene.window.id to section in visit.known && read.page == visit.page
-        return (known || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
+        val isThere = read.stillOpen && stay.detection.fromChat
+        return (known || isThere || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
     }
 
     private fun Read?.lacks(section: Section): Boolean =
