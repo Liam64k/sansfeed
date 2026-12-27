@@ -85,4 +85,21 @@ class PictureTurnsTest {
         assertFalse(turns.take(900))
         assertTrue(turns.take(1000))
     }
+
+    @Test fun `a bar is looked at again after a while, and sooner on a new page`() {
+        turns.coverAppeared()
+        turns.take(0)
+        turns.succeeded()
+        turns.take(1500)
+        turns.succeeded()
+        turns.lookAgain(6000, newPage = false)
+        assertFalse(turns.take(6000))
+        turns.lookAgain(6500, newPage = false)
+        assertTrue(turns.take(6500))
+        turns.succeeded()
+        assertFalse(turns.take(60_000))
+        turns.lookAgain(7000, newPage = true)
+        assertFalse(turns.take(8400))
+        assertTrue(turns.take(8500))
+    }
 }

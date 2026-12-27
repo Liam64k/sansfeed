@@ -11,5 +11,8 @@ interface CoverOverlay {
     fun hide()
 }
 
-/** The app window under the covers. Blank ones take its background colour. */
-data class CoveredApp(val app: SocialApp, val windowId: Int, val bounds: Bounds)
+/**
+ * The app window under the covers. Blank ones take its background colour. [page] changes when another page may be open:
+ * the bar can have another colour there.
+ */
+data class CoveredApp(val app: SocialApp, val windowId: Int, val bounds: Bounds, val page: Int = 0)

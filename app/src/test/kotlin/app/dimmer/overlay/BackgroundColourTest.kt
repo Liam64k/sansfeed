@@ -1,5 +1,6 @@
 package app.dimmer.overlay
 
+import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import org.junit.Assert.assertEquals
@@ -61,16 +62,6 @@ class BackgroundColourTest {
         assertEquals(listOf(Bounds(0, 100, 1080, 240), Bounds(0, 2200, 1080, 2340)), barsOf(window))
     }
 
-    @Test fun `a button is judged by both sides, inside the window`() {
-        val window = Bounds(0, 0, 1000, 2000)
-        assertEquals(
-            listOf(Bounds(200, 1900, 400, 2000), Bounds(600, 1900, 800, 2000)),
-            besides(Bounds(400, 1900, 600, 2000), window),
-        )
-        assertTrue(besides(Bounds(0, 1900, 200, 2000), window).first().isEmpty)
-        assertTrue(sample(besides(Bounds(0, 1900, 1000, 2000), window), emptyList()) { _, _ -> white }.all { it.isEmpty() })
-    }
-
     @Test fun `Dimmer's own covers in the picture don't count`() {
         val cover = Bounds(0, 0, 60, 100)
         val seen = sample(listOf(Bounds(0, 0, 100, 100)), listOf(cover)) { x, _ -> if (x < 60) black else white }.single()
@@ -80,23 +71,28 @@ class BackgroundColourTest {
 
     @Test fun `the table is used until a colour was seen, for each of light and dark`() {
         val known = KnownColours()
-        val page = Surroundings(SocialApp.YOUTUBE, dark = false, Place.PAGE)
-        assertEquals(white, known.of(page))
-        assertEquals(0xFF0F0F0F.toInt(), known.of(page.copy(dark = true)))
-        known.learn(page, black)
-        assertEquals(black, known.of(page))
-        assertEquals("Its bar is dark too, in its usual shade", 0xFF0F0F0F.toInt(), known.of(page.copy(place = Place.BAR)))
-        assertEquals(0xFF0F0F0F.toInt(), known.of(page.copy(dark = true)))
-        assertEquals(white, known.of(page.copy(app = SocialApp.X)))
-        known.learn(page.copy(place = Place.BAR), white)
-        assertEquals(black, known.of(page))
-        assertEquals(white, known.of(page.copy(place = Place.BAR)))
+        assertEquals(white, known.page(SocialApp.X, false))
+        known.learnPage(SocialApp.X, false, 0xFF15202B.toInt())
+        assertEquals(0xFF15202B.toInt(), known.page(SocialApp.X, false))
+        assertEquals(usualBackground(SocialApp.X, true), known.page(SocialApp.X, true))
+        assertEquals(white, known.page(SocialApp.REDDIT, false))
     }
 
-    @Test fun `every colour in the table is opaque and would be believed`() {
-        for (app in SocialApp.entries) for (dark in listOf(false, true)) {
-            val colour = usualBackground(app, dark)
-            assertEquals(app.name, colour, clearColour(mix(colour to 90, 0xFF777777.toInt() to 10)))
+    @Test fun `a bar only tells whether the app is dark`() {
+        val known = KnownColours()
+        known.learnBar(SocialApp.YOUTUBE, false, Section.YOUTUBE_SHORTS_BUTTON, List(9) { 0xFF212121.toInt() })
+        assertEquals(usualBackground(SocialApp.YOUTUBE, true), known.page(SocialApp.YOUTUBE, false))
+        known.learnBar(SocialApp.YOUTUBE, false, Section.YOUTUBE_SHORTS_BUTTON, null)
+        assertEquals(white, known.page(SocialApp.YOUTUBE, false))
+    }
+
+    @Test fun `without a picture a page is white or black, as light or dark as the app was last seen`() {
+        for (app in SocialApp.entries - SocialApp.TIKTOK) {
+            assertEquals(app.name, listOf(white, black), listOf(false, true).map { usualBackground(app, it) })
         }
+        assertEquals("Its video feed is always black", black, usualBackground(SocialApp.TIKTOK, dark = false))
+        val known = KnownColours()
+        known.learnBar(SocialApp.INSTAGRAM, false, Section.INSTAGRAM_REELS_BUTTON, List(9) { 0xFF17191C.toInt() })
+        assertEquals("A dark app on a light phone", black, known.page(SocialApp.INSTAGRAM, false))
     }
 }

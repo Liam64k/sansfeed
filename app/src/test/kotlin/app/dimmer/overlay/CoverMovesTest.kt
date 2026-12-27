@@ -42,4 +42,10 @@ class CoverMovesTest {
     @Test fun `on its way a window covers its old and new place`() {
         assertEquals(whole.region, above.region.around(below.region))
     }
+
+    @Test fun `tiles are cut at the edges of the cover and counted from its corner`() {
+        val tiles = listOf(Bounds(0, 100, 300, 400), Bounds(303, 403, 603, 703), Bounds(0, 2100, 300, 2400))
+        assertEquals(listOf(Bounds(0, 0, 300, 200), Bounds(303, 203, 603, 503)), tilesOn(whole.region, tiles))
+        assertEquals(emptyList<Bounds>(), tilesOn(whole.region, emptyList()))
+    }
 }

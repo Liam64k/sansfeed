@@ -6,15 +6,13 @@ import android.content.res.Resources
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
-import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import app.dimmer.core.screen.Bounds
 
 /**
- * One window over other apps, in one flat colour. It is used once: [open], then [close].
- * A plain View, because that is on screen sooner than Compose.
+ * One window over other apps. It is used once: [open], then [close].
  *
  * [onGone] runs if the system takes the window away before [close] is called.
  */
@@ -25,7 +23,7 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
 
     val isOpen: Boolean get() = opened && !closed
 
-    private val view = object : View(service) {
+    private val view = object : CoverView(service) {
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
             if (!closed) {
@@ -36,8 +34,8 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
     }
 
     /** Changes what is seen and read out, in the open window. */
-    fun paint(colour: Int, description: String) {
-        view.setBackgroundColor(colour)
+    fun paint(face: Face, description: String) {
+        view.face = face
         view.contentDescription = description
     }
 

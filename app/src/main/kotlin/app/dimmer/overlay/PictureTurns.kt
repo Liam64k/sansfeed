@@ -26,6 +26,16 @@ internal class PictureTurns {
         pause = RETRY_MILLIS
     }
 
+    /** Looks at a bar once more after a while, or soon on a [newPage]. */
+    fun lookAgain(now: Long, newPage: Boolean) {
+        val before = lastAt
+        if (triesLeft > 0 || !newPage && before != null && now - before < RECHECK_MILLIS) return
+        triesLeft = RECHECK_TRIES
+        refusedInARow = 0
+        checked = true
+        if (newPage) pause = minOf(pause, NEW_PAGE_MILLIS)
+    }
+
     /** How long until the next picture. Null when none is wanted any more. */
     fun nextIn(now: Long): Long? {
         if (triesLeft == 0) return null
@@ -66,5 +76,8 @@ internal class PictureTurns {
         const val RETRY_MILLIS = 1000L
         const val CHECK_MILLIS = 1500L
         const val PAUSE_MILLIS = 4000L
+        const val NEW_PAGE_MILLIS = 2000L
+        const val RECHECK_MILLIS = 5000L
+        const val RECHECK_TRIES = 2
     }
 }

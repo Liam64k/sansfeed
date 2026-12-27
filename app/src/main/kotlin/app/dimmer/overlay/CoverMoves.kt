@@ -27,6 +27,10 @@ internal fun inPieces(open: List<CoverArea>, wanted: List<CoverArea>): Set<Secti
         areas.filter { it.isBlank }.groupBy { it.section }.filterValues { it.size > 1 }.keys
     }
 
+/** The parts of [tiles] inside [cover], counted from its corner. */
+internal fun tilesOn(cover: Bounds, tiles: List<Bounds>): List<Bounds> = tiles.map { it.within(cover) }.filterNot { it.isEmpty }
+    .map { Bounds(it.left - cover.left, it.top - cover.top, it.right - cover.left, it.bottom - cover.top) }
+
 private fun Bounds.shared(other: Bounds): Long = within(other).let { it.width.toLong() * it.height }
 
 /** The smallest area around both. */
