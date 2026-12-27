@@ -155,6 +155,8 @@ internal class AppSession(
         var settledRead: Job? = null
         /** Since when the screen is being read. */
         var readingSince = 0L
+        /** Set while a read that starts or has just ended looks where the user is. */
+        var lookingSince: Long? = null
         /** Reading takes long and finds nothing new. */
         var restUntil = 0L
         /** Reads in a row that got nothing from Android or didn't get to the end of the page. */
@@ -417,6 +419,13 @@ internal class AppSession(
         onWindows(fresh = true)
     }
 
+    /** The phone turned dark or light. Everything is where it was, but may have to be drawn in another colour. */
+    fun onShadeChanged() {
+        if (stopped) return
+        visit?.let(::apply)
+        onWindows(fresh = true)
+    }
+
     /** The clock or time zone changed, or a call started or ended. */
     fun onClockOrCallChanged() {
         visit?.let(::apply)
@@ -636,11 +645,22 @@ internal class AppSession(
         if (visit.foundHome === found) visit.foundHome = null
     }
 
+    /** What this finds may be decided on before the read is, and must not take a cover away that the read is about. */
+    private fun lookFor(visit: Visit, since: Long) {
+        visit.lookingSince = since
+        look()
+        visit.lookingSince = null
+    }
+
+    /** Null when no read is running. One that is due counts as well: it only waits for the main thread, which can be busy for seconds. */
+    private fun readSince(visit: Visit): Long? =
+        if (visit.reading) visit.readingSince else visit.lookingSince ?: visit.nextReadAt?.takeIf { it <= clock.elapsed() }
+
     private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
-        look()
+        lookFor(visit, since = lastReadAt)
         val here = visit.scene as? Scene.Here ?: return
         // Coming back into view asks for a new read.
         if (visit !== this.visit || here.standing == Standing.UNDER_SYSTEM || !needsScreen(visit)) return
@@ -688,7 +708,7 @@ internal class AppSession(
         if (fresh) visit.freshTook = if (read.snapshot == null) 0L else read.cost
         // Android 12 and older can't always do it.
         if (fresh && read.snapshot != null && !read.fresh) visit.freshAt = freshBefore
-        look()
+        lookFor(visit, since = startedAt)
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
@@ -1184,8 +1204,9 @@ internal class AppSession(
     /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
         val section = stay.detection.section
+        val readSince = readSince(visit)
         visit.unproven[section]?.let { since ->
-            return if (visit.reading) maxOf(since + COVER_LASTS_MILLIS, visit.readingSince + READ_LASTS_MILLIS) else since + COVER_LASTS_MILLIS
+            return maxOf(since + COVER_LASTS_MILLIS, readSince?.let { it + READ_LASTS_MILLIS } ?: 0L)
         }
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
         val ends = if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
@@ -1195,7 +1216,7 @@ internal class AppSession(
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
             visit.read.lacks(section) && visit.readBefore.lacks(section) -> maxOf(stay.regionAt + COVER_LASTS_MILLIS, (stay.missingSince ?: 0L) + MISSING_LASTS_MILLIS)
             // A slow app is still being asked whether the area is there.
-            visit.reading -> maxOf(ends, visit.readingSince + READ_LASTS_MILLIS)
+            readSince != null -> maxOf(ends, readSince + READ_LASTS_MILLIS)
             there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS, visit.scrollsUntil)
             else -> ends
         }
