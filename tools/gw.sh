@@ -17,7 +17,8 @@ fi
 
 # First come, first served: the oldest ticket whose owner still runs goes next.
 queue="$lock.queue"; mkdir -p "$queue"
-ticket="$(date +%s%N)-$$"; : > "$queue/$ticket"
+# GW_SINCE keeps the place of a waiting build that this one replaces.
+ticket="${GW_SINCE:-$(date +%s%N)}-$$"; : > "$queue/$ticket"
 trap 'rm -f "$queue/$ticket"' EXIT
 my_turn() {
   # Starts no processes: many builds wait at the same time, and each asks again and again.
