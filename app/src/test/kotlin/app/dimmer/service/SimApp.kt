@@ -431,5 +431,9 @@ internal enum class Model(
         else -> "MainActivity"
     }
     /** Pages on which a video plays. */
-    val playing get() = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED) + if (this == TIKTOK) setOf(Kind.HOME, Kind.FOLLOWING) else emptySet()
+    val playing get() = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED) + when (this) {
+        TIKTOK -> setOf(Kind.HOME, Kind.FOLLOWING)
+        INSTAGRAM, FACEBOOK -> setOf(Kind.HOME)
+        else -> emptySet()
+    }
 }

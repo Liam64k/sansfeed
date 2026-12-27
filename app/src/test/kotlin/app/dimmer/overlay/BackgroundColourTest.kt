@@ -136,4 +136,10 @@ class BackgroundColourTest {
         assertEquals("Measured on a public picture", 0xFF030303.toInt(), usualBackground(SocialApp.X, dark = true))
         assertEquals("Its video feed is always black", black, usualBackground(SocialApp.TIKTOK, dark = false))
     }
+
+    @Test fun `in the dark Instagram's bar isn't guessed, because one that floats is lighter`() {
+        val dark = Place(SocialApp.INSTAGRAM, dark = true)
+        assertNull(firstBar(dark, usualBackground(dark.app, dark = true), height = 100))
+        assertEquals(List(3) { 0 } + List(97) { white }, firstBar(dark.copy(dark = false), white, height = 100))
+    }
 }

@@ -280,7 +280,7 @@ class LabChecks : Instrumentation() {
         page == following[app]?.first -> setOf(home, Section.entries.single { it.app == social && it.kind == SectionKind.SUGGESTED })
         page == following[app]?.second -> if (app == "youtube") emptySet() else setOf(home)
         page in listOf("viewer", "next", "shared") -> setOf(Section.INSTAGRAM_REELS)
-        else -> setOf(Section.valueOf("${social.name}_${page.uppercase()}"))
+        else -> Section.valueOf("${social.name}_${page.uppercase()}").let { if (it == Section.SNAPCHAT_STORIES) setOf(it, Section.SNAPCHAT_DISCOVER_TILES) else setOf(it) }
     }
     private val home get() = social.sections.first()
 

@@ -246,10 +246,10 @@ internal class Sim(
         /** In which [version] each element came. */
         private var born = emptyMap<String, Int>()
 
-        fun report(windowEvent: Boolean = false) {
+        fun report(windowEvent: Boolean = false, place: (() -> Bounds?)? = null) {
             if (!isOpen || !screenOn) return
             if (windowEvent) session.onWindows(fresh = true)
-            if (level == Listening.SCREEN) session.onContent(packageName)
+            if (level == Listening.SCREEN) session.onContent(packageName, place)
         }
 
         private var truthOf = -1
@@ -478,6 +478,7 @@ internal class Sim(
     private fun pressed() { presses += now; if (++alone == 6) fail("PRESS LOOP", "${presses.takeLast(6)} on ${front?.shownKind}") }
     private val phone = object : Phone {
         private var kept: Pair<Int, List<App.Node>>? = null
+        override fun isLauncher(packageName: String) = packageName == LAUNCHER
         override fun usable() = screenOn
         override fun windows(look: Look): List<WindowFacts> {
             if (look == Look.QUICK) return known
@@ -550,6 +551,7 @@ internal class Sim(
             goHome()
             return true
         }
+        override fun isOrdinaryApp(packageName: String) = packageName != LAUNCHER
         override fun listen(level: Listening): Boolean { this@Sim.level = level; if (level != Listening.SCREEN) apps.forEach { it.forget() }; return true }
     }
 
@@ -594,7 +596,7 @@ internal class Sim(
 
     private fun video() {
         val every = videoEvery
-        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report() }
+        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report { VIDEO_IN_FEED.takeIf { _ -> it.shownKind == Kind.HOME } } }
         after(every ?: 200) { video() }
     }
 
@@ -745,3 +747,5 @@ internal class Sim(
         } while (now < end)
     }
 }
+
+private val VIDEO_IN_FEED = Bounds(0, 900, 1080, 1700)

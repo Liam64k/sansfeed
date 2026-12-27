@@ -41,6 +41,9 @@ class WindowCoverOverlay(
     private var over: CoveredApp? = null
     private var dark = false
     private val media = MediaPause(service)
+    /** Taking a picture can wait until new covers are drawn. */
+    private val looking: Later = HandlerLater()
+    private var opensNew = false
     private val picture = ColourPicture(service)
 
     override fun show(areas: List<CoverArea>, over: CoveredApp) {
@@ -68,7 +71,8 @@ class WindowCoverOverlay(
         coverAroundBar(visible, screen)
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
-        lookAtColours()
+        if (opensNew) looking.run(DRAW_MILLIS, ::lookAtColours) else lookAtColours()
+        opensNew = false
     }
 
     /** Takes no touches: the bar is in the middle of it. */
@@ -98,6 +102,7 @@ class WindowCoverOverlay(
         aroundBar = null
         settling.cancel()
         settle()
+        looking.cancel()
         colours.stopLooking()
         media.stop()
     }
@@ -209,15 +214,19 @@ class WindowCoverOverlay(
         /** Open, or refused and about to be tried again. */
         val isWanted: Boolean get() = isOpen || retry.waiting
 
-        fun open() = retry.open(
-            open = {
-                val new = OverlayWindow(service, onGone = ::drop)
-                window = new
-                paint()
-                new.open(params).also { matchSound() }
-            },
-            refused = ::drop,
-        )
+        fun open() {
+            letThrough()
+            retry.open(
+                open = {
+                    opensNew = true
+                    val new = OverlayWindow(service, onGone = ::drop)
+                    window = new
+                    paint()
+                    new.open(params).also { matchSound() }
+                },
+                refused = ::drop,
+            )
+        }
 
         private fun drop() {
             covers = covers - this
@@ -235,6 +244,7 @@ class WindowCoverOverlay(
 
         fun change(area: CoverArea, gently: Boolean) {
             this.area = area
+            letThrough()
             moveTo(if (gently) occupied.around(area.region) else area.region)
             paint()
         }
@@ -242,6 +252,13 @@ class WindowCoverOverlay(
         fun settle() {
             moveTo(area.region)
             paint()
+        }
+
+        private fun letThrough() {
+            val flags = OverlayWindow.withTouches(params.flags, touchable && over?.menuTakesTouches != true)
+            if (flags == params.flags) return
+            params.flags = flags
+            window?.update(params)
         }
 
         private fun moveTo(region: Bounds) {
@@ -264,6 +281,7 @@ private const val DARK_PRESS = 0x14000000
 
 /** Time for a new window to be drawn. */
 private const val SETTLE_MILLIS = 150L
+private const val DRAW_MILLIS = 150L
 
 internal val CoverArea.isBlank get() = style == CoverStyle.BLANK
 private val CoverArea.isButton get() = section.kind == SectionKind.BUTTON

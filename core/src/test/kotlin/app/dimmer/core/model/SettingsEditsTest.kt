@@ -105,7 +105,7 @@ class SettingsEditsTest {
     @Test fun `a hidden section is never written`() {
         var s = with(*SocialApp.entries.toTypedArray())
         for (group in SectionGroup.all) s = s.set(group, BLOCK)
-        for (section in Section.entries) {
+        for (section in SocialApp.entries.flatMap { it.sections }) {
             assertEquals(section.name, section !in hidden, section in s.of(section.app).sections)
         }
         val later = SettingsEdits.addApps(SettingsEdits.removeApp(s, X), listOf(X), supports).of(X)
