@@ -13,6 +13,7 @@ class AppColoursTest {
     private val white = 0xFFFFFFFF.toInt()
     private val black = 0xFF000000.toInt()
     private val dim = 0xFF15202B.toInt()
+    private var at = Place(SocialApp.X, dark = false)
     private var buttons = emptyMap<Section, Bounds>()
     private val window = Bounds(0, 0, 1000, 2000)
     private var now = 0L
@@ -42,7 +43,7 @@ class AppColoursTest {
     }
 
     private fun look(): Unit = colours.look(
-        SocialApp.X, dark = false, Look(1, window, barsOf(window), buttons, emptyList()), { now },
+        at, Look(1, window, barsOf(window), emptyList(), buttons, emptyList()), { now },
         take = { _, stillWanted, found -> pictures += Asked(stillWanted, found) },
         stillShown = { shown }, learned = { repaints++ }, again = ::look,
     )
@@ -56,7 +57,7 @@ class AppColoursTest {
             look(100_000)
         }
         assertEquals(0, pictures.size)
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(white, colours.page(at))
     }
 
     @Test fun `a yes counts at once, also for a cover that is already there`() {
@@ -66,7 +67,7 @@ class AppColoursTest {
         look(1)
         assertTrue(pictures.single().stillWanted())
         pictures.single().found(Found(dim))
-        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+        assertEquals(dim, colours.page(at))
         assertEquals(1, repaints)
     }
 
@@ -78,7 +79,7 @@ class AppColoursTest {
         answer(true)
         assertFalse(pictures.single().stillWanted())
         pictures.single().found(Found(dim))
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(white, colours.page(at))
         assertEquals(0, repaints)
     }
 
@@ -87,7 +88,7 @@ class AppColoursTest {
         look(0)
         pictures.single().found(Found(dim))
         answer(false)
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(white, colours.page(at))
         colours.coverAppeared()
         look(100_000)
         assertEquals(1, pictures.size)
@@ -98,7 +99,7 @@ class AppColoursTest {
         look(0)
         shown = false
         pictures.single().found(Found(dim))
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(white, colours.page(at))
     }
 
     /** Nothing on the page changes. Every picture is answered with [answer] 50 ms after it was asked for. */
@@ -125,21 +126,21 @@ class AppColoursTest {
         answer(true)
         look(0)
         assertEquals("The third one checks", listOf(0L, 1000L, 2500L), stayStill { if (it == 1) null else Found(dim) })
-        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+        assertEquals(dim, colours.page(at))
         assertEquals("Known now", null, later.due)
     }
 
     @Test fun `an unclear picture is tried again until the tries are used up`() {
         answer(true)
         look(0)
-        assertEquals(listOf(0L, 1000L, 2000L, 3000L), stayStill { Found() })
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(listOf(0L, 1000L, 2000L, 3000L) + (1..6).map { 3000L + it * 5000L }, stayStill { Found() })
+        assertEquals(white, colours.page(at))
     }
 
     @Test fun `a window that always refuses isn't asked forever`() {
         answer(true)
         look(0)
-        assertEquals(6, stayStill { null }.size)
+        assertEquals(12, stayStill { null }.size)
     }
 
     @Test fun `it tries again when no answer comes at all`() {
@@ -174,7 +175,7 @@ class AppColoursTest {
         answer(true)
         look(0)
         assertEquals(listOf(0L, 1500L), stayStill { Found(if (it == 1) black else dim) })
-        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+        assertEquals(dim, colours.page(at))
     }
 
     @Test fun `an older picture that comes in late doesn't replace a newer one`() {
@@ -184,7 +185,7 @@ class AppColoursTest {
         pictures[1].found(Found(dim))
         val due = later.due
         pictures[0].found(Found(black))
-        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+        assertEquals(dim, colours.page(at))
         assertEquals(due, later.due)
     }
 
@@ -194,31 +195,105 @@ class AppColoursTest {
         colours.coverAppeared()
         assertFalse(pictures.single().stillWanted())
         pictures.single().found(Found(black))
-        assertEquals(white, colours.page(SocialApp.X, dark = false))
+        assertEquals(white, colours.page(at))
         look(1000)
         pictures.last().found(Found(dim))
-        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+        assertEquals(dim, colours.page(at))
     }
 
-    @Test fun `a hidden button has no colour until its bar was seen, and none after it was unclear twice`() {
-        val button = Section.X_EXPLORE_BUTTON
-        buttons = mapOf(button to Bounds(200, 1900, 400, 1902))
-        fun bar() = colours.bar(SocialApp.X, dark = false, button, height = 2)
+    private val button = Section.SNAPCHAT_SPOTLIGHT_BUTTON
+    private val camera = Place(SocialApp.SNAPCHAT, dark = false, page = 1)
+    private val chats = camera.copy(page = 2)
+    private fun bar() = colours.bar(at, button, height = 2)
+
+    private fun see(colour: Int?) = pictures.last().found(Found(white, if (colour == null) emptyMap() else mapOf(button to listOf(colour, colour))))
+
+    private fun open(place: Place) {
+        at = place
+        colours.pageChanged(isNamed = place.page != 0)
+        look(now + 1000)
+    }
+
+    /** The camera is open, and its black bar was seen. */
+    private fun startOnCamera() {
+        at = camera
+        buttons = mapOf(button to Bounds(800, 1900, 1000, 1902))
+        answer(true)
+        look(0)
+        see(black)
+        assertEquals(listOf(black, black), bar())
+    }
+
+    @Test fun `a hidden button has no colour until its bar was seen, nor for another height`() {
+        at = camera
+        buttons = mapOf(button to Bounds(800, 1900, 1000, 1902))
         answer(true)
         assertEquals(null, bar())
         look(0)
-        pictures.last().found(Found(white))
+        see(null)
         assertEquals("Only the page was clear", null, bar())
         look(1000)
-        pictures.last().found(Found(white, mapOf(button to listOf(white, white))))
+        see(black)
+        assertEquals(listOf(black, black), bar())
+        assertEquals(null, colours.bar(at, button, height = 3))
+    }
+
+    /** 011236-02: from the camera to the chats, a black box stayed in the white bar. */
+    @Test fun `on another page the button is see-through at once, then has the colour of that bar`() {
+        startOnCamera()
+        open(chats)
+        assertEquals(null, bar())
+        see(white)
         assertEquals(listOf(white, white), bar())
-        assertEquals("Another height", null, colours.bar(SocialApp.X, dark = false, button, height = 3))
-        look(2500)
-        pictures.last().found(Found(white))
-        assertEquals("Once is nothing", listOf(white, white), bar())
-        colours.checkBar(10_000, newPage = false)
-        look(10_000)
-        pictures.last().found(Found(white))
+        open(chats.copy(page = 3))
+        assertEquals("White to black", null, bar())
+        see(black)
+        assertEquals(listOf(black, black), bar())
+    }
+
+    @Test fun `a page that is open again has its own colour, and is looked at again`() {
+        startOnCamera()
+        open(chats)
+        see(white)
+        val before = pictures.size
+        open(camera)
+        assertEquals(listOf(black, black), bar())
+        assertEquals(before + 1, pictures.size)
+    }
+
+    @Test fun `a page without a name is always another one`() {
+        at = camera.copy(page = 0)
+        buttons = mapOf(button to Bounds(800, 1900, 1000, 1902))
+        answer(true)
+        look(0)
+        see(black)
+        open(at)
+        assertEquals(null, bar())
+    }
+
+    @Test fun `a picture of the page before doesn't colour the button`() {
+        startOnCamera()
+        look(1500)
+        val old = pictures.last()
+        open(chats)
+        assertFalse(old.stillWanted())
+        old.found(Found(white, mapOf(button to listOf(black, black))))
+        assertEquals(null, bar())
+    }
+
+    @Test fun `when the phone turns dark nothing seen before counts`() {
+        startOnCamera()
+        at = camera.copy(dark = true)
+        colours.coloursChange(now)
+        assertEquals(null, bar())
+        at = camera
+        assertEquals("Turned back", null, bar())
+    }
+
+    @Test fun `over a picture, or dimmed behind a menu, the button is see-through again`() {
+        startOnCamera()
+        look(1500)
+        see(null)
         assertEquals(null, bar())
     }
 }

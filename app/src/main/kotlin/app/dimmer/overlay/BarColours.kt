@@ -40,7 +40,7 @@ private fun rowColour(pixels: List<Int>): Int? {
 /** Without a single icon around, the bar wasn't drawn yet, or Android blacked out a protected window. */
 private fun hasIcons(button: Bounds, window: Bounds, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): Boolean {
     val around = button.copy(left = button.left - button.width, right = button.right + button.width).within(window)
-    val pixels = sample(listOf(around), covers, colourAt).single()
+    val pixels = sample(listOf(around), covers, colourAt = colourAt).single()
     val some = pixels.firstOrNull() ?: return false
     return pixels.any { !it.isLike(some) }
 }

@@ -17,17 +17,18 @@ class Version3ColourTest {
 
     @Test fun `the colour of a tab bar is not taken for that of the page`() {
         val known = KnownColours()
-        val before = known.page(SocialApp.INSTAGRAM, dark = true)
-        known.learnBar(SocialApp.INSTAGRAM, dark = true, Section.INSTAGRAM_REELS_BUTTON, List(9) { tabBar })
-        assertEquals(before, known.page(SocialApp.INSTAGRAM, dark = true))
+        val at = Place(SocialApp.INSTAGRAM, dark = true)
+        val before = known.page(at)
+        known.learnBar(at, Section.INSTAGRAM_REELS_BUTTON, List(9) { tabBar })
+        assertEquals(before, known.page(at))
     }
 
     @Test fun `a page is judged by its top bar when the tab bar has another shade`() {
         val window = Bounds(0, 63, 1080, 2400)
         // A tenth of each bar is icons.
-        val seen = backgroundIn(sample(barsOf(window), emptyList()) { x, y ->
+        val seen = pageColour(barsOf(window), emptyList(), listOf(0xFFFFFFFF.toInt(), page)) { x, y ->
             if (x % 40 == 0) icon else if (y < 1200) page else tabBar
-        })
+        }
         assertEquals("on a light phone the blank would stay white on this dark page", page, seen)
     }
 }

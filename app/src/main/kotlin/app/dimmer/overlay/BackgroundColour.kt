@@ -6,43 +6,61 @@ import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 import kotlin.math.abs
 
-/** The colours that were seen in each app, apart for a light and a dark phone, for as long as Dimmer runs. */
-internal class KnownColours {
-    private data class Key(val app: SocialApp, val dark: Boolean, val button: Section? = null)
+/** What is open: an app, on a phone that is light or dark, and which of its pages, as in [CoveredApp.page]. */
+internal data class Place(val app: SocialApp, val dark: Boolean, val page: Int = 0)
 
-    private val pages = mutableMapOf<Key, Int>()
-    private val bars = mutableMapOf<Key, List<Int>>()
+/**
+ * The colours that were seen in each app, for as long as Dimmer runs. A bar can have another colour on each page: Snapchat's is
+ * black under the camera and white under the chats. So what was seen beside a button only counts for the page it was seen on.
+ */
+internal class KnownColours {
+    private val pages = mutableMapOf<Pair<SocialApp, Boolean>, Int>()
+    private val bars = mutableMapOf<Pair<Place, Section>, List<Int>>()
 
     fun forget() {
         pages.clear()
         bars.clear()
     }
 
-    fun learnPage(app: SocialApp, dark: Boolean, colour: Int) { pages[Key(app, dark)] = colour }
+    fun forgetBars() = bars.clear()
+
+    fun learnPage(at: Place, colour: Int) { pages[at.app to at.dark] = colour }
 
     /** [rows] as [barBeside] gives them. Null forgets them: a wrong colour is worse than none. */
-    fun learnBar(app: SocialApp, dark: Boolean, button: Section, rows: List<Int>?) {
-        if (rows == null) bars -= Key(app, dark, button) else bars[Key(app, dark, button)] = rows
+    fun learnBar(at: Place, button: Section, rows: List<Int>?) {
+        if (bars.size >= MOST_BARS) bars.clear()
+        if (rows == null) bars -= at to button else bars[at to button] = rows
     }
 
-    fun page(app: SocialApp, dark: Boolean): Int = pages[Key(app, dark)] ?: usualBackground(app, isDark(app, dark))
+    fun page(at: Place): Int = pages[at.app to at.dark] ?: usualBackground(at.app, isDark(at))
 
-    /** Null when it wasn't seen, or not for a button of this height. There is no usual colour to fall back on: a slightly wrong one is a visible square. */
-    fun bar(app: SocialApp, dark: Boolean, button: Section, height: Int): List<Int>? =
-        bars[Key(app, dark, button)]?.takeIf { it.size == height }
+    /** Null when it wasn't seen on this page, or not for a button of this height. */
+    fun bar(at: Place, button: Section, height: Int): List<Int>? = bars[at to button]?.takeIf { it.size == height }
 
     /** The app may be dark while the phone is light. */
-    fun isDark(app: SocialApp, dark: Boolean): Boolean {
-        val seen = pages[Key(app, dark)]
-            ?: bars.entries.firstOrNull { (key, _) -> key.app == app && key.dark == dark }?.value?.let { it[it.size / 2] }
-        return seen?.isDark() ?: dark
+    fun isDark(at: Place): Boolean {
+        val seen = pages[at.app to at.dark] ?: bars.entries.firstOrNull { it.key.first == at }?.value?.let { it[it.size / 2] }
+        return seen?.isDark() ?: at.dark
+    }
+
+    private companion object {
+        const val MOST_BARS = 100
     }
 }
 
-/** White or black, for when no picture can be taken, or the first one isn't there yet. */
-internal fun usualBackground(app: SocialApp, dark: Boolean): Int =
-    // TikTok's video feed and the bar below it are black in light mode too.
-    if (dark || app == SocialApp.TIKTOK) BLACK else WHITE
+/** The app's own shade, for when no picture can be taken, or the first one isn't there yet. */
+internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
+    // The video feed and the bar below it are black in light mode too.
+    SocialApp.TIKTOK -> BLACK
+    SocialApp.INSTAGRAM -> if (dark) 0xFF0C1014.toInt() else WHITE
+    SocialApp.THREADS -> if (dark) 0xFF101010.toInt() else WHITE
+    SocialApp.FACEBOOK -> if (dark) 0xFF252728.toInt() else WHITE
+    SocialApp.YOUTUBE -> if (dark) 0xFF0F0F0F.toInt() else WHITE
+    SocialApp.REDDIT -> if (dark) 0xFF0E1113.toInt() else WHITE
+    SocialApp.SNAPCHAT -> if (dark) 0xFF121212.toInt() else WHITE
+    SocialApp.X -> if (dark) 0xFF030303.toInt() else WHITE
+    SocialApp.PINTEREST -> if (dark) BLACK else WHITE
+}
 
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {
@@ -51,18 +69,37 @@ internal fun barsOf(window: Bounds): List<Bounds> {
 }
 
 /** Every few pixels of each of [areas], without what lies under [covers]. [colourAt] gets screen pixels. */
-internal fun sample(areas: List<Bounds>, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): List<List<Int>> =
+internal fun sample(areas: List<Bounds>, covers: List<Bounds>, step: Int = SAMPLE_STEP, colourAt: (x: Int, y: Int) -> Int): List<List<Int>> =
     areas.map { area ->
         val inTheWay = covers.filterNot { it.within(area).isEmpty }
-        (area.top until area.bottom step SAMPLE_STEP).flatMap { y ->
-            (area.left until area.right step SAMPLE_STEP)
+        (area.top until area.bottom step step).flatMap { y ->
+            (area.left until area.right step step)
                 .filter { x -> inTheWay.none { x in it.left until it.right && y in it.top until it.bottom } }
                 .map { x -> colourAt(x, y) }
         }
     }
 
-/** The background in the first of [areas] that has a clear one. Each is judged alone, because two bars can differ. */
-internal fun backgroundIn(areas: List<List<Int>>): Int? = areas.firstNotNullOfOrNull(::clearColour)
+/**
+ * The background of a page, seen in its two [bars] as [barsOf] gives them, or null when it isn't certain: then the usual shade is better.
+ *
+ * Only the margins at both sides of a bar count. What fills most of it can be a search field, but no field or button reaches the
+ * edge of the window. A tab bar often has a shade of its own, so the top bar comes first, and a colour that isn't one of the app's
+ * usual [shades] must be in both.
+ */
+internal fun pageColour(bars: List<Bounds>, covers: List<Bounds>, shades: List<Int>, colourAt: (x: Int, y: Int) -> Int): Int? {
+    val seen = bars.map { marginColour(it, covers, colourAt) }
+    return seen.firstOrNull { colour -> colour != null && shades.any { it.isLike(colour) } }
+        ?: seen.first()?.takeIf { top -> seen.size > 1 && seen.all { it != null && it.isLike(top) } }
+}
+
+private fun marginColour(bar: Bounds, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): Int? {
+    val margin = bar.width / MARGINS_IN_WINDOW
+    val sides = listOf(bar.copy(right = bar.left + margin), bar.copy(left = bar.right - margin))
+    val (left, right) = sample(sides, covers, step = 2, colourAt).map { clearColour(it) }
+    if (left == null || right == null || !left.isLike(right)) return null
+    // With no icon or letter at all, nothing was drawn yet, or Android blacked out a protected window.
+    return left.takeIf { sample(listOf(bar), covers, colourAt = colourAt).single().any { !it.isLike(left) } }
+}
 
 /** The colour that clearly wins, or null when it can't be an app's background. */
 internal fun clearColour(pixels: List<Int>): Int? {
@@ -71,8 +108,7 @@ internal fun clearColour(pixels: List<Int>): Int? {
     val winner = counts.maxBy { it.value }.key
     // A see-through bar gives slightly different shades of one colour.
     val share = counts.entries.sumOf { (colour, count) -> if (colour.isLike(winner)) count else 0 } / pixels.size.toFloat()
-    // With no icon or letter at all, nothing was drawn yet, or Android blacked out a protected window.
-    return winner.takeIf { share >= CLEAR_SHARE && counts.size > 1 && it.looksLikeBackground() }
+    return winner.takeIf { share >= CLEAR_SHARE && it.looksLikeBackground() }
 }
 
 private fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
@@ -80,7 +116,7 @@ private fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, t
 internal fun Int.isLike(other: Int) =
     channels().zip(other.channels()).all { (a, b) -> abs(a - b) <= SAME_COLOUR }
 
-private fun Int.isDark() = channels().max() <= DARK_TO
+internal fun Int.isDark() = channels().max() <= DARK_TO
 
 /** Close to white or black. Photos, coloured buttons and pages dimmed behind a menu are not. */
 internal fun Int.looksLikeBackground(): Boolean {
@@ -92,6 +128,8 @@ private const val WHITE = 0xFFFFFFFF.toInt()
 private const val BLACK = 0xFF000000.toInt()
 private const val STRIPS_IN_WINDOW = 16
 private const val SAMPLE_STEP = 4
+/** 12 pixels on most phones. Pinterest's search field begins at 21. */
+private const val MARGINS_IN_WINDOW = 90
 private const val MIN_SAMPLES = 50
 private const val CLEAR_SHARE = 0.6f
 private const val SAME_COLOUR = 6

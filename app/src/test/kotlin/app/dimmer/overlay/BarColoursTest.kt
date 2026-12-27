@@ -28,8 +28,8 @@ class BarColoursTest {
         val rows = seen { _, _ -> dark }
         assertEquals(List(144) { dark }, rows)
         // What the owner saw: the usual colour of a page, on a bar of another shade.
-        assertNotEquals(dark, KnownColours().page(SocialApp.INSTAGRAM, dark = true))
-        assertNull(KnownColours().bar(SocialApp.INSTAGRAM, dark = true, Section.INSTAGRAM_REELS_BUTTON, 144))
+        assertNotEquals(dark, KnownColours().page(Place(SocialApp.INSTAGRAM, dark = true)))
+        assertNull(KnownColours().bar(Place(SocialApp.INSTAGRAM, dark = true), Section.INSTAGRAM_REELS_BUTTON, 144))
     }
 
     @Test fun `the line above a bar goes on`() {
@@ -84,5 +84,21 @@ class BarColoursTest {
     @Test fun `rows are drawn in runs`() {
         assertEquals(listOf(Triple(0, 2, line), Triple(2, 5, white)), listOf(line, line, white, white, white).runs())
         assertEquals(emptyList<Any>(), emptyList<Int>().runs())
+    }
+
+    /** Real YouTube 19.17.42: four buttons, and a line over the bar where the button's own area starts. */
+    @Test fun `the line over YouTube's bar goes on where Shorts was`() {
+        val shorts = Bounds(270, 2211, 540, 2337)
+        for ((line, bar) in listOf(0xFFE1E1E1.toInt() to white, 0xFF2B2B2B.toInt() to 0xFF0F0F0F.toInt())) {
+            val rows = barBeside(shorts, window, listOf(shorts)) { x, y ->
+                if (x % 270 in 99 until 171 && y in 2230 until 2310) icon else if (y in 2211..2213) line else bar
+            }
+            assertEquals(List(3) { line } + List(123) { bar }, rows)
+        }
+    }
+
+    @Test fun `where a line differs on both sides the app's own one stays visible`() {
+        val rows = seen { x, y -> if (y >= 2203) white else if (x < 324) line else icon }
+        assertEquals(List(3) { 0 } + List(141) { white }, rows)
     }
 }

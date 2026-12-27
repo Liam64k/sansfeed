@@ -34,8 +34,8 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
     }
 
     /** Changes what is seen and read out, in the open window. */
-    fun paint(face: Face, description: String) {
-        view.face = face
+    fun paint(face: Face, description: String, fades: Boolean) {
+        view.show(face, fades)
         view.contentDescription = description
     }
 
@@ -66,15 +66,16 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
 
     companion object {
         /**
-         * Takes the touches inside it and nothing else. Translucent even for a flat colour: another
+         * Takes the touches inside it and nothing else, or none if it isn't [touchable]. Translucent even for a flat colour: another
          * format would make Android replace the surface, which flickers, when a cover becomes invisible.
          */
-        fun params(): LayoutParams =
+        fun params(touchable: Boolean = true): LayoutParams =
             LayoutParams(
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    if (touchable) 0 else LayoutParams.FLAG_NOT_TOUCHABLE,
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 title = "Dimmer"
