@@ -68,17 +68,23 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
 
 /**
  * What a button gets before any picture came: the shade of the page, in the apps whose bar mostly has it. The rows at the very top
- * stay see-through, so that a line over the bar isn't broken. Not for Instagram in the dark: its floating bar is lighter than the page,
- * and a button alone doesn't tell which kind of bar it is on.
+ * stay see-through, so that a line over the bar isn't broken. In the dark Instagram's bar is lighter than the page: #17191C
+ * was measured in 456.1, whose bar [fills] the width. The shade of the floating one isn't known.
  */
-internal fun firstBar(at: Place, page: Int, height: Int): List<Int>? {
-    val isLikely = when (at.app) {
-        SocialApp.INSTAGRAM -> !page.isDark()
-        SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS -> true
-        else -> false
+internal fun firstBar(at: Place, page: Int, height: Int, fills: Boolean = false): List<Int>? {
+    val shade = when (at.app) {
+        SocialApp.INSTAGRAM -> if (!page.isDark()) page else INSTAGRAM_DARK_BAR.takeIf { fills }
+        SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS -> page
+        else -> null
     }
-    return if (isLikely) List(height) { row -> if (row < height / LINE_SHARE) 0 else page } else null
+    return shade?.let { List(height) { row -> if (row < height / LINE_SHARE) 0 else it } }
 }
+
+/** Instagram's five buttons share the whole width of a bar that doesn't float. On a floating one each is a ninth narrower. */
+internal fun fillsWidth(button: Bounds, window: Bounds): Boolean = abs(button.width * INSTAGRAM_BUTTONS - window.width) <= window.width / 50
+
+private const val INSTAGRAM_BUTTONS = 5
+private const val INSTAGRAM_DARK_BAR = 0xFF17191C.toInt()
 
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {

@@ -39,7 +39,7 @@ class RandomUseTest {
             covers += h.cover.log.size
             homes += h.phone.homes
         }
-        println("RANDOM $backs times Back, $taps taps, $homes times the phone's home, $covers changes of covers")
+        println("RANDOM seeds ${given?.joinToString("-") ?: "0-299"}: $backs times Back, $taps taps, $homes times the phone's home, $covers changes of covers")
         failed.forEach { println("RANDOM $it") }
         assertTrue("$failed", failed.isEmpty())
         assertTrue("It must really do something: $backs, $taps, $homes, $covers", backs > 100 && taps > 100 && homes > 50 && covers > 500)

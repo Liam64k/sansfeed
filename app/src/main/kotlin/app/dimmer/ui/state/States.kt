@@ -65,8 +65,14 @@ enum class HomeNotice {
 data class HomeState(val notice: HomeNotice?, val allApps: String?, val apps: List<AppLine>, val canAdd: Boolean)
 
 sealed interface PartKey {
-    data class One(val section: Section) : PartKey
-    data class Group(val group: SectionGroup) : PartKey
+    val kind: SectionKind
+
+    data class One(val section: Section) : PartKey {
+        override val kind get() = section.kind
+    }
+    data class Group(val group: SectionGroup) : PartKey {
+        override val kind get() = group.kind
+    }
 }
 
 /** A page of an app with Allow or Block, or a switch. [inEveryApp] is false while an app on this page has no such part. */

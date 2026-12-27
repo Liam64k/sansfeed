@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.DimmerSettings
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.model.ThemeMode
 import app.dimmer.core.model.Weekday
@@ -120,6 +121,11 @@ fun shots(s: Samples): List<Shot> {
         Shot("app-snapchat-all-sections") { RulesScreen(s.app(SocialApp.SNAPCHAT, rules = s.laterSupport), emptyList(), {}, {}, {}, {}) },
         Shot("app-schedule-notes") { ScheduledPage(s) },
         Shot("app-schedule-notes-bottom", bottom) { ScheduledPage(s) },
+        Shot("app-button-visible") {
+            val hides = s.settings.apps.getValue(SocialApp.INSTAGRAM).let { it.copy(sections = it.sections + (Section.INSTAGRAM_REELS_BUTTON to SectionMode.BLOCK)) }
+            val settings = s.settings.copy(apps = mapOf(SocialApp.INSTAGRAM to hides), schedules = emptyList(), pictureConsent = false)
+            RulesScreen(appState(SocialApp.INSTAGRAM, settings, s.phone, s.support)!!, emptyList(), {}, {}, {}, {})
+        },
         Shot("app-no-parts") { RulesScreen(s.app(SocialApp.THREADS, rules = nothing), emptyList(), {}, {}, {}, {}) },
         Shot("app-x") { Rules(s, SocialApp.X) },
         Shot("app-narrow") { Box(Modifier.width(200.dp)) { Rules(s, SocialApp.INSTAGRAM) } },
