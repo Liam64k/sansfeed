@@ -92,6 +92,7 @@ internal class Sim(
     fun fail(rule: String, what: String) { broken += Broken(rule, now, what); say("!!! $rule: $what") }
 
     val scheduler = TestCoroutineScheduler()
+    private val hang = Hang { scheduler.currentTime }
     val now get() = scheduler.currentTime
     private val problems = mutableListOf<Throwable>()
     private val dispatcher = StandardTestDispatcher(scheduler)
@@ -566,13 +567,13 @@ internal class Sim(
         }
     }
     val cover = Cover()
-    class Clock(private val scheduler: TestCoroutineScheduler) : SessionClock {
+    class Clock(private val scheduler: TestCoroutineScheduler, private val hang: Hang) : SessionClock {
         var offset = LocalDateTime.parse("2026-03-10T12:00").atZone(ZoneId.of("Europe/London")).toInstant().toEpochMilli() - 10_000_000L
-        override fun elapsed() = 10_000_000L + scheduler.currentTime
+        override fun elapsed(): Long { hang.step(); return 10_000_000L + scheduler.currentTime }
         override fun wall() = elapsed() + offset
         override fun zone(): ZoneId = ZoneId.of("Europe/London")
     }
-    val clock = Clock(scheduler)
+    val clock = Clock(scheduler, hang)
     val settings = MutableStateFlow(DimmerSettings(settings, accessibilityConsent = true))
     private val graph = object : AppGraph {
         override val settings = object : SettingsStore {
@@ -744,6 +745,7 @@ internal class Sim(
         do {
             scheduler.advanceTimeBy(minOf(step, end - now)); scheduler.runCurrent()
             if (problems.isNotEmpty()) throw AssertionError("Error in the session\n" + trace.takeLast(30).joinToString("\n"), problems.first())
+            hang.check()
             check()
         } while (now < end)
     }

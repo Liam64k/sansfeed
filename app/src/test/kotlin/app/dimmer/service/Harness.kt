@@ -103,6 +103,7 @@ internal class Harness(
     val zone: ZoneId = ZoneId.of("Europe/London"),
 ) {
     val scheduler = TestCoroutineScheduler()
+    private val hang = Hang { scheduler.currentTime }
     private val problems = mutableListOf<Throwable>()
     private val dispatcher = StandardTestDispatcher(scheduler)
     private fun newScope() = CoroutineScope(dispatcher + SupervisorJob() + CoroutineExceptionHandler { _, e -> problems += e })
@@ -171,7 +172,7 @@ internal class Harness(
     inner class Clock : SessionClock {
         var zoneNow = zone
         var wallOffset = LocalDateTime.parse(this@Harness.startAt).atZone(zone).toInstant().toEpochMilli() - BOOTED
-        override fun elapsed() = BOOTED + scheduler.currentTime
+        override fun elapsed(): Long { hang.step(); return BOOTED + scheduler.currentTime }
         override fun wall() = elapsed() + wallOffset
         override fun zone() = zoneNow
     }
@@ -493,6 +494,7 @@ internal class Harness(
         scheduler.advanceTimeBy(millis)
         scheduler.runCurrent()
         assertEquals("Errors in the session", emptyList<Throwable>(), problems)
+        hang.check()
     }
 
     /** Passes time in steps while the app keeps reporting changes, as a playing video does. */
