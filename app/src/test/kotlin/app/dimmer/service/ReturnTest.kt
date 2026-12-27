@@ -61,6 +61,47 @@ class ReturnTest {
         assertEquals(feed, h.cover.sections)
     }
 
+    /** The empty feed with a video under the cover, which is read only every 2 s, left [after] ms later. */
+    private fun leftVideo(after: Long, last: Harness.() -> Unit = {}): Harness = Harness(blocked(INSTAGRAM_FEED)).apply {
+        val video = Bounds(0, 700, 1080, 1700)
+        phone.sections = listOf(FEED)
+        start(); open()
+        repeat(120) { session.onContent(INSTAGRAM) { video }; pass(100) }
+        repeat((after / 100).toInt()) { session.onContent(INSTAGRAM) { video }; pass(100) }
+        last()
+        windows(app(LAUNCHER)); letReaderGo(); pass(5_000)
+        assertTrue(cover.areas.isEmpty())
+        cover.log.clear()
+    }
+
+    @Test fun `also with a video under the cover, whenever it is left`() {
+        val open = (0L..2_000L step 100).filter { after -> leftVideo(after).run { back(); cover.sections != feed } }
+        assertEquals("left that many ms later", emptyList<Long>(), open)
+    }
+
+    @Test fun `and a chat goes with the first read there too`() {
+        for (after in 0L..2_000L step 100) {
+            val h = leftVideo(after)
+            h.phone.sections = emptyList()
+            h.back(); h.pass(110)
+            assertTrue("left $after ms later", h.cover.areas.isEmpty())
+        }
+    }
+
+    @Test fun `nothing is empty at first when another page may have opened over the video`() {
+        // Right after a read it still counts, as on every page.
+        val ways = mapOf<String, Harness.() -> Unit>(
+            "the page changed" to { phone.readable = false; session.onContent(INSTAGRAM) { SCREEN }; pass(600) },
+            "the app hasn't said where" to { holdReader(); session.onContent(INSTAGRAM) { SCREEN }; pass(600) },
+        )
+        for ((what, last) in ways) {
+            val h = leftVideo(0, last)
+            h.phone.readable = true
+            h.back()
+            assertTrue(what, h.cover.areas.isEmpty())
+        }
+    }
+
     @Test fun `when a chat is open instead, it goes with the first read`() {
         val h = left()
         h.phone.sections = emptyList()
