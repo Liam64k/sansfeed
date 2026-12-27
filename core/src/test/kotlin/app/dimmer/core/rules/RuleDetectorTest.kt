@@ -64,6 +64,19 @@ class RuleDetectorTest {
         assertEquals(1, detect("$both,$one,$one", sample).size)
     }
 
+    @Test fun `a page from a chat says so and never names the Home button`() {
+        fun found(chat: String, screen: ScreenSnapshot = sample) = RuleDetector(RuleSet.parse(
+            """{"apps":[{"app":"instagram","home":{"ids":["home"]},"sections":[{"section":"instagram_reels","evidence":["test"],"fromChat":$chat,
+            "rules":[{"escape":"GO_BACK","all":[{"ids":["first"]}],"region":{"of":{"ids":["main_list"]}}}]}]}]}""",
+        )).detect(screen).single()
+        val withHome = sample.copy(root = node(null, PHONE, sample.root, node("home", Bounds(0, 2200, 216, 2337), clickable = true)))
+        assertEquals(true, found("""[{"ids":["gone"]},{"ids":["second"]}]""", withHome).fromChat)
+        assertNull(found("""[{"ids":["second"]}]""", withHome).tap)
+        assertEquals(false, found("""[{"ids":["gone"]}]""", withHome).fromChat)
+        assertEquals("home", found("""[{"ids":["gone"]}]""", withHome).tap?.viewId)
+        assertEquals("only what is on screen counts", false, found("[]").fromChat)
+    }
+
     @Test fun `unless stops a match and needs a complete screen`() {
         val rule = """{"escape":"GO_BACK","all":[{"ids":["first"]}],"unless":[{"ids":["second"]}]}"""
         val without = screen(INSTAGRAM, list.copy(children = list.children.take(1)))

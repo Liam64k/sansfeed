@@ -77,6 +77,10 @@ enum class TapStep {
  * [tap] is what to press when [escape] is TAP, or the app's own Home button when it is GO_BACK. Null when that isn't on screen.
  * [barsHidden] is true when a page to cover has scrolled all of the app's bars away. Covering it then leaves no way out,
  * as the cover takes the scrolling that brings them back.
+ * [fromChat] is true when a page to go back from shows that it was opened in a chat. Back leads to that chat, so [tap] is null.
+ * [spares] is the section that a row at the top of a feed belongs to, such as Stories. [region] then starts under that row
+ * and [whole] includes it, for when that section is blocked too. The two are equal while the row isn't there.
+ * [tiles] are the pictures of a grid inside [region], on screen like it. All of [region] is covered, with or without them.
  */
 data class Detection(
     val section: Section,
@@ -84,6 +88,10 @@ data class Detection(
     val region: Bounds? = null,
     val tap: TapTarget? = null,
     val barsHidden: Boolean = false,
+    val fromChat: Boolean = false,
+    val tiles: List<Bounds> = emptyList(),
+    val spares: Section? = null,
+    val whole: Bounds? = null,
 )
 
 /**

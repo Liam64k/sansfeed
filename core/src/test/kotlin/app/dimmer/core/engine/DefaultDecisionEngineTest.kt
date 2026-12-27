@@ -77,6 +77,24 @@ class DefaultDecisionEngineTest {
         ).action,
     )
 
+    @Test fun `the row that a feed spares goes when its own section is blocked`() {
+        val under = page.copy(top = 400)
+        for (found in listOf(cover(INSTAGRAM_FEED, under), cover(INSTAGRAM_FEED, null)).map { it.copy(whole = page, spares = INSTAGRAM_STORIES) }) {
+            assertAction(found.region?.let { covered(INSTAGRAM_FEED to it) } ?: Action.None, blocking(INSTAGRAM_FEED), found)
+            assertAction(covered(INSTAGRAM_FEED to page), blocking(INSTAGRAM_FEED, INSTAGRAM_STORIES), found)
+            assertAction(Action.None, blocking(INSTAGRAM_STORIES), found)
+        }
+        val suggested = tap(INSTAGRAM_SUGGESTED, region = under).copy(whole = page, spares = INSTAGRAM_STORIES)
+        assertAction(Action.Tap(INSTAGRAM_SUGGESTED, following, under), blocking(INSTAGRAM_SUGGESTED), suggested)
+        assertAction(Action.Tap(INSTAGRAM_SUGGESTED, following, page), blocking(INSTAGRAM_SUGGESTED, INSTAGRAM_STORIES), suggested)
+    }
+
+    @Test fun `the tiles of a grid come along with its cover`() {
+        val tiles = listOf(Bounds(0, 100, 358, 458), Bounds(361, 100, 719, 458))
+        assertAction(Action.Cover(listOf(CoverArea(INSTAGRAM_EXPLORE, page, tiles = tiles))),
+            blocking(INSTAGRAM_EXPLORE), cover(INSTAGRAM_EXPLORE).copy(tiles = tiles))
+    }
+
     @Test fun `nothing happens when there is no area to cover`() {
         assertAction(Action.None, blocking(INSTAGRAM_FEED), cover(INSTAGRAM_FEED, null))
         assertAction(Action.None, blocking(INSTAGRAM_FEED), cover(INSTAGRAM_FEED, empty))
