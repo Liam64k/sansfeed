@@ -324,9 +324,10 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
-                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
+                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
               ],
               "unless": [
+                {"ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"]},
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 {
                   "ids": [
@@ -338,8 +339,7 @@
                     "clips_viewer_view_pager",
                     "reel_viewer_root"
                   ]
-                },
-                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
+                }
               ],
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -350,6 +350,41 @@
                   "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
                 },
                 "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["main_feed_action_bar"], "maxBottom": 0.35 },
+                { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "unless": [
+                {"ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"]},
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root",
+                    "camera_preview",
+                    "cam_dest_story"
+                  ]
+                },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["main_feed_action_bar"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar"]}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                }
               }
             }
           ]

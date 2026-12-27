@@ -42,11 +42,42 @@ class HiddenButtonTest {
     }
 
     @Test fun `it stays through a tap`() {
-        val h = Harness(hidden(INSTAGRAM_SUGGESTED)).openWithButton()
-        h.phone.switchesWhenTapped(to = listOf(REELS_BUTTON))
-        h.show(SUGGESTED, REELS_BUTTON); h.play(5_000)
-        assertEquals(1, h.phone.taps)
-        assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+        for (takes in listOf(0L, 700L, 1_570L)) for (settings in listOf(hidden(INSTAGRAM_SUGGESTED), blocked(INSTAGRAM_REELS, INSTAGRAM_SUGGESTED))) {
+            val h = Harness(settings).openWithButton()
+            h.phone.readTakes = takes
+            h.phone.switchesWhenTapped(to = listOf(REELS_BUTTON))
+            h.watchButton { h.show(SUGGESTED, REELS_BUTTON); h.play(10_000) }
+            assertEquals(1, h.phone.taps)
+            assertEquals(button, h.cover.sections)
+        }
+    }
+
+    @Test fun `it stays while the menu of the feeds is used, and when that fails`() {
+        val titled = SUGGESTED.copy(tap = MENU)
+        for (takes in listOf(0L, 700L, 1_570L)) for (row in listOf(FOLLOWING_ROW, null)) {
+            val h = Harness(hidden(INSTAGRAM_SUGGESTED)).openWithButton()
+            h.phone.readTakes = takes
+            fun window(open: Boolean, vararg found: app.dimmer.core.screen.Detection) {
+                h.phone.sections = found.toList()
+                h.phone.windowClass = if (open) null else "MainActivity"
+                h.phone.windows = if (open) listOf(app(INSTAGRAM, Bounds(300, 190, 780, 500), layer = 2, id = 77), app(INSTAGRAM, focused = false)) else listOf(app(INSTAGRAM))
+                h.session.onWindows()
+            }
+            h.phone.onTap = { if (it == MENU) window(true, SUGGESTED.copy(region = null, tap = row)) else window(false, REELS_BUTTON) }
+            h.phone.onBack = { window(false, titled, REELS_BUTTON) }
+            h.watchButton { h.show(titled, REELS_BUTTON); h.play(15_000) }
+            assertEquals("$takes, $row", if (row != null) button else button + INSTAGRAM_SUGGESTED, h.cover.sections)
+        }
+    }
+
+    /** During [what] the area over the button is never taken away or moved, not even for a moment. */
+    private fun Harness.watchButton(what: () -> Unit) {
+        cover.asked.clear()
+        what()
+        assertTrue(cover.asked.isNotEmpty())
+        cover.asked.forEachIndexed { i, areas ->
+            assertEquals("$i of ${cover.asked.size}: ${cover.log}", REELS_BUTTON.region, areas.singleOrNull { it.section == INSTAGRAM_REELS_BUTTON }?.region)
+        }
     }
 
     @Test fun `it stays next to the cover of a page, also when taps didn't help`() {
