@@ -84,15 +84,16 @@ class ReplicaActivity : Activity(), ReplicaHost {
         super.onDestroy()
     }
 
-    private fun make(page: Page) = ReplicaView(this, journey, page, nextBase(), screen, dark, this, font)
+    private fun make(page: Page) = ReplicaView(this, journey, page, nextBase(), screen, dark, this, font, intent.getStringExtra("tabs") == "late")
 
     @Suppress("DEPRECATION")
     private fun show() {
         val page = journey.page(stack.last())
-        view = make(page)
+        val isNew = !::view.isInitialized
+        if (isNew) view = make(page) else view.open(page, nextBase())
         window.decorView.systemUiVisibility = if (dark || page.isDark) 0
             else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        setContentView(view)
+        if (isNew) setContentView(view)
         opened(page.name)
     }
 

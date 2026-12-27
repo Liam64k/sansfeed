@@ -35,12 +35,16 @@ internal interface ReplicaHost {
  */
 @SuppressLint("ViewConstructor")
 internal class ReplicaView(
-    context: Context, private val journey: Journey, val page: Page, private val base: Int,
+    context: Context, private val journey: Journey, first: Page, private var base: Int,
     private val screen: Rect, private val dark: Boolean, private val host: ReplicaHost, font: Typeface,
+    /** A tab that was pressed is told as it was before the press, not as selected. */
+    private val tabsLate: Boolean,
 ) : View(context) {
     private fun load(name: String) = Capture.load(context, journey.app, name, screen.width(), screen.height())
-    private val rest = load(page.capture)
-    private val upwards = page.upwards?.let(::load)
+    var page = first
+        private set
+    private var rest = load(page.capture)
+    private var upwards = page.upwards?.let(::load)
     val window: Rect get() = rest.window
 
     private var goingUp = false
@@ -58,26 +62,60 @@ internal class ReplicaView(
     private var byKey = emptyMap<Int, Placed>()
 
     private val painter = Painter(resources.displayMetrics.density, font)
-    private val background = if (page.isDark) Color.BLACK else journey.background(dark)
-    private val ink = if (page.isDark || dark) Color.WHITE else Color.BLACK
+    private val background get() = if (page.isDark) Color.BLACK else journey.background(dark)
+    private val ink get() = if (page.isDark || dark) Color.WHITE else Color.BLACK
     private val marker = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4 * resources.displayMetrics.density }
     private var mark: Pair<PointF, Int>? = null
 
     private val manager = context.getSystemService(AccessibilityManager::class.java)
     private val scroller = OverScroller(context)
 
+    /** A playing video keeps reporting changes, such as its progress. */
+    private val playing = object : Runnable {
+        override fun run() {
+            pageKey("clips_viewer_view_pager")?.let(::reportChange) ?: reportChange(HOST_VIEW_ID)
+            postDelayed(this, 500)
+        }
+    }
+
     init {
         isFocusable = true
         isFocusableInTouchMode = page.hasKeyboard
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         place()
-        // A playing video keeps reporting changes, such as its progress.
-        if (page.plays) postDelayed(object : Runnable {
-            override fun run() {
-                pageKey("clips_viewer_view_pager")?.let(::reportChange) ?: reportChange(HOST_VIEW_ID)
-                postDelayed(this, 500)
-            }
-        }, 500)
+        playOn()
+    }
+
+    private fun playOn() {
+        removeCallbacks(playing)
+        if (page.plays) postDelayed(playing, 500)
+    }
+
+    /** Another page in the same view, because the app's tab bar stays as well and Dimmer may still ask for a pressed tab. */
+    fun open(next: Page, nextBase: Int) {
+        val hadKeyboard = page.hasKeyboard
+        scroller.forceFinished(true)
+        page = next
+        base = nextBase
+        rest = load(next.capture)
+        upwards = next.upwards?.let(::load)
+        lists.clear()
+        sideways.clear()
+        goingUp = false
+        offset = 0
+        video = 0
+        slide = 0f
+        mark = null
+        flung = null
+        drawn = false
+        isFocusableInTouchMode = next.hasKeyboard
+        place()
+        requestLayout()
+        playOn()
+        if (hadKeyboard) context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+        if (hasWindowFocus()) showKeyboard()
+        reportChange(HOST_VIEW_ID)
+        settleSoon()
     }
 
     // Places
@@ -211,7 +249,7 @@ internal class ReplicaView(
         override fun onFling(first: MotionEvent?, now: MotionEvent, vx: Float, vy: Float): Boolean {
             val moved = row
             flung = moved
-            if (moved == null && !decided && vx < -1_000 && page.aside != null) host.follow(page.aside)
+            if (moved == null && !decided && vx < -1_000 && page.aside != null) host.follow(page.aside!!)
             else if (moved != null) {
                 scroller.fling(sideways[moved] ?: 0, 0, -vx.toInt(), 0, 0, 20_000, 0, 0)
                 postInvalidateOnAnimation()
@@ -243,8 +281,19 @@ internal class ReplicaView(
         postDelayed({ mark = null; invalidate() }, 900)
         val link = item?.shape?.let(page::link)
         host.note("$by on ${item?.shape?.run { id ?: label ?: kind } ?: "nothing"}${link?.let { ", opens $it" }.orEmpty()}")
+        val before = base
         if (link != null) host.follow(link)
+        if (item == null || journey.isSilent || !(item.shape.clickable || item.shape.id?.endsWith("_tab") == true)) return
+        // Tabs are the same elements on the next page.
+        pressed = if (base == before) null else item.key to
+            if (tabsLate) item else placed.firstOrNull { it.visible && it.shape.id == item.shape.id && it.full == item.full }
+        // As Android does it: after the app has done what the press is for.
+        send(AccessibilityEvent.TYPE_VIEW_CLICKED, item.key, item.shape.type) {}
     }
+
+    /** The number of the element that was pressed last, and what it is on the page that this opened. */
+    private var pressed: Pair<Int, Placed?>? = null
+    private fun find(key: Int) = byKey[key] ?: pressed?.takeIf { it.first == key }?.second
 
     private fun moveRow(row: Shape, to: Int) {
         val by = to.coerceAtLeast(0) - (sideways[row] ?: 0)
@@ -270,7 +319,7 @@ internal class ReplicaView(
 
     /** From one video to the next. */
     private fun swipeOn() {
-        if (page.next != null) return host.follow(page.next)
+        page.next?.let { return host.follow(it) }
         if (!page.plays) return
         video++
         val start = SystemClock.uptimeMillis()
@@ -325,11 +374,11 @@ internal class ReplicaView(
     }
 
     @Suppress("DEPRECATION")
-    private fun send(type: Int, key: Int, fill: AccessibilityEvent.() -> Unit) {
+    private fun send(type: Int, key: Int, name: String = (byKey[key]?.shape ?: capture.root).type, fill: AccessibilityEvent.() -> Unit) {
         if (!manager.isEnabled || !isAttachedToWindow) return
         val event = AccessibilityEvent.obtain(type)
         event.packageName = context.packageName
-        event.className = (byKey[key]?.shape ?: capture.root).type
+        event.className = name
         event.setSource(this, key)
         event.fill()
         parent?.requestSendAccessibilityEvent(this, event)
@@ -358,7 +407,7 @@ internal class ReplicaView(
         @Suppress("DEPRECATION")
         override fun createAccessibilityNodeInfo(key: Int): AccessibilityNodeInfo? {
             noteRead()
-            val item = if (key == HOST_VIEW_ID) placed.first() else byKey[key] ?: return null
+            val item = if (key == HOST_VIEW_ID) placed.first() else find(key) ?: return null
             val host = item === placed.first()
             val view = this@ReplicaView
             val info = if (host) AccessibilityNodeInfo.obtain(view) else AccessibilityNodeInfo.obtain(view, key)
@@ -395,7 +444,7 @@ internal class ReplicaView(
         }
 
         override fun performAction(key: Int, action: Int, arguments: Bundle?): Boolean {
-            val item = byKey[key] ?: return false
+            val item = find(key) ?: return false
             return when (action) {
                 AccessibilityNodeInfo.ACTION_CLICK -> item.shape.clickable.also {
                     // After the answer, as a real view does it.
@@ -425,10 +474,13 @@ internal class ReplicaView(
 
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
-        if (focused && page.hasKeyboard) {
-            requestFocus()
-            postDelayed({ context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0) }, 100)
-        }
+        if (focused) showKeyboard()
+    }
+
+    private fun showKeyboard() {
+        if (!page.hasKeyboard) return
+        requestFocus()
+        postDelayed({ context.getSystemService(InputMethodManager::class.java)?.showSoftInput(this, 0) }, 100)
     }
 
     /** Where to touch for each name, for tools/replica.sh. */

@@ -1,5 +1,5 @@
 {
-  "package": "com.twitter.android", "bare": true, "light": "#ffffff", "dark": "#030303", "start": "feed",
+  "package": "com.twitter.android", "bare": true, "silent": true, "light": "#ffffff", "dark": "#030303", "start": "feed",
   "links": { "=Home": "feed", "=Chat": "inbox", "=Back": "back" },
   "pages": {
     "feed": {

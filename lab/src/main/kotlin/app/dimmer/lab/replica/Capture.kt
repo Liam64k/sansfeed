@@ -58,7 +58,6 @@ internal class Page(val name: String, private val json: JSONObject, private val 
     private fun names(key: String): List<String> = json.optJSONArray(key)?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty()
 
     val capture: String = json.optString("capture", name)
-    /** Shown first, for so many milliseconds. */
     /** Shown instead while scrolling up, where the app brings its bars back over the feed. */
     val upwards: String? = json.optString("upwards").ifEmpty { null }
     /** A main page of the app: Back leads to the first one. */
@@ -105,6 +104,8 @@ internal class Journey(context: Context, val app: String, val name: String) {
     val packageName: String = json.getString("package")
     /** The app gives its names without a package, as Compose does. */
     val bareNames = json.optBoolean("bare")
+    /** The app doesn't tell when something was pressed, as Compose doesn't. */
+    val isSilent = json.optBoolean("silent")
     fun background(dark: Boolean) = android.graphics.Color.parseColor(json.getString(if (dark) "dark" else "light"))
     fun page(name: String) = Page(name, json.getJSONObject("pages").optJSONObject(name) ?: JSONObject(), json)
 }
