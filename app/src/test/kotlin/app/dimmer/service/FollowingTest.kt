@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
+import app.dimmer.core.model.Section.INSTAGRAM_STORIES
 import app.dimmer.core.model.Section.INSTAGRAM_SUGGESTED
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
@@ -18,6 +19,12 @@ class FollowingTest {
     private val untitled = SUGGESTED.copy(escape = Escape.COVER, tap = null)
     private val menuOpen = SUGGESTED.copy(region = null, tap = FOLLOWING_ROW)
     private val menuBounds = Bounds(300, 190, 780, 500)
+
+    private val SWITCH = listOf(SUGGESTED.region!!, Bounds(252, 100, 828, 200))
+    /** With a stories row that is spared. */
+    private val withStories = titled.copy(region = Bounds(0, 500, 1080, 2200), whole = Bounds(0, 200, 1080, 2200), spares = INSTAGRAM_STORIES)
+    private val belowStories = listOf(withStories.region!!)
+    private val regions: Harness.() -> List<Bounds> = { cover.areas.map { it.region } }
 
     private fun Harness.menu(vararg sections: Detection) {
         phone.sections = sections.toList()
@@ -57,7 +64,7 @@ class FollowingTest {
         h.open(); h.play(10_000)
         assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
         assertEquals("Empty once, until the other feed is there", listOf(setOf(INSTAGRAM_SUGGESTED), emptySet()), h.cover.log)
-        assertEquals("Never above the feed", listOf(SUGGESTED.region!!), underMenu)
+        assertEquals("Down to the tabs, and above the feed only where the menu opens", SWITCH, underMenu)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.last() <= 600)
     }
 
@@ -105,6 +112,62 @@ class FollowingTest {
         }
         h.play(3_000)
         assertEquals(emptyList<Any>(), h.cover.log)
+    }
+
+    private fun withStories(opens: () -> Detection?) = instagram().apply {
+        phone.sections = listOf(withStories)
+        phone.onTap = { if (it == MENU) menu(menuOpen) else main(*listOfNotNull(opens()).toTypedArray()) }
+        phone.onBack = { main(withStories) }
+    }
+
+    @Test fun `the stories are empty only during the switch, and come back when it fails`() {
+        val h = withStories { withStories }
+        val seen = mutableListOf<List<Bounds>>()
+        val tap = h.phone.onTap
+        h.phone.onTap = { tap(it); seen += h.regions() }
+        h.open(); h.play(4_100)
+        assertTrue("$seen", seen.isNotEmpty() && seen.first() == SWITCH)
+        repeat(100) { h.play(50); assertEquals("After ${h.now()} ms", belowStories, h.regions()) }
+        assertTrue("${h.phone.tapsTried}", h.phone.tapsTried.size <= 3)
+    }
+
+    @Test fun `a menu that never comes gives the stories back`() {
+        val h = withStories { withStories }
+        h.phone.onTap = {}
+        h.open(); h.play(4_500)
+        assertEquals(belowStories, h.regions())
+    }
+
+    @Test fun `back from Following, the stories are never empty`() {
+        val h = withStories { null }
+        h.open(); h.play(5_000)
+        val presses = h.phone.tapsTried.size
+        h.main(withStories)
+        repeat(100) { h.play(50); assertTrue("After ${h.now()} ms: ${h.regions()}", h.regions().all { it.top >= 500 }) }
+        assertEquals(belowStories, h.regions())
+        assertEquals(presses, h.phone.tapsTried.size)
+    }
+
+    @Test fun `a tap of the user ends the switch at once, and nothing is pressed after it`() {
+        for (place in listOf(Bounds(900, 100, 1080, 200), Bounds(0, 200, 200, 480), Bounds(432, 2211, 648, 2337))) tapsDuringSwitch(place)
+    }
+
+    private fun tapsDuringSwitch(place: Bounds) {
+        val h = withStories { null }
+        h.phone.onTap = {}
+        h.open()
+        var waited = 0
+        while (h.phone.tapsTried.isEmpty() && waited++ < 60) h.play(50)
+        h.play(600)
+        assertEquals("Still switching", SWITCH, h.regions())
+        val presses = h.phone.tapsTried.size
+        h.session.onTap(INSTAGRAM) { Tapped(place, isOpen = false) }
+        // Whoever taps a tab leaves the feed, and its row goes with it.
+        val top = if (place.top > 2200) 200 else 500
+        assertTrue("$place: ${h.regions()}", h.regions().all { it.top >= top })
+        h.play(10_000)
+        assertEquals(presses, h.phone.tapsTried.size)
+        assertEquals(belowStories, h.regions())
     }
 
     @Test fun `whoever leaves is never held up, although it begins like a menu`() {

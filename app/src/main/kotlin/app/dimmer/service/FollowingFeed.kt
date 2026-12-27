@@ -24,6 +24,8 @@ internal class FollowingFeed {
     /** Something was pressed that leads to the other feed. */
     private var led = false
     private var absences = 0
+    /** When the switch through a menu began. */
+    private var switchingSince: Long? = null
 
     /** Nothing more is pressed until the app is opened again. */
     var done = false
@@ -51,6 +53,7 @@ internal class FollowingFeed {
         misses = 0
         led = false
         absences = 0
+        switchingSince = null
         done = false
         // What was seen then is no proof now.
         isFollowed = false
@@ -96,6 +99,11 @@ internal class FollowingFeed {
         absences = 0
     }
 
+    /** Whether the page is still about to be left through a menu, which nobody is to see. */
+    fun isSwitching(now: Long): Boolean = !done && now < (switchingSince ?: now.also { switchingSince = it }) + SWITCH_MILLIS
+
+    fun switchEndsIn(now: Long): Long? = switchingSince?.takeIf { !done }?.let { it + SWITCH_MILLIS - now }
+
     /** [surely] it wasn't there any more or the app wouldn't take it. Else something came between. */
     fun missed(surely: Boolean = true) { misses += if (surely) 2 else 1 }
 
@@ -103,6 +111,8 @@ internal class FollowingFeed {
 
     companion object {
         const val MOST_PRESSES = 2
+        /** A switch that takes longer than this gives the rest of the page back. */
+        const val SWITCH_MILLIS = 4_000L
         const val MOST_MISSES = 6
         private const val SURELY_AWAY = 2
         /** Whoever returns later than this opens the app anew. */
