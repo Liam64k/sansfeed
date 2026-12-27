@@ -73,7 +73,7 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, X seed 70 and Facebook seed 76. Android's copy misses one page, soon after another one was read.
-    @Test fun `FAILS a page that Android has no new copy of is still left soon`() {
+    @Test fun `a page that Android has no new copy of is still left soon`() {
         val took = listOf(60L, 250, 700, 1_100).flatMap { read -> listOf(null, 200L).flatMap { video -> listOf(300L, 1_000, 2_000, 4_000).map { gap ->
             val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
             sim.videoEvery = video
@@ -122,6 +122,21 @@ class LongUseFindingsTest {
         } } }
         took.forEach { println("SIM leave, reads ${it.first}, ${it.second}: ${it.third} ms") }
         assertTrue("$took", took.all { it.third <= (if (it.second.startsWith("with")) 4_500 else 3_500) + 4 * it.first })
+    }
+
+    // PromisesTest: the cover of the feed is still there after a tap on Messages, and takes the touches.
+    @Test fun `the cover of a feed goes soon after a tap on messages`() {
+        val took = listOf(60L, 250, 400, 700, 1_100, 1_570).map { read ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_FEED, read)
+            sim.open(0); sim.pass(12_000)
+            sim.tapTab(Kind.INBOX)
+            val opened = sim.now
+            while (sim.cover.areas.isNotEmpty() && sim.now < opened + 30_000) sim.pass(25)
+            sim.stop()
+            read to sim.now - opened
+        }
+        took.forEach { println("SIM messages, reads ${it.first}: free after ${it.second} ms") }
+        assertTrue("$took", took.all { it.second <= 1_000 })
     }
 
     // LongUseTest, Reddit seed 2. Back worked, but the video is open again before a read has seen the page below it.

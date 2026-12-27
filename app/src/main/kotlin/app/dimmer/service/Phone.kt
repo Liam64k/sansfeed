@@ -43,6 +43,9 @@ internal interface Phone {
     fun listen(level: Listening): Boolean
 }
 
+/** What the user pressed, and whether it is a tab that is shown as the open one. */
+internal class Tapped(val area: Bounds, val isOpen: Boolean)
+
 internal sealed interface Found {
     /**
      * [press] runs on the main thread and is false if the app wouldn't take it. After it, [hasWorked] asks the app
