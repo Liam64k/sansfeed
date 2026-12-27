@@ -377,6 +377,20 @@ class InstagramRulesTest {
         assertNothing("posts of a profile", page(around, top, node("action_bar_button_back", Bounds(0, 132, 147, 279))))
     }
 
+    /** Home and Explore as in all full captures: the list lies in refreshable_container. */
+    @Test fun `home and explore are still found when a tab or the list has another name`() {
+        val home = home(279, 279, 624)
+        for (id in listOf("feed_tab", "list")) {
+            val found = home.renamed(id).detect().single { it.section == Section.INSTAGRAM_FEED }
+            assertEquals(id, row(279, 2211), found.whole)
+        }
+        assertEquals("the row is still known", row(624, 2211), home.renamed("feed_tab").detect().single { it.section == Section.INSTAGRAM_FEED }.region)
+        for (tab in listOf("search_tab", "profile_tab", "direct_tab", "clips_tab"))
+            assertNothing(tab, home.copy(root = home.root.edit { if (it.viewId == "tab_bar") tabBar(tab) else it }).renamed("feed_tab"))
+        val explore = app(node("refreshable_container", row(132, 2211), grid(Bounds(0, 279, 356, 754))), searchBar, tabBar("search_tab"))
+        assertEquals(row(279, 2211), explore.renamed("recycler_view").detect().single { it.section == Section.INSTAGRAM_EXPLORE }.region)
+    }
+
     @Test fun `explore is still found when its bar has another name`() {
         val inner = node("explore_action_bar_container", Bounds(36, 132, 1044, 238))
         val page = app(

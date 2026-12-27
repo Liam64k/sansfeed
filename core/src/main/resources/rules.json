@@ -138,14 +138,14 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
-                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
               ],
               "region": {
-                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
                 "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
                 "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
@@ -183,7 +183,7 @@
             "reels_tray_container, the stories row, is an item of list: slowth docs/view-ids.md, seen on 459.0.0.47.68. In all 45 captures of 410 to 459.1 that show it only gap_binder_group, as high as the top bar, comes before it, and the next item begins where it ends",
             "odisej 453, scrolled a little: the row is cut off at the top and main_feed_action_bar is 1 pixel high. Pulled down to refresh: no capture",
             "action_bar_container instead of main_feed_action_bar on some accounts: taktik-bot dump of 410, envoy captures",
-            "Home at rest without a tab bar: one capture of screenlimit 459.1. main_feed_action_bar shows on no page but Home and the sheets over it",
+            "Home at rest without a tab bar: one capture of screenlimit 459.1. main_feed_action_bar shows on no page but Home and the sheets over it, so the second rule also stands in for the names feed_tab and list",
             "feed_switcher instead of feed_tab on some accounts: FeurStagram and Curbox notes, no capture",
             "after a cold start no tab is selected, so only another selected tab counts against Home: LightLock 457, OffTrack 458",
             "sticky_header_list is the whole page. overlay_stories_tray_container, a second stories row, lies over it: Hush capture",
@@ -228,10 +228,10 @@
               "needsWhole": true,
               "all": [
                 { "ids": ["main_feed_action_bar"], "maxBottom": 0.35 },
-                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"]} }
+                { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
               "unless": [
-                { "ids": ["tab_bar", "feed_tab", "feed_switcher"] },
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 {
                   "ids": [
                     "profile_header_container",
@@ -250,6 +250,7 @@
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "below": [{"ids": ["main_feed_action_bar"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar"]}],
                 "spares": {
                   "section": "instagram_stories",
                   "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
