@@ -60,8 +60,38 @@ class InstagramRulesTest {
     @Test fun `home feed is empty between the top bar and the tabs`() {
         val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "tab_bar")
         assertEquals(Escape.COVER, found.escape)
-        assertEquals("the stories row is part of the feed", row(279, 2211), found.region)
-        assertEquals(found.region, assertFinds(Section.INSTAGRAM_SUGGESTED, feed(), "main_feed_action_bar", "tab_bar").region)
+        assertEquals("the stories row stays", row(624, 2211), found.region)
+        assertEquals("unless Stories is blocked too", row(279, 2211), found.whole)
+        assertEquals(Section.INSTAGRAM_STORIES, found.spares)
+    }
+
+    /** Home as in captures of 410 to 459: a gap as high as the top bar, the stories row, posts. Each part ends where the next one begins. */
+    private fun home(barBottom: Int, rowTop: Int?, rowBottom: Int, vararg over: ScreenNode): ScreenSnapshot {
+        val row = rowTop?.let { node(null, row(it, rowBottom), node("reels_tray_container", row(it, rowBottom))) }
+        val list = node("list", row(132, 2211),
+            *listOfNotNull(node("gap_binder_group", row(132, rowTop ?: 132)), row, node(null, row(rowBottom, 2211))).toTypedArray(), type = RECYCLER, scrollable = true)
+        return app(
+            node("layout_container_swipeable", row(132, 2211), node("sticky_header_list", row(132, 2211), node("refreshable_container", row(132, 2211), list)),
+                node("action_bar_LinearLayout", row(132, 279), node("main_feed_action_bar", row(132, barBottom)), *over)),
+            tabBar("feed_tab"),
+        )
+    }
+
+    @Test fun `the feed is blank from right under the stories row, wherever that is`() {
+        fun regions(page: ScreenSnapshot) = page.detect().single { it.section == Section.INSTAGRAM_FEED }.let { it.region to it.whole }
+        assertEquals("at rest", row(624, 2211) to row(279, 2211), regions(home(279, 279, 624)))
+        assertEquals("pulled down to refresh", row(900, 2211) to row(279, 2211), regions(home(279, 555, 900)))
+        assertEquals("half away, odisej 453", row(251, 2211) to row(133, 2211), regions(home(133, 132, 251)))
+        assertEquals("under the top bar", row(279, 2211) to row(279, 2211), regions(home(279, 132, 200)))
+        assertEquals("scrolled away or not loaded", row(279, 2211) to row(279, 2211), regions(home(279, null, 132)))
+    }
+
+    @Test fun `only the row at the top of the feed is spared`() {
+        fun region(page: ScreenSnapshot) = page.detect().single { it.section == Section.INSTAGRAM_FEED }.region
+        val floating = node("overlay_stories_tray_container", row(279, 624), node("reels_tray_container", row(279, 624)))
+        assertEquals("a second row over posts, Hush", row(279, 2211), region(home(279, null, 132, floating)))
+        assertEquals("posts above it", row(279, 2211), region(home(279, 1500, 1845)))
+        assertEquals("not a row", row(279, 2211), region(home(279, 279, 1300)))
     }
 
     @Test fun `scrolled feed is found without its header`() {
@@ -89,9 +119,9 @@ class InstagramRulesTest {
     }
 
     @Test fun `home is found after a cold start, when no tab is selected`() {
-        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED)) {
+        for ((section, top) in listOf(Section.INSTAGRAM_FEED to 624, Section.INSTAGRAM_SUGGESTED to 279)) {
             val page = feed(node("overlay_stories_tray_container", row(279, 624)), node("action_bar_LinearLayout", row(132, 635)), selected = "")
-            assertEquals(row(279, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
+            assertEquals(row(top, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
         }
     }
 

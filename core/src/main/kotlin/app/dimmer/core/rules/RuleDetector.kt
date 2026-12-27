@@ -24,17 +24,20 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
             val unless = if (entry.section.kind == SectionKind.BUTTON) emptyList() else app.unless
             entry.rules.firstOrNull { screen.matches(it, unless) }
                 ?.let { rule ->
-                    val region = when {
+                    val whole = when {
                         rule.region != null -> screen.region(rule.region, button = entry.section.kind == SectionKind.BUTTON)
                         // Pages that fill the screen. When Back is no way out, all of it is covered.
                         rule.escape == Escape.GO_BACK -> snapshot.window
                         else -> null
                     }
+                    val spares = rule.region?.spares
+                    val region = if (spares == null || whole == null) whole else screen.under(spares.row, whole)
                     // Much larger than a button, so whatever it is, hiding it would hide something else.
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
                     val tap = rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep)
                     val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
-                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows))
+                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows),
+                        spares = spares?.section, whole = whole.takeIf { spares != null })
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -98,6 +101,10 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         }
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
     }
+
+    /** What is left of [area] below the row. All of it when the row isn't there. */
+    fun under(row: NodeMatch, area: Bounds): Bounds =
+        find(row).maxOfOrNull { it.area.bottom }?.let { area.copy(top = maxOf(area.top, it)) }?.takeUnless { it.isEmpty } ?: area
 
     /** The rule names bars to keep free, and none of them is there. */
     fun barsHidden(rule: RegionRule): Boolean {

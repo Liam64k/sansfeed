@@ -236,7 +236,8 @@
           "evidence": [
             "feed_tab, sticky_header_list, list, main_feed_action_bar, reels_tray_container, tab_bar, profile_header_container, action_bar_button_back: public screen dumps of 410 and 447 in taktik-bot",
             "feed_tab: Shorts Blocker (Apache-2.0)",
-            "reels_tray_container, the stories row, is the first thing in list and is covered with it: slowth docs/view-ids.md, seen on 459.0.0.47.68; captures of 447, 453, 456 and 459.1",
+            "reels_tray_container, the stories row, is an item of list: slowth docs/view-ids.md, seen on 459.0.0.47.68. In all 45 captures of 410 to 459.1 that show it only gap_binder_group, as high as the top bar, comes before it, and the next item begins where it ends",
+            "odisej 453, scrolled a little: the row is cut off at the top and main_feed_action_bar is 1 pixel high. Pulled down to refresh: no capture",
             "action_bar_container instead of main_feed_action_bar on some accounts: taktik-bot dump of 410, envoy captures",
             "feed_switcher instead of feed_tab on some accounts: FeurStagram and Curbox notes, no capture",
             "after a cold start no tab is selected, so only another selected tab counts against Home: LightLock 457, OffTrack 458",
@@ -269,7 +270,11 @@
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}]
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                }
               }
             }
           ]
