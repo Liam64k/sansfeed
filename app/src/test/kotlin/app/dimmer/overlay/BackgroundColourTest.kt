@@ -86,10 +86,13 @@ class BackgroundColourTest {
         assertEquals(white, known.page(SocialApp.YOUTUBE, false))
     }
 
-    @Test fun `every colour in the table is opaque and would be believed`() {
-        for (app in SocialApp.entries) for (dark in listOf(false, true)) {
-            val colour = usualBackground(app, dark)
-            assertEquals(app.name, colour, clearColour(mix(colour to 90, 0xFF777777.toInt() to 10)))
+    @Test fun `without a picture a page is white or black, as light or dark as the app was last seen`() {
+        for (app in SocialApp.entries - SocialApp.TIKTOK) {
+            assertEquals(app.name, listOf(white, black), listOf(false, true).map { usualBackground(app, it) })
         }
+        assertEquals("Its video feed is always black", black, usualBackground(SocialApp.TIKTOK, dark = false))
+        val known = KnownColours()
+        known.learnBar(SocialApp.INSTAGRAM, false, Section.INSTAGRAM_REELS_BUTTON, List(9) { 0xFF17191C.toInt() })
+        assertEquals("A dark app on a light phone", black, known.page(SocialApp.INSTAGRAM, false))
     }
 }

@@ -39,19 +39,10 @@ internal class KnownColours {
     }
 }
 
-/** For when no picture can be taken, or the first one isn't there yet. */
-internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
-    // The video feed and the bar below it are black in light mode too.
-    SocialApp.TIKTOK -> BLACK
-    SocialApp.INSTAGRAM -> if (dark) 0xFF0C1014.toInt() else WHITE
-    SocialApp.THREADS -> if (dark) 0xFF101010.toInt() else WHITE
-    SocialApp.FACEBOOK -> if (dark) 0xFF252728.toInt() else WHITE
-    SocialApp.YOUTUBE -> if (dark) 0xFF0F0F0F.toInt() else WHITE
-    SocialApp.REDDIT -> if (dark) 0xFF0E1113.toInt() else WHITE
-    SocialApp.SNAPCHAT -> if (dark) 0xFF121212.toInt() else WHITE
-    SocialApp.X -> if (dark) 0xFF030303.toInt() else WHITE
-    SocialApp.PINTEREST -> if (dark) BLACK else WHITE
-}
+/** White or black, for when no picture can be taken, or the first one isn't there yet. */
+internal fun usualBackground(app: SocialApp, dark: Boolean): Int =
+    // TikTok's video feed and the bar below it are black in light mode too.
+    if (dark || app == SocialApp.TIKTOK) BLACK else WHITE
 
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {
