@@ -59,8 +59,6 @@ internal class Page(val name: String, private val json: JSONObject, private val 
 
     val capture: String = json.optString("capture", name)
     /** Shown first, for so many milliseconds. */
-    val loading: String? = json.optString("loading").ifEmpty { null }
-    val loadingMillis = json.optLong("loadingMillis", 700)
     /** Shown instead while scrolling up, where the app brings its bars back over the feed. */
     val upwards: String? = json.optString("upwards").ifEmpty { null }
     /** A main page of the app: Back leads to the first one. */

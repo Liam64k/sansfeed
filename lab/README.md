@@ -39,4 +39,6 @@ FAIL is written in red onto a picture, and the script ends with 1, when an eleme
 - The captures are in `D:/AndroidDev/captures`, never in git, because some hold names and messages. Converting keeps only labels that are the app's own words.
 - `JOURNEY=floating` for Instagram is version 459, whose tab bar floats over the page.
 
+`open:explore_loading` for Instagram is a moment in which Dimmer could read neither the search box nor the buttons of the tab bar. It says nothing about what was on the screen, so Explore itself opens complete, bars included.
+
 Not from the captures, so no proof about the real apps: colours, timing, animations, the shade of the floating bar in dark mode, which rows follow each other in a feed, Facebook's tab labels and X's labels for Grok, Notifications, Chat and photos, and YouTube's selected Subs button. Some captures don't say what can be pressed (all of version 459 among them). There, buttons and everything that leads to another page can be. The page is the practice app's own window, so its outermost frames are Android's of this phone. Snapshots of a page that is still moving are Android's, not the app's.

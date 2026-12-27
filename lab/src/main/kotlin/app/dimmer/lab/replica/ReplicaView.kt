@@ -40,13 +40,11 @@ internal class ReplicaView(
 ) : View(context) {
     private fun load(name: String) = Capture.load(context, journey.app, name, screen.width(), screen.height())
     private val rest = load(page.capture)
-    private val loading = page.loading?.let(::load)
     private val upwards = page.upwards?.let(::load)
     val window: Rect get() = rest.window
 
-    private var isLoading = loading != null
     private var goingUp = false
-    private val capture get() = if (isLoading) loading!! else if (goingUp) upwards!! else rest
+    private val capture get() = if (goingUp) upwards!! else rest
     private val list get() = lists.getOrPut(capture) { findList(capture) }
     private val lists = mutableMapOf<Capture, Shape?>()
 
@@ -73,7 +71,6 @@ internal class ReplicaView(
         isFocusableInTouchMode = page.hasKeyboard
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         place()
-        if (isLoading) postDelayed({ isLoading = false; changed() }, page.loadingMillis)
         // A playing video keeps reporting changes, such as its progress.
         if (page.plays) postDelayed(object : Runnable {
             override fun run() {
@@ -99,7 +96,7 @@ internal class ReplicaView(
         val out = mutableListOf<Placed>()
         val source = capture
         val room = 1_000
-        val from = base + if (source === rest) 0 else if (source === loading) 300 * room else 600 * room
+        val from = base + if (source === rest) 0 else 600 * room
         val hiding = if (offset > screen.height() / 12 && !goingUp) page.hides else emptyList()
         fun add(shape: Shape, parent: Placed?, clip: Rect, dy: Int, round: Int, dx: Int = 0) {
             val full = Rect(shape.at).apply { offset(dx - window.left, dy - window.top) }
@@ -144,12 +141,6 @@ internal class ReplicaView(
     }
 
     private fun pageKey(id: String) = placed.firstOrNull { it.shape.id == id && it.visible }?.key
-
-    private fun changed() {
-        place()
-        reportChange(HOST_VIEW_ID)
-        settleSoon()
-    }
 
     private val settle = Runnable { host.settled() }
     private fun settleSoon() { removeCallbacks(settle); postDelayed(settle, 250) }

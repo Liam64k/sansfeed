@@ -23,9 +23,10 @@
     "reels": { "capture": "Hush/reels_tab_selected", "tab": true, "dark": true, "plays": true },
     "reel": { "capture": "Hush/reel_fullscreen", "dark": true, "plays": true },
     "explore": {
-      "capture": "Hush/explore_grid", "loading": "Hush/explore_loading_no_search_box", "tab": true,
+      "capture": "Hush/explore_grid", "tab": true,
       "links": { "grid_card_layout_container": "reel", "layout_container": "reel", "action_bar_search_edit_text": "search" }
     },
+    "explore_loading": { "capture": "Hush/explore_loading_no_search_box", "tab": true },
     "search": { "capture": "Hush/search_focused_recent_results", "keyboard": true, "links": { "row_search_user_container": "profile_other" } },
     "inbox": { "capture": "Hush/dm_inbox", "tab": true, "links": { "*": "chat" } },
     "chat": { "capture": "Hush/dm_chat", "window": true, "links": { "message_list#2": "chat_reel", "message_list#7": "chat_post" } },

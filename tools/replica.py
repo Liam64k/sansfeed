@@ -146,7 +146,7 @@ def bundle(app):
     folder = root / "lab/src/main/assets/replica" / app
     journeys = [json.loads(file.read_text(encoding="utf-8")) for file in folder.glob("*.json")]
     for page, links in [(page, journey["links"]) for journey in journeys for page in journey.get("pages", {}).values()]:
-        for key in ("capture", "loading", "upwards"):
+        for key in ("capture", "upwards"):
             if key in page:
                 write(folder / (page[key].replace("/", "_") + ".json"), convert(page[key], page if key == "capture" else {}, links))
                 print(app, page[key])
