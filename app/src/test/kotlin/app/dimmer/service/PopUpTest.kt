@@ -4,6 +4,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,6 +42,34 @@ class PopUpTest {
             assertEquals("$window", listOf(whole), h.cover.areas.map { it.region })
             assertTrue("$window, without a gap: ${h.cover.log}", h.cover.log.isEmpty())
             assertTrue("$window: ${h.phone.log}", h.phone.log.isEmpty())
+        }
+    }
+
+    @Test fun `a tap beside a menu of the app closes it, and never reaches the feed`() {
+        val h = onEmptyFeed()
+        assertFalse(h.cover.letsThrough)
+        h.phone.sections = emptyList()
+        h.windows(menu, page)
+        repeat(100) { h.play(100); assertTrue(h.cover.letsThrough) }
+        assertTrue(h.cover.areas.isNotEmpty())
+        h.phone.sections = listOf(FEED)
+        h.open()
+        assertFalse("as soon as Android reports that it closed", h.cover.letsThrough)
+        assertTrue(h.cover.areas.isNotEmpty())
+        repeat(100) { h.play(50); assertFalse(h.cover.letsThrough) }
+    }
+
+    @Test fun `beside any other window a tap stays on the cover`() {
+        val others = mapOf(
+            "a dialog of Android" to listOf(dialog, page),
+            "a pop-up of another app" to listOf(popUp, page),
+            "a menu without the focus" to listOf(menu.copy(focused = false), page.copy(focused = true)),
+            "a menu while the shade has the focus" to listOf(menu.copy(focused = false), page),
+        )
+        for ((what, windows) in others) {
+            val h = onEmptyFeed()
+            h.windows(*windows.toTypedArray())
+            repeat(40) { h.play(100); assertFalse(what, h.cover.letsThrough) }
         }
     }
 

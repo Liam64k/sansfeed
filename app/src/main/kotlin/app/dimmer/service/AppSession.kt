@@ -107,6 +107,8 @@ internal class AppSession(
         var scrolledAt = 0L
         /** The most that was seen of that row, and how often the feed was scrolled back to get it back. */
         var rowHeight = 0
+        /** The empty space at the bottom of that row. */
+        var rowMargin = 0
         var rowTries = 0
         /** While Dimmer scrolls a feed back, its cover waits for the read after that. */
         var scrollsUntil = 0L
@@ -229,9 +231,11 @@ internal class AppSession(
         var areas: List<CoverArea>, val page: AppWindow, val menu: AppWindow, val section: Section, var settings: AppSettings?,
         /** When the menu was last known to be in front. */
         var seenAt: Long,
-        /** Dimmer's own menu may be partly under the cover, so one that stays open must not be held for long. */
-        val ends: Long,
+        /** Dimmer opened the menu, and it may be partly under the cover. */
+        val isOwn: Boolean,
     ) {
+        /** So one that stays open must not be held for long. */
+        val ends = if (isOwn) seenAt + MENU_OPENS_MILLIS else Long.MAX_VALUE
         var closedAt: Long? = null
     }
 
@@ -332,7 +336,7 @@ internal class AppSession(
     /**
      * The user pressed something in [packageName], so another page may open, which Android's copy can miss. A cover
      * takes no touches, so it was beside it, mostly a tab. One read is then enough to end the cover. A slow one would
-     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] is open already.
+     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] was open already.
      */
     fun onTap(packageName: String?, pressed: () -> Tapped?) {
         val visit = visit ?: return
@@ -348,7 +352,8 @@ internal class AppSession(
         requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
         if (visit.covered.isEmpty()) return
         val tapped = pressed()
-        if (tapped?.isOpen == true) return
+        val wasOpen = tapped?.let { wasOpen(visit, it.area) }
+        if (wasOpen == true) return
         // The page that a tab leads to has no free row where this feed has one.
         val rows = visit.covered.mapNotNull { visit.sections[it] }.filter { it.detection.spares != null }
         if (tapped != null && rows.any { tapped.area.top >= (it.region?.bottom ?: Int.MAX_VALUE) }) {
@@ -356,6 +361,8 @@ internal class AppSession(
             visit.scrolledAt = now + TAP_TAKES_MILLIS - SCROLL_ENDS_MILLIS
             apply(visit)
         }
+        // It may have been open all the time, and then the feed is still there.
+        if (wasOpen == null && tapped?.isOpen == true) return
         if (visit.freshTook > NORMAL_READ_MILLIS) visit.scope.launch {
             // Not before the page has gone, which would show what is covered.
             delay(TAP_TAKES_MILLIS)
@@ -366,6 +373,19 @@ internal class AppSession(
             visit.unproven.clear()
             apply(visit)
         }
+    }
+
+    /** Whether the last read showed the tab in [area] as the open one, or null when it had nothing there. */
+    private fun wasOpen(visit: Visit, area: Bounds): Boolean? {
+        var found: Boolean? = null
+        fun ScreenNode.hasSelected(): Boolean = visible && (selected || children.any { it.hasSelected() })
+        fun ScreenNode.visit() {
+            if (!visible) return
+            if (bounds == area) found = found == true || hasSelected()
+            children.forEach { it.visit() }
+        }
+        visit.read?.snapshot?.root?.visit()
+        return found
     }
 
     /**
@@ -388,7 +408,9 @@ internal class AppSession(
     private fun withRow(visit: Visit, found: Detection): Detection {
         val whole = found.whole ?: return found
         val rests = visit.read.let { it != null && it.startedAt >= visit.scrolledAt + SCROLL_ENDS_MILLIS } || visit.scrolledAt == 0L
-        return if (rests && !(visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found))) found else found.copy(region = whole)
+        if (!rests || visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found)) return found.copy(region = whole)
+        // A little higher than the feed begins, so that the first bit of a scroll shows nothing of it.
+        return found.copy(region = found.region?.let { it.copy(top = maxOf(whole.top, it.top - visit.rowMargin)) })
     }
 
     /** The feed was scrolled, so the row at its top is gone or cut off. */
@@ -762,6 +784,7 @@ internal class AppSession(
         visit.read = read
         read.detections.firstOrNull { it.whole != null }?.let {
             visit.rowHeight = maxOf(visit.rowHeight, rowHeight(it))
+            if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
         // With gaps it could be any page.
@@ -1494,7 +1517,7 @@ internal class AppSession(
         if (menu.bounds.height > page.bounds.height / 2 || menu.bounds.within(page.bounds) != menu.bounds) return
         val isOwn = suggested != null && dialog == null && (visit.menu != null || visit.pressing)
         val areas = if (isOwn) visit.areas else visit.areas.flatMap { it.around(menu.bounds) }
-        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), if (isOwn) clock.elapsed() + MENU_OPENS_MILLIS else Long.MAX_VALUE)
+        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), isOwn)
     }
 
     /** Only while everything is as it was when the menu opened, and until the page behind it has been read again. Any doubt ends it. */
@@ -1528,7 +1551,10 @@ internal class AppSession(
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
-        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber))
+        val scene = visit.scene as? Scene.Here
+        // A tap beside the user's menu closes it. Dimmer's own is under the cover, where nothing may be pressed unseen.
+        val menuTakesTouches = scene != null && scene.focused && scene.window.id == held.menu.id && !held.isOwn
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber, menuTakesTouches))
         return true
     }
 
