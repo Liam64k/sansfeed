@@ -43,4 +43,6 @@ FAIL is written in red onto a picture, and the script ends with 1, when an eleme
 
 A press is reported as Android does it (TYPE_VIEW_CLICKED, after the app has acted), by every element that the capture says can be pressed and by the tabs of 459, but not by X and Reddit. No capture says whether the pressed tab is already selected when Dimmer asks for it. By default it is, with `TABS=late` it isn't.
 
+`tools/tap-times.sh film` taps six times on Explore from the blocked feed and tells how long its pictures stand in the place of the stories row. `tools/tap-times.sh trace` splits that time by Android's own trace: from the touch to Dimmer's order, and from there to its finished frame. `python tools/tap-times.py <films or traces>` measures saved ones again.
+
 Not from the captures, so no proof about the real apps: colours, timing, animations, the shade of the floating bar in dark mode, which rows follow each other in a feed, Facebook's tab labels and X's labels for Grok, Notifications, Chat and photos, and YouTube's selected Subs button. Some captures don't say what can be pressed (all of version 459 among them). There, buttons and everything that leads to another page can be. The page is the practice app's own window, so its outermost frames are Android's of this phone. Snapshots of a page that is still moving are Android's, not the app's.
