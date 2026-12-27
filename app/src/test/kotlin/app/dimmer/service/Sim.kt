@@ -174,7 +174,7 @@ internal class Sim(
         val content get() = model.content(shownKind, scrolled, ::blockedNow)
         /** How far the feed was scrolled down. */
         var scrolled = 0
-        fun scrollTo(to: Int) { if (isOpen && shownKind == Kind.HOME) { scrolled = maxOf(0, to); place(); after(eventDelay()) { copy.clear(); report() } } }
+        fun scrollTo(to: Int) { if (isOpen && shownKind == Kind.HOME && maxOf(0, to) != scrolled) { scrolled = maxOf(0, to); place(); after(eventDelay()) { copy.clear(); report() } } }
         fun tabKey(kind: Kind) = model.tabKeys(variant)[model.tabs.indexOf(kind)]
         /** It did what Dimmer pressed, so there was no reason to close it. */
         val obeys get() = !homeIsDead && now - ignoredAt > 30_000

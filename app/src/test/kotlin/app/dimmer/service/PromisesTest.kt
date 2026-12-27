@@ -100,7 +100,8 @@ class PromisesTest {
                 val from = now
                 while (presses.size == pressed && now < from + 6_000) pass(25)
                 pass(gap)
-                if (front?.top == Kind.USER) back()
+                // Pages that stay open are closed by the user.
+                if (front?.let { it.top != Kind.CHAT && !it.leaves(it.top) } == true) back()
             }
             pass(15_000)
             must("never the phone's Home, ${if (lost) "with lost Backs, " else ""}again after $gap ms", homes == 0 && front != null)
