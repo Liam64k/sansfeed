@@ -98,7 +98,7 @@ class ReturnTest {
             h.phone.readTakes = 2_000
             h.back()
             h.mainBusyUntil = h.now() + 3_000
-            h.pass(2_999); h.act(); h.pass(20)
+            h.pass(2_999); act(h); h.pass(20)
             assertTrue(h.cover.areas.isEmpty())
         }
     }
