@@ -137,7 +137,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages, and short videos sent to you, open for a moment before Dimmer leaves them.
 - A blocked page is left wherever it was opened: a Reel on a profile, or a full-screen video in a Reddit post, closes too.
-- Snapchat's Discover tiles stay on the Stories page. Blocking Discover closes a public story when you open it. Blocking Stories empties the whole page, but a friend's story opened elsewhere still plays.
+- Blocking Snapchat's Discover empties the Stories page below your friends' stories once its tiles have loaded, and closes a public story when you open it. Blocking Stories empties the whole page, but a friend's story opened elsewhere still plays.
 - Following only on Reddit works only while its top bar is in view.
 - If the app's Home button isn't on screen, Dimmer uses Back, and as a last resort goes to the phone's home screen.
 - Not finished: a blocked Explore on Instagram can still show pictures around a floating tab bar.
