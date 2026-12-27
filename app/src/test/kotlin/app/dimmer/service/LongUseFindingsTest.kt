@@ -24,7 +24,7 @@ class LongUseFindingsTest {
 
     // LongUseTest, Instagram seed 7. The app starts on Reels, and its main thread is busy for 1.3 s after Home was pressed.
     // Then it draws the old page for another half second.
-    @Test fun `FAILS a frozen app that takes the Home button late isn't closed with Back`() {
+    @Test fun `a frozen app that takes the Home button late isn't closed with Back`() {
         val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS)
         sim.react = { Reaction(1_300, stalls = true) }
         sim.draw = { Drawing(oldPageStays = 500) }
@@ -33,7 +33,7 @@ class LongUseFindingsTest {
     }
 
     // The same after Back out of a video: the second Back lands on the page below it.
-    @Test fun `FAILS a frozen app that takes Back late doesn't get a second one`() {
+    @Test fun `a frozen app that takes Back late doesn't get a second one`() {
         val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS)
         sim.open(0); sim.pass(6_000)
         sim.tapTab(Kind.PROFILE); sim.pass(3_000)
@@ -44,12 +44,67 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, YouTube seed 131. Nothing is frozen, but Home is only drawn after 1.5 s.
-    @Test fun `FAILS an app that shows its Home late isn't closed with Back`() {
+    @Test fun `an app that shows its Home late isn't closed with Back`() {
         val sim = phone(Model.YOUTUBE, Section.YOUTUBE_SHORTS)
         sim.open(0); sim.pass(6_000)
         sim.react = { Reaction(1_500) }
         sim.openPage(Kind.VIEWER)
         sim.staysOpen("Home worked, then Back closed the app")
+    }
+
+    // LongUseTest, TikTok seed 44. A live video that doesn't take Back, so Dimmer presses the phone's Home, and the app is opened again.
+    @Test fun `a blocked page that is opened again after the phone's Home is left again`() {
+        val took = listOf(100L, 1_000, 3_000, 8_000).map { gap ->
+            val sim = phone(Model.TIKTOK, Section.TIKTOK_LIVE)
+            sim.open(0, Kind.INBOX); sim.pass(6_000)
+            sim.react = { Reaction(ignored = sim.homes == 0 && sim.backs > 0) }
+            sim.openPage(Kind.STORY)
+            while (sim.homes == 0 && sim.now < 30_000) sim.pass(25)
+            sim.pass(gap)
+            val before = sim.presses.size
+            sim.open(0)
+            val opened = sim.now
+            while (sim.presses.size == before && sim.now < opened + 60_000) sim.pass(25)
+            println("SIM again after $gap ms, on ${sim.front?.top}: ${sim.now - opened} ms\n" + sim.trace.joinToString("\n") { "SIM   $it" })
+            sim.stop()
+            gap to sim.now - opened
+        }
+        assertTrue("$took", took.all { it.second <= 3_000 })
+    }
+
+    // LongUseTest, X seed 70 and Facebook seed 76. Android's copy misses one page, soon after another one was read.
+    @Test fun `FAILS a page that Android has no new copy of is still left soon`() {
+        val took = listOf(60L, 250, 700, 1_100).flatMap { read -> listOf(null, 200L).flatMap { video -> listOf(300L, 1_000, 2_000, 4_000).map { gap ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
+            sim.videoEvery = video
+            sim.open(0); sim.pass(20_000)
+            sim.openPage(Kind.USER); sim.pass(gap + 2 * read)
+            sim.draw = { Drawing(stale = true) }
+            sim.openPage(Kind.STORY)
+            val opened = sim.now
+            while (sim.presses.isEmpty() && sim.now < opened + 60_000) sim.pass(25)
+            sim.stop()
+            Triple(read, "video $video, $gap ms after the last page", sim.now - opened)
+        } } }
+        took.forEach { println("SIM stale, reads ${it.first}, ${it.second}: ${it.third} ms") }
+        assertTrue("$took", took.all { it.third <= 2_000 + 4 * it.first })
+    }
+
+    // LongUseTest, Pinterest seed 84 and Instagram seed 177. Every read finds the feed, but none is followed by a quiet moment.
+    @Test fun `a feed is covered on a slow phone while Android reports windows`() {
+        val took = listOf(60L, 390, 450, 700, 1_100, 1_570).flatMap { read -> listOf(null, 200L, 400, 600, 1_000).map { every ->
+            val sim = phone(Model.PINTEREST, Section.PINTEREST_HOME, read)
+            sim.open(0, Kind.PROFILE); sim.pass(8_000)
+            sim.tapTab(Kind.HOME)
+            val opened = sim.now
+            fun again() { if (every != null) sim.after(every) { sim.windowsChanged(); again() } }
+            again()
+            while (sim.cover.areas.isEmpty() && sim.now < opened + 20_000) sim.pass(25)
+            sim.stop()
+            Triple(read, every, sim.now - opened)
+        } }
+        took.forEach { println("SIM windows, reads ${it.first}, one every ${it.second} ms: covered after ${it.third} ms") }
+        assertTrue("$took", took.all { it.third <= 1_000 + 4 * it.first })
     }
 
     @Test fun `the same with an app that takes a second is fine`() {

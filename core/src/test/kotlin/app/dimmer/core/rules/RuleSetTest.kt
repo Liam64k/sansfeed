@@ -74,6 +74,13 @@ class RuleSetTest {
         rejects(file(back, extra = chat("{}")))
     }
 
+    @Test fun `what comes after another element still says what it is, and after what`() {
+        fun after(match: String) = file("{\"escape\":\"GO_BACK\",\"all\":[$match]}")
+        assertTrue(RuleSet.parse(after("{\"ids\":[\"a\"],\"after\":{\"ids\":[\"b\"]}}")).supports(Section.INSTAGRAM_REELS))
+        rejects(after("{\"after\":{\"ids\":[\"b\"]}}"))
+        rejects(after("{\"ids\":[\"a\"],\"after\":{\"minWidth\":0.5}}"))
+    }
+
     @Test fun `a feed can spare a row that belongs to a page of the same app`() {
         fun rule(section: String, row: String = "{\"ids\":[\"b\"]}", escape: String = "COVER") = file(
             "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]},\"spares\":{\"section\":\"$section\",\"row\":$row}}}",

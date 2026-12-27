@@ -204,7 +204,8 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
             (match.outside == null || generateSequence(parent) { it.parent }.none { it.fits(match.outside) }) &&
             match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
-            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
+            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area }) &&
+            (match.after == null || find(match.after).any { it.last < position })
 
     private companion object {
         /** Share of the window. */

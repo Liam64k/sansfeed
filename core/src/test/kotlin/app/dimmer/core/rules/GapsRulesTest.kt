@@ -52,11 +52,11 @@ class GapsRulesTest {
         assertFoundWithGaps(Section.SNAPCHAT_DISCOVER, screen(snapchat, node("opera_viewer", PHONE), node("context_chrome_header/chrome_subscribe_button", Bounds(800, 100, 1000, 200))))
     }
 
-    /** One opened video of a post was seen with fbp_horizontal_pager instead. */
-    @Test fun `Reddit's video feed has a pager of its own`() {
+    /** A video opened from a post was seen with fbp_horizontal_pager. */
+    @Test fun `Reddit's videos are found in either pager`() {
         fun video(pager: String) = screen("com.reddit.frontpage", node(pager, PHONE, node("fbp_video", PHONE)))
         assertFoundWithGaps(Section.REDDIT_VIDEOS, video("fbp_vertical_pager"))
-        assertNothing("a post's video", video("fbp_horizontal_pager").copy(hasGaps = true))
+        assertFoundWithGaps(Section.REDDIT_VIDEOS, video("fbp_horizontal_pager"))
     }
 
     /**
@@ -81,9 +81,9 @@ class GapsRulesTest {
         val withGaps = bundled.apps.values.flatMap { it.sections }
             .associate { entry -> entry.section to entry.rules.count { it.escape == Escape.GO_BACK && !it.needsWhole } }.filterValues { it > 0 }
         assertEquals(mapOf(
-            Section.INSTAGRAM_REELS to 3, Section.INSTAGRAM_STORIES to 1, Section.YOUTUBE_SHORTS to 1, Section.TIKTOK_LIVE to 1,
-            Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1, Section.FACEBOOK_STORIES to 1,
-            Section.SNAPCHAT_SPOTLIGHT to 1, Section.SNAPCHAT_DISCOVER to 1, Section.SNAPCHAT_MAP to 1, Section.REDDIT_VIDEOS to 1,
+            Section.INSTAGRAM_REELS to 3, Section.INSTAGRAM_STORIES to 1, Section.YOUTUBE_SHORTS to 1, Section.TIKTOK_LIVE to 1, Section.TIKTOK_FEED to 1,
+            Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1, Section.FACEBOOK_STORIES to 2,
+            Section.SNAPCHAT_SPOTLIGHT to 2, Section.SNAPCHAT_DISCOVER to 2, Section.SNAPCHAT_MAP to 1, Section.REDDIT_VIDEOS to 1,
         ), withGaps)
     }
 }

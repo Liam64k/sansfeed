@@ -32,7 +32,6 @@ class OtherAppRulesTest {
         val found = assertFinds(Section.SNAPCHAT_SPOTLIGHT, screen(snapchat, spotlight, snapTabs), "ngs_community_icon_container")
         assertEquals(Escape.GO_BACK, found.escape)
         assertNothing("typing a comment", screen(snapchat, spotlight, snapTabs, typing))
-        assertNothing("a video without the tabs may come from a chat", screen(snapchat, spotlight))
     }
 
     @Test fun `snapchat stories page keeps the tabs usable`() {
@@ -113,10 +112,10 @@ class OtherAppRulesTest {
         node(pager, PHONE, node(media, row(110, 2300)), scrollable = true),
         node("fbp_header", row(130, 240)), node("fbp_comment_footer", row(2250, 2400)))
 
-    @Test fun `reddit videos are only the ones to swipe through`() {
+    @Test fun `every full-screen video on reddit is left`() {
         val found = assertFinds(Section.REDDIT_VIDEOS, screen(reddit, redditViewer("fbp_vertical_pager", "fbp_video")), "fbp_header", "fbp_comment_footer")
         assertEquals(Escape.GO_BACK, found.escape)
-        assertNothing("one opened video", screen(reddit, redditViewer("fbp_horizontal_pager", "fbp_video")))
+        assertFinds(Section.REDDIT_VIDEOS, screen(reddit, redditViewer("fbp_horizontal_pager", "fbp_video")), "fbp_header", "fbp_comment_footer")
         assertNothing("pictures", screen(reddit, redditViewer("fbp_vertical_pager", "fbp_image_screen")))
         val feed = redditViewer("fbp_vertical_pager", "fbp_video")
         assertNothing("comments", screen(reddit, feed, node("comment_lazy_column", row(900, 2400))))
