@@ -107,6 +107,10 @@ Updated: 27 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 - A hardware keyboard or screen reader can still reach what is under a cover. With TalkBack on 0.2.0, a covered button was read out and opened with a double tap.
 - Android 10 and 11 start on a white page in light mode, even with Dimmer set to Dark, until the settings are read. Android draws it before Dimmer runs.
 - An empty feed starts in a colour that Dimmer remembers or expects for that app. It can be slightly off for a moment, until the picture is there.
+- A hidden button can have the wrong colour for up to 64 s if the app changes its bar while the same page stays open: a picture is taken less and less often there. Found by reading the code and simulated only.
+- If an app starts on a black page and the second picture shows no clear colour, an empty feed can stay black. Found by reading the code and simulated only.
+- On Android 11 to 13 a hidden button at the edge with another hidden button beside it has no visible bar next to it, so its colour can be missing. Found by reading the code and simulated only.
+- An app whose window refuses every picture is still asked about 6 times a minute. Found by reading the code and simulated only.
 - Only a nearly white or nearly black background is taken from the picture (every channel at least 225, or at most 64), and only if it fills at least 60% of the strips at the top and bottom of the app. Otherwise the expected colour stays.
 - Sound can keep playing behind an empty feed. Blocked pages are left, so they go quiet.
 - If a screen changes during the second of two reads, Back can still land on the new screen. Waiting for a completely still screen would leave playing videos unblocked.

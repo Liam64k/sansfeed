@@ -277,6 +277,7 @@ internal class AppSession(
     private var visit: Visit? = null
     private val followingFeeds = mutableMapOf<SocialApp, FollowingFeed>()
     private val Visit.following get() = followingFeeds.getOrPut(app) { FollowingFeed() }
+    private val pageNumbers = mutableMapOf<SocialApp, PageNumbers>()
     private var listening: Listening? = null
     /** By app. */
     private val leftBehind = mutableMapOf<SocialApp, LeftBehind>()
@@ -915,8 +916,9 @@ internal class AppSession(
             if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
-        // With gaps it could be any page.
-        if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
+        if (snapshot != null && seen) {
+            visit.pageNumber = pageNumbers.getOrPut(visit.app) { PageNumbers() }.of(snapshot, read.detections.map { it.section }, read.provesAbsence)
+        }
         if (snapshot != null) {
             visit.sections.update(
                 Sighting(

@@ -67,11 +67,17 @@ class AppColours internal constructor(private val later: Later) {
         turns.coloursChange(now)
     }
 
-    /** The bar can have another colour now, so a picture of the page before says nothing. */
-    internal fun pageChanged() {
+    /**
+     * The bar can have another colour now, so a picture of the page before says nothing. [buttons] are the hidden ones with their heights.
+     * With [coverAppeared] a page was covered at the same time, and its colour is looked for in any case.
+     */
+    internal fun pageChanged(at: Place, buttons: Map<Section, Int>, now: Long, coverAppeared: Boolean = false) {
         round++
         dimmed = emptyMap()
-        turns.pageChanged()
+        when {
+            !known.isSure(at, buttons) -> turns.pageChanged(known.isNew(at))
+            !coverAppeared -> turns.knownPage(now)
+        }
     }
 
     /** Now and then: a bar can also change its colour on the same page. */
@@ -95,6 +101,7 @@ class AppColours internal constructor(private val later: Later) {
         if (turns.take(now())) {
             val asked = round
             val picture = ++pictures
+            known.looksAt(at)
             take(look, { round == asked }) { found ->
                 if (round != asked || picture < newestSeen || !stillShown()) return@take
                 when {
