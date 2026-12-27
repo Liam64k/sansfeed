@@ -178,10 +178,31 @@ class LongUseFindingsTest {
         assertTrue("$over", over.all { it.second == 0L && it.third })
     }
 
+    // Someone who sees the video go blank often presses Back in the same moment. Until the app has changed the page nothing
+    // tells that they did, so what remains is the 150 ms the simulated app takes.
+    @Test fun `Back pressed by the user and by Dimmer at nearly the same moment only closes the chat while the app takes to react`() {
+        val risky = listOf(60L, 250, 700).associateWith { read ->
+            (0L..read + 500 step 20).count { stays ->
+                val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+                sim.open(0, Kind.INBOX); sim.pass(12_000)
+                sim.openPage(Kind.CHAT); sim.pass(6_000)
+                sim.openPage(Kind.SHARED); sim.pass(stays)
+                val open = sim.front?.top == Kind.SHARED
+                if (open) sim.back()
+                sim.pass(8_000)
+                val left = sim.front?.top != Kind.CHAT
+                sim.stop()
+                left
+            } * 20
+        }
+        risky.forEach { println("SIM two Backs, reads ${it.key}: the chat closes in ${it.value} ms of the time") }
+        assertTrue("$risky", risky.values.all { it <= 170 })
+    }
+
     // PromisesTest: a feed without its row is scrolled back, and the search for its list took longer than the cover lasted.
     @Test fun `the cover of a feed stays while it is scrolled back on a slow phone`() {
         val gone = listOf(700L, 1_100, 1_570).filter { read ->
-            val sim = phone(Model.FACEBOOK, Section.FACEBOOK_FEED, read)
+            val sim = Sim(listOf(Model.FACEBOOK), mapOf(Model.FACEBOOK.app to blocked(Section.FACEBOOK_FEED)), read, variant = Model.Variant(stories = false)).also { sim = it }.start()
             sim.open(0, Kind.PROFILE); sim.pass(12_000)
             sim.tapTab(Kind.HOME)
             var covered = false; var blinks = false
