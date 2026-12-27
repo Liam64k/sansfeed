@@ -241,10 +241,10 @@ internal class Sim(
         /** In which [version] each element came. */
         private var born = emptyMap<String, Int>()
 
-        fun report(windowEvent: Boolean = false) {
+        fun report(windowEvent: Boolean = false, place: (() -> Bounds?)? = null) {
             if (!isOpen || !screenOn) return
             if (windowEvent) session.onWindows(fresh = true)
-            if (level == Listening.SCREEN) session.onContent(packageName)
+            if (level == Listening.SCREEN) session.onContent(packageName, place)
         }
 
         private var truthOf = -1
@@ -472,6 +472,7 @@ internal class Sim(
     private fun pressed() { presses += now; if (++alone == 6) fail("PRESS LOOP", "${presses.takeLast(6)} on ${front?.shownKind}") }
     private val phone = object : Phone {
         private var kept: Pair<Int, List<App.Node>>? = null
+        override fun isLauncher(packageName: String) = packageName == LAUNCHER
         override fun usable() = screenOn
         override fun windows(look: Look): List<WindowFacts> {
             if (look == Look.QUICK) return known
@@ -503,6 +504,10 @@ internal class Sim(
             val result = search.find(root, target, landmarks, window.bounds)
             val found = result.node ?: return Found.Nothing
             return if (result.hasLandmarks) button(found, target, window, landmarks) else Found.OtherPage
+        }
+        override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
+            val page = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { (it.resourceName == null || it.resourceName?.substringAfter(":id/") in landmarks) && it.bounds.fillsMostOf(window.bounds) }
+            return if (page.isEmpty()) null else { { TapSearch { clock.elapsed() }.hasGone(page, window.bounds) } }
         }
         override fun findList(window: AppWindow, region: Bounds): Found {
             val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
@@ -540,6 +545,7 @@ internal class Sim(
             goHome()
             return true
         }
+        override fun isOrdinaryApp(packageName: String) = packageName != LAUNCHER
         override fun listen(level: Listening): Boolean { this@Sim.level = level; if (level != Listening.SCREEN) apps.forEach { it.forget() }; return true }
     }
 
@@ -584,7 +590,7 @@ internal class Sim(
 
     private fun video() {
         val every = videoEvery
-        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report() }
+        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report { VIDEO_IN_FEED.takeIf { _ -> it.shownKind == Kind.HOME } } }
         after(every ?: 200) { video() }
     }
 
@@ -613,6 +619,8 @@ internal class Sim(
         if (!screenOn || shade || dialog || keyboard) return false
         if (!touch((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { say("taps $kind, which is guarded"); return false }
         say("taps $kind")
+        val tapped = Tapped(at, isOpen = app.top == kind)
+        after(20) { session.onTap(app.packageName) { tapped } }
         return app.click(key, "user")
     }
 
@@ -621,9 +629,10 @@ internal class Sim(
         val b = boundsOf(app)
         if (!screenOn || shade || dialog || keyboard || app.shownKind != app.top) return false
         // Stories are opened from the row at the top of the feed.
-        val tray = app.model == Model.INSTAGRAM && app.top == Kind.HOME && kind == Kind.STORY
-        if (!touch(b.left + b.width / 2, b.top + if (tray) 450 * b.height / SCREEN.height else b.height / 2)) return false
+        val tray = when (app.model) { Model.INSTAGRAM -> 450; Model.FACEBOOK -> 800; else -> null }.takeIf { app.top == Kind.HOME && kind == Kind.STORY }
+        if (!touch(b.left + b.width / 2, b.top + if (tray != null) tray * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
+        after(20) { session.onTap(app.packageName) { null } }
         val from = app.top
         app.input("user") { if (app.top == from) app.stack += kind }
         return true
@@ -721,3 +730,5 @@ internal class Sim(
         } while (now < end)
     }
 }
+
+private val VIDEO_IN_FEED = Bounds(0, 900, 1080, 1700)

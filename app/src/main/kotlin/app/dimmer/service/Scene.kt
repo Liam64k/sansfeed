@@ -11,8 +11,8 @@ internal sealed interface Scene {
     /** Android lists no app or a nameless one: the notification shade, the phone turning or a window just opening. */
     data object Unclear : Scene
 
-    /** A dialog from Android or another app is in front. The user hasn't left, but nothing may be done. */
-    data object Behind : Scene
+    /** A dialog from Android or another app is in front. The user hasn't left, but nothing may be done. [dialog] is one of Android's own. */
+    data class Behind(val dialog: AppWindow? = null) : Scene
 
     data class Here(
         val window: AppWindow,
@@ -50,7 +50,7 @@ internal object SceneReader {
                 val above = apps.firstOrNull { it.layer > focus.layer && it.packageName != focus.packageName && focus.isUnder(it) }
                 return when {
                     above == null -> focus.here(windows, Standing.IN_FRONT, focused = true)
-                    focus.packageName == current -> Scene.Behind
+                    focus.packageName == current -> Scene.Behind()
                     else -> Scene.Away(above.packageName)
                 }
             }
@@ -58,7 +58,8 @@ internal object SceneReader {
                 ?: apps.firstOrNull { it.packageName in controlled }
             return when {
                 behind != null && !behind.isUnder(focus) -> behind.here(windows, Standing.BESIDE).copy(inUse = focus.bounds)
-                current != null && (behind?.packageName == current || focus.mayBeDialog()) -> Scene.Behind
+                current != null && (behind?.packageName == current || focus.mayBeDialog()) ->
+                    Scene.Behind(focus.packageName?.takeIf { it in DIALOG_PACKAGES }?.let { AppWindow(focus.id, it, focus.bounds) })
                 else -> Scene.Away(focus.packageName)
             }
         }
@@ -66,12 +67,12 @@ internal object SceneReader {
         // Something without an app has the focus: another overlay, the shade, or nothing during a switch.
         val mine = apps.firstOrNull { it.packageName == current && current in controlled }
             ?: apps.firstOrNull { it.packageName in controlled }
-            ?: return if (current != null && apps.first().mayBeDialog()) Scene.Behind
+            ?: return if (current != null && apps.first().mayBeDialog()) Scene.Behind()
             else Scene.Away(apps.first().packageName)
         val above = apps.firstOrNull { it.layer > mine.layer && it.packageName != mine.packageName && mine.isUnder(it) }
         return when {
             // An overlay keeps the focus when a call or another app opens beneath it.
-            above != null && mine.packageName == current -> Scene.Behind
+            above != null && mine.packageName == current -> Scene.Behind()
             above != null -> Scene.Away(above.packageName)
             focus?.kind == WindowKind.OVERLAY -> mine.here(windows, Standing.IN_FRONT)
             else -> mine.here(windows, Standing.UNDER_SYSTEM)

@@ -15,6 +15,7 @@ import app.dimmer.core.rules.detectAll
 import app.dimmer.core.rules.node
 import app.dimmer.core.rules.sections
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.within
@@ -38,9 +39,9 @@ class YouTubeVersion4Test {
             *listOf("Home", "Subs", "Music", "Live").mapIndexed { i, name ->
                 node("tabs_bar_text_tab_view", Bounds(113 + i * 150 - scrolledBy, 257, 263 + i * 150 - scrolledBy, 365), type = BUTTON, label = name, selected = name == open, clickable = true)
             }.toTypedArray(), type = LINEAR)))
-    private fun bottom(height: Int = 2244) = node("pivot_bar", row(height - 162, height), node(null, row(height - 162, height - 54),
+    private fun bottom(height: Int = 2244, open: Int = 0) = node("pivot_bar", row(height - 162, height), node(null, row(height - 162, height - 54),
         *listOf("Home", "Shorts", "Create", "You").mapIndexed { i, name ->
-            node(null, Bounds(i * 252, height - 162, i * 252 + 252, height - 54), type = BUTTON, label = name, selected = i == 0, clickable = true)
+            node(null, Bounds(i * 252, height - 162, i * 252 + 252, height - 54), type = BUTTON, label = name, selected = i == open, clickable = true)
         }.toTypedArray(), type = LINEAR))
 
     private fun player(area: Bounds) = node("watch_player", area, node("modern_miniplayer_close", area.copy(left = area.right - 108, bottom = area.top + 108)))
@@ -90,5 +91,19 @@ class YouTubeVersion4Test {
         val home = page(node("results", low, type = RECYCLER, scrollable = true), top(), bottom(700), window = low)
         assertEquals(listOf(row(365, 538)), home.covered())
         assertEquals(Bounds(252, 538, 504, 646), home.detectAll().single { it.section == Section.YOUTUBE_SHORTS_BUTTON }.region)
+    }
+
+    // Read from YouTube 19.17.42 on the virtual phone, with "There was a problem with the server".
+    @Test fun `the Shorts tab is left before it has a video, and nothing else that loads is`() {
+        fun loading(open: Int, vararg more: ScreenNode) = page(node("toolbar_container", row(0, 257), node("youtube_logo", Bounds(0, 149, 275, 257))),
+            node("pane_fragment_container", row(257, 2244), node("loading_layout", row(257, 2082))), *more, bottom(open = open))
+        val shorts = loading(1).detectAll().single { it.section == Section.YOUTUBE_SHORTS }
+        assertEquals(Escape.GO_BACK, shorts.escape)
+        assertEquals("the way out is Home", Bounds(0, 2082, 252, 2190), shorts.tap?.bounds)
+        for (tab in listOf(0, 2, 3)) assertTrue("tab $tab", Section.YOUTUBE_SHORTS !in loading(tab).sections())
+        val video = node("watch_player", row(149, 716))
+        for (other in listOf(video, results, node("search_edit_text", row(149, 257)))) {
+            assertTrue("${other.viewId}", Section.YOUTUBE_SHORTS !in loading(1, other).sections())
+        }
     }
 }

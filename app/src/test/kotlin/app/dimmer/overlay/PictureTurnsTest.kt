@@ -113,4 +113,23 @@ class PictureTurnsTest {
         turns.succeeded()
         assertFalse(turns.take(60_000))
     }
+
+    @Test fun `ten quiet minutes on a page with a hidden button take few pictures`() {
+        turns.coverAppeared()
+        val taken = (0L until 600_000L step 100).count { now ->
+            turns.lookAgain(now)
+            turns.take(now).also { if (it) turns.succeeded() }
+        }
+        // Two at first, one after 4, 8, 16 and 32 seconds, then one in 64.
+        assertTrue("$taken", taken in 10..16)
+    }
+
+    @Test fun `pages that take turns without end don't take pictures without end`() {
+        turns.coverAppeared()
+        val taken = (0L until 600_000L step 100).count { now ->
+            if (now % 500 == 0L) turns.pageChanged()
+            turns.take(now).also { if (it) turns.succeeded() }
+        }
+        assertTrue("$taken", taken in 180..200)
+    }
 }

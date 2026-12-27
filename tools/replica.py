@@ -2,6 +2,7 @@
 
   replica.py bundle <app>                 converts every capture that the app's journeys name, into lab's assets
   replica.py convert <capture> <file>     converts one, such as Hush/explore_grid
+  replica.py check <alone> <mask> <with Dimmer> page|grid button    whether everything is blank that has to be, in the right colour
   replica.py film <video>                 when the page and its top bar changed, in milliseconds since the first change
   replica.py join <out.png> <title> <what went wrong, or nothing> <picture and its caption>...
 
@@ -145,7 +146,7 @@ def bundle(app):
     folder = root / "lab/src/main/assets/replica" / app
     journeys = [json.loads(file.read_text(encoding="utf-8")) for file in folder.glob("*.json")]
     for page, links in [(page, journey["links"]) for journey in journeys for page in journey.get("pages", {}).values()]:
-        for key in ("capture", "loading", "upwards"):
+        for key in ("capture", "upwards"):
             if key in page:
                 write(folder / (page[key].replace("/", "_") + ".json"), convert(page[key], page if key == "capture" else {}, links))
                 print(app, page[key])
@@ -170,6 +171,39 @@ def join(out, title, fault, *parts):
         x += picture.width + gap
     pathlib.Path(out).parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out)
+
+
+def check(alone, mask, rest, *what):
+    """Compares what is left with Dimmer to the colour of the page or bar itself. Prints what is wrong."""
+    from collections import Counter
+    from PIL import Image
+    alone, mask, rest = (Image.open(path).convert("RGB") for path in (alone, mask, rest))
+    a, m, r = alone.load(), mask.load(), rest.load()
+    # Of a grid the tiles are black and the lines between them stay.
+    marks = {"page": (255, 0, 0), "grid": (255, 0, 0), "button": (0, 255, 0)}
+    faults = []
+    for part in dict.fromkeys(what):
+        # Not the edges, which are drawn softly, nor Android's own line at the bottom.
+        spots = [(x, y) for y in range(4, alone.height - 4, 2) for x in range(4, alone.width - 4, 2)
+                 if all(m[x + i, y + j] == marks[part] for i, j in ((0, 0), (-4, 0), (4, 0), (0, -4), (0, 4)))
+                 and not (y > alone.height - 60 and abs(x - alone.width / 2) < 170)]
+        if not spots:
+            continue
+        # Between rows and around an icon the app's own colour is seen, also where pictures fill most of the page.
+        around = [a[x, y] for x, y in spots] if part == "button" else [a[x, round(alone.height * 0.03)] for x in range(0, alone.width, 3)]
+        own = Counter(around).most_common(1)[0][0]
+        now = [r[x, y] for x, y in spots]
+        cover = Counter(now).most_common(1)[0][0]
+        def apart(one, two):
+            return max(abs(p - q) for p, q in zip(one, two))
+        right = [own, (0, 0, 0)] if part == "grid" else [own]
+        if all(apart(cover, one) > 2 for one in right):
+            faults.append(f"the {part} is #{bytes(cover).hex()} instead of #{bytes(own).hex()}")
+        left = [spot for spot, colour in zip(spots, now) if all(apart(colour, one) > 2 for one in {cover, *right})]
+        if len(left) > len(spots) * 0.0005:
+            ys = [y for _, y in left]
+            faults.append(f"{100 * len(left) / len(spots):.1f} % of the {part} is not blank, from {min(ys)} to {max(ys)}")
+    print("FAIL: " + ", ".join(faults) if faults else "")
 
 
 def film(path):
@@ -209,6 +243,8 @@ if __name__ == "__main__":
             bundle(app)
     elif command == "convert":
         write(pathlib.Path(rest[1]), convert(rest[0], {}))
+    elif command == "check":
+        check(*rest)
     elif command == "film":
         film(*rest)
     elif command == "join":

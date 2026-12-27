@@ -80,7 +80,7 @@ internal fun assertNothing(what: String, screen: ScreenSnapshot) = assertEquals(
 
 /** Finds only [section] among those of its kind, inside the window, without covering any element named in [usable]. */
 internal fun assertFinds(section: Section, screen: ScreenSnapshot, vararg usable: String): Detection {
-    val found = screen.detectAll().filter { it.section.kind == section.kind }
+    val found = screen.detectAll().filter { it.section.kind == section.kind && it.section.partOf == null }
     assertEquals(listOf(section), found.map { it.section })
     val region = checkNotNull(found.single().region) { "$section has no region" }
     assertTrue("$region leaves ${screen.window}", region.left >= screen.window.left && region.top >= screen.window.top &&

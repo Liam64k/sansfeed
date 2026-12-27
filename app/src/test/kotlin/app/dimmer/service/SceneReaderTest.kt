@@ -24,9 +24,9 @@ class SceneReaderTest {
 
     @Test fun `an unknown window in front holds everything until Android names it`() {
         val unknown = WindowFacts(5, WindowKind.APP, null, SCREEN, 1, focused = true)
-        assertEquals(Scene.Behind, read(unknown))
+        assertEquals(Scene.Behind(), read(unknown))
         assertEquals(Scene.Away(null), read(unknown, current = null))
-        assertEquals(Scene.Behind, read(ownOverlay(), unknown.copy(focused = false)))
+        assertEquals(Scene.Behind(), read(ownOverlay(), unknown.copy(focused = false)))
     }
 
     @Test fun `a window that is about to be named holds everything and keeps the pause`() {
@@ -36,7 +36,7 @@ class SceneReaderTest {
     }
 
     @Test fun `still listed under another app during a switch is behind, not in front`() {
-        assertEquals(Scene.Behind, read(app(LAUNCHER, layer = 2), app(INSTAGRAM, focused = false)))
+        assertEquals(Scene.Behind(), read(app(LAUNCHER, layer = 2), app(INSTAGRAM, focused = false)))
         assertEquals(Scene.Away(LAUNCHER), read(app(LAUNCHER, layer = 2), app(INSTAGRAM, focused = false), current = null))
     }
 

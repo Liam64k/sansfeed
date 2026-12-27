@@ -43,7 +43,7 @@ class AppColoursTest {
     }
 
     private fun look(): Unit = colours.look(
-        at, Look(1, window, barsOf(window), emptyList(), buttons, emptyList()), { now },
+        at, Look(1, window, barsOf(window), emptyList(), buttons, emptyMap(), emptyList()), { now },
         take = { _, stillWanted, found -> pictures += Asked(stillWanted, found) },
         stillShown = { shown }, learned = { repaints++ }, again = ::look,
     )
@@ -210,7 +210,7 @@ class AppColoursTest {
 
     private fun open(place: Place) {
         at = place
-        colours.pageChanged(isNamed = place.page != 0)
+        colours.pageChanged()
         look(now + 1000)
     }
 
@@ -238,17 +238,26 @@ class AppColoursTest {
         assertEquals(null, colours.bar(at, button, height = 3))
     }
 
-    /** 011236-02: from the camera to the chats, a black box stayed in the white bar. */
-    @Test fun `on another page the button is see-through at once, then has the colour of that bar`() {
+    /** youtube-v3b-button.mp4: the button showed for more than a second on every new page. */
+    @Test fun `a hidden button stays hidden when another page opens, and then gets that page's colour`() {
         startOnCamera()
         open(chats)
-        assertEquals(null, bar())
+        assertEquals("As before, until the picture", listOf(black, black), bar())
         see(white)
         assertEquals(listOf(white, white), bar())
         open(chats.copy(page = 3))
-        assertEquals("White to black", null, bar())
+        assertEquals("White to black", listOf(white, white), bar())
         see(black)
         assertEquals(listOf(black, black), bar())
+        assertEquals("Another height", null, colours.bar(at, button, height = 3))
+    }
+
+    @Test fun `the first picture of a new page follows within 400 ms`() {
+        startOnCamera()
+        at = chats
+        colours.pageChanged()
+        look(now)
+        assertEquals(400L, later.due)
     }
 
     @Test fun `a page that is open again has its own colour, and is looked at again`() {
@@ -261,39 +270,78 @@ class AppColoursTest {
         assertEquals(before + 1, pictures.size)
     }
 
-    @Test fun `a page without a name is always another one`() {
-        at = camera.copy(page = 0)
-        buttons = mapOf(button to Bounds(800, 1900, 1000, 1902))
-        answer(true)
-        look(0)
-        see(black)
+    @Test fun `without a page number the bar is looked at again on every change`() {
+        startOnCamera()
+        val before = pictures.size
+        open(camera.copy(page = 0))
+        see(white)
         open(at)
-        assertEquals(null, bar())
+        assertEquals(listOf(white, white), bar())
+        assertEquals(before + 2, pictures.size)
     }
 
-    @Test fun `a picture of the page before doesn't colour the button`() {
+    @Test fun `a picture of the page before is dropped`() {
         startOnCamera()
         look(1500)
         val old = pictures.last()
         open(chats)
         assertFalse(old.stillWanted())
-        old.found(Found(white, mapOf(button to listOf(black, black))))
-        assertEquals(null, bar())
+        old.found(Found(white, mapOf(button to listOf(white, white))))
+        assertEquals(listOf(black, black), bar())
     }
 
-    @Test fun `when the phone turns dark nothing seen before counts`() {
+    @Test fun `light and dark have their own colours`() {
         startOnCamera()
         at = camera.copy(dark = true)
         colours.coloursChange(now)
         assertEquals(null, bar())
+        look(now + 1000)
+        see(0xFF121212.toInt())
         at = camera
-        assertEquals("Turned back", null, bar())
+        assertEquals("Turned back", listOf(black, black), bar())
     }
 
-    @Test fun `over a picture, or dimmed behind a menu, the button is see-through again`() {
+    @Test fun `over a picture, or dimmed behind a menu, the button stays hidden`() {
         startOnCamera()
         look(1500)
         see(null)
-        assertEquals(null, bar())
+        assertEquals(listOf(black, black), bar())
+    }
+
+    @Test fun `a bar that a menu makes darker is matched for as long as that lasts`() {
+        startOnCamera()
+        see(white)
+        val grey = 0xFF999999.toInt()
+        look(1500)
+        pictures.last().found(Found(white, dimmed = mapOf(button to listOf(grey, grey))))
+        assertEquals(listOf(grey, grey), bar())
+        assertEquals("Not stored", listOf(white, white), colours.knownBar(at, button, height = 2))
+        look(2500)
+        see(white)
+        assertEquals(listOf(white, white), bar())
+        look(4000)
+        pictures.last().found(Found(white, dimmed = mapOf(button to listOf(grey, grey))))
+        colours.pageChanged()
+        assertEquals("At once when the menu closes", listOf(white, white), bar())
+    }
+
+    @Test fun `before the first picture the button has the page's shade, but not for good`() {
+        at = Place(SocialApp.YOUTUBE, dark = true, page = 1)
+        val shorts = Section.YOUTUBE_SHORTS_BUTTON
+        buttons = mapOf(shorts to Bounds(270, 1800, 540, 1926))
+        fun bar() = colours.bar(at, shorts, height = 126)
+        colours.coverAppeared(newApp = true)
+        assertEquals("No pictures, no guess", null, bar())
+        answer(true)
+        val guess = List(3) { 0 } + List(123) { 0xFF0F0F0F.toInt() }
+        assertEquals(guess, bar())
+        look(0)
+        pictures.last().found(null)
+        assertEquals("One refusal is nothing", guess, bar())
+        stayStill { Found() }
+        assertEquals("Nothing corrected it", null, bar())
+        at = Place(SocialApp.FACEBOOK, dark = false)
+        colours.coverAppeared(newApp = true)
+        assertEquals("Its bar has a shade of its own", null, bar())
     }
 }

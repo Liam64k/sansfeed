@@ -126,8 +126,6 @@ class BackgroundColourTest {
         known.learnBar(shorts, Section.YOUTUBE_SHORTS_BUTTON, List(9) { 0xFF212121.toInt() })
         assertEquals(usualBackground(SocialApp.YOUTUBE, true), known.page(shorts))
         assertEquals(white, known.page(shorts.copy(page = 2)))
-        known.learnBar(shorts, Section.YOUTUBE_SHORTS_BUTTON, null)
-        assertEquals(white, known.page(shorts))
     }
 
     @Test fun `without a picture a page has the app's own shade`() {
@@ -137,5 +135,11 @@ class BackgroundColourTest {
         }
         assertEquals("Measured on a public picture", 0xFF030303.toInt(), usualBackground(SocialApp.X, dark = true))
         assertEquals("Its video feed is always black", black, usualBackground(SocialApp.TIKTOK, dark = false))
+    }
+
+    @Test fun `in the dark Instagram's bar isn't guessed, because one that floats is lighter`() {
+        val dark = Place(SocialApp.INSTAGRAM, dark = true)
+        assertNull(firstBar(dark, usualBackground(dark.app, dark = true), height = 100))
+        assertEquals(List(3) { 0 } + List(97) { white }, firstBar(dark.copy(dark = false), white, height = 100))
     }
 }

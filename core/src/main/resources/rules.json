@@ -324,9 +324,10 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
-                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
+                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
               ],
               "unless": [
+                {"ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"]},
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 {
                   "ids": [
@@ -338,8 +339,7 @@
                     "clips_viewer_view_pager",
                     "reel_viewer_root"
                   ]
-                },
-                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
+                }
               ],
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -350,6 +350,41 @@
                   "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
                 },
                 "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["main_feed_action_bar"], "maxBottom": 0.35 },
+                { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "unless": [
+                {"ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"]},
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root",
+                    "camera_preview",
+                    "cam_dest_story"
+                  ]
+                },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["main_feed_action_bar"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar"]}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                }
               }
             }
           ]
@@ -369,7 +404,8 @@
             "reel_recycler, reel_player_page_container, reel_watch_player, reel_watch_fragment_root, engagement_panel_title_header, shorts_engagement_panel_top_bar: resource names inside the installed YouTube 19.17.42, player not seen running",
             "watch_player is also there as a mini player at the bottom: reelsblocker notes on 21.47.483. Only a player at the top or a large one stops the rule",
             "first item of pivot_bar as the way out: ScrollBreak pressed it on an emulator with 21.51.370. Home can stay selected in a Short opened from it, and is pressed then as well. That this helps is assumed",
-            "pivot_bar stays below a Short and is not there on an ordinary video: SingleD and Scroll-Sloth captures for the first, the second is assumed. Without it only what is missing tells them apart"
+            "pivot_bar stays below a Short and is not there on an ordinary video: SingleD and Scroll-Sloth captures for the first, the second is assumed. Without it only what is missing tells them apart",
+            "loading_layout under a selected Shorts tab, without any player: seen in 19.17.42, where the server refused the page. That the tab looks the same while it loads is assumed"
           ],
           "rules": [
             {
@@ -423,6 +459,19 @@
                 "belowIfShown": [{"ids": ["toolbar_container"], "maxBottom": 0.35}],
                 "aboveIfShown": [{"ids": ["pivot_bar"]}]
               }
+            },
+            {
+              "escape": "GO_BACK",
+              "needsWhole": true,
+              "all": [
+                { "labels": ["Shorts"], "selected": true, "minTop": 0.5, "maxWidth": 0.35, "maxHeight": 0.3, "inside": {"ids": ["pivot_bar"]} },
+                { "ids": ["loading_layout"], "minWidth": 0.8, "minHeight": 0.25 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                { "ids": ["results", "search_query", "search_edit_text"] }
+              ],
+              "region": { "of": { "ids": ["loading_layout"], "minWidth": 0.8, "minHeight": 0.25 }, "aboveIfShown": [{"ids": ["pivot_bar"]}] }
             }
           ]
         },
@@ -1673,6 +1722,42 @@
                 {"className": "android.widget.EditText"},
                 {"ids": ["chat_message_list", "chat_input_text_field"]}
               ]
+            }
+          ]
+        },
+        {
+          "section": "snapchat_discover_tiles",
+          "proven": false,
+          "evidence": [
+            "one list on the Stories page: a heading, one row with the stories of friends, then a heading, a row of public stories and the large tiles: terminal-launcher captures of 14.31.0.56, the only ones of this page",
+            "friend_card_frame is around each friend in that row: the same captures. Lists of chats had it in 2024 as well, so it doesn't name the page",
+            "that the row of public stories holds none of friends: its place under the second heading, an assumption"
+          ],
+          "rules": [
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                { "ids": ["ngs_community_icon_container"] }
+              ],
+              "unless": [
+                { "ids": ["opera_viewer", "base_image_layer_container", "base_video_layer_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                { "ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                { "className": "android.widget.EditText" },
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
+              ],
+              "region": {
+                "of": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                "above": [{"ids": ["ngs_community_icon_container"]}],
+                "spares": {
+                  "section": "snapchat_stories",
+                  "row": {
+                    "parent": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                    "minWidth": 0.9, "maxHeight": 0.35, "has": [{"ids": ["friend_card_frame"]}]
+                  }
+                }
+              }
             }
           ]
         },

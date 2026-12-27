@@ -1,9 +1,12 @@
 package app.dimmer.service
 
+import app.dimmer.core.model.Section.INSTAGRAM_REELS
+import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
 import app.dimmer.core.model.Section.INSTAGRAM_SUGGESTED
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.without
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +48,7 @@ class FollowingTest {
         }
     }
 
-    @Test fun `nothing of the suggested feed or the menu is seen on the way`() {
+    @Test fun `nothing of the suggested feed is seen on the way, and the bar and stories stay`() {
         val h = instagram()
         var underMenu = emptyList<Bounds>()
         h.phone.onTap = {
@@ -54,7 +57,7 @@ class FollowingTest {
         h.open(); h.play(10_000)
         assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
         assertEquals("Empty once, until the other feed is there", listOf(setOf(INSTAGRAM_SUGGESTED), emptySet()), h.cover.log)
-        assertEquals("The menu is under it", listOf(SUGGESTED.region!!.copy(top = 0)), underMenu)
+        assertEquals("Never above the feed", listOf(SUGGESTED.region!!), underMenu)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.last() <= 600)
     }
 
@@ -117,8 +120,13 @@ class FollowingTest {
             h.show(); h.play(3_000) // Another tab.
         }
         h.show(FEED, untitled); h.play(1_000)
-        h.open(LAUNCHER); h.pass(120_000); h.open(); h.play(5_000)
+        h.open(LAUNCHER); h.pass(20_000); h.open(); h.play(5_000)
         assertEquals("Never covered: ${h.cover.log}", covers, h.cover.log.size)
+        // After a longer time what was seen is no proof any more, until its title is seen again.
+        h.open(LAUNCHER); h.pass(120_000); h.open(); h.play(3_000)
+        assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
+        h.show(FEED); h.play(1_000)
+        assertTrue(h.cover.areas.isEmpty())
         assertEquals(2, h.phone.tapsTried.size)
         // Its title says that it is the suggested one again.
         h.show(FEED, titled); h.play(5_000)
@@ -176,7 +184,7 @@ class FollowingTest {
         h.main(titled); h.play(3_000)
         val changes = h.cover.log.size
         h.menu(menuOpen); h.play(20_000)
-        assertEquals("The menu can be used", listOf(Bounds(0, 500, 1080, 2200)), h.cover.areas.map { it.region })
+        assertEquals("The menu can be used, and the feed beside it is empty", SUGGESTED.region!!.without(menuBounds), h.cover.areas.map { it.region })
         assertEquals(changes, h.cover.log.size)
         assertEquals(2, h.phone.tapsTried.size)
         // They pick the followed feed.
@@ -210,12 +218,26 @@ class FollowingTest {
         }
     }
 
+    @Test fun `a button that is allowed while the menu is open is free at once`() {
+        for (byUser in listOf(false, true)) for (before in listOf(blocked(INSTAGRAM_SUGGESTED, INSTAGRAM_REELS), blocked(INSTAGRAM_SUGGESTED, INSTAGRAM_REELS_BUTTON))) {
+            val h = instagram()
+            h.change { before }
+            h.phone.sections = listOf(titled, REELS_BUTTON)
+            h.phone.onTap = if (byUser) ({}) else ({ h.menu() })
+            h.open(); h.play(400)
+            if (byUser) { h.play(10_000); h.menu(menuOpen); h.play(1_000) }
+            assertTrue("${h.cover.sections}", INSTAGRAM_REELS_BUTTON in h.cover.sections)
+            h.change { blocked(INSTAGRAM_SUGGESTED) }
+            assertTrue("${h.cover.sections}", INSTAGRAM_REELS_BUTTON !in h.cover.sections)
+        }
+    }
+
     @Test fun `nothing is held for longer than a few seconds`() {
         val h = instagram()
         h.phone.onTap = { h.menu() }
         h.open(); h.play(400)
         h.phone.readable = false
-        h.pass(3_500)
+        h.pass(5_500)
         assertTrue(h.cover.areas.isEmpty())
     }
 }

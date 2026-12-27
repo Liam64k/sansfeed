@@ -14,7 +14,9 @@ class DefaultDecisionEngine : DecisionEngine {
         val settings = input.settings ?: return Decision.NOTHING
         val blocked = input.detections.filter { settings.blocks(it.section) }
             .map { if (it.spares?.let(settings::blocks) == true) it.copy(region = it.whole ?: it.region) else it }.groupBy { it.section.kind }
-        val pages = blocked[SectionKind.PAGE].orEmpty()
+        val found = blocked[SectionKind.PAGE].orEmpty()
+        // When the section of the row at its top is blocked too, that one may cover all of the page already.
+        val pages = found.filter { page -> found.none { it.section == page.spares && it.escape == Escape.COVER && it.region == page.region } }
 
         val action = pages.firstOrNull { it.escape == Escape.GO_BACK }?.let { Action.Leave(it.section, it.tap, it.region) }
             // A suggested feed on a page that is covered anyway is no reason to press anything.

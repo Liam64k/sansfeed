@@ -382,7 +382,40 @@ open class LabActivity : Activity() {
         }
     }
 
-    private fun youtube() = column().apply {
+    /**
+     * As in the newest version: the list goes on under every bar, with tabs above it. Only for looking at, with
+     * `am start -n app.dimmer.lab.youtube/app.dimmer.lab.LabActivity --es screen home --es player bottom`, or top or none.
+     */
+    private fun newYoutubeHome(player: String) = frame(rows("results")).apply {
+        addView(column().apply {
+            strip(frame(label("Home", "youtube_logo"), "toolbar_container").apply { setBackgroundColor(this@LabActivity.background) })
+            strip(frame(LinearLayout(context).mark().apply {
+                for ((i, name) in listOf("Home", "Subs", "Music", "Live").withIndex()) addView(label(name, "tabs_bar_text_tab_view").apply {
+                    contentDescription = name
+                    isSelected = i == 0
+                    setOnClickListener { }
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }, "tabs_bar").apply { setBackgroundColor(this@LabActivity.background) })
+            addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f))
+            strip(frame(tabs(tabPages.getValue(app)), "pivot_bar").apply { setBackgroundColor(this@LabActivity.background) })
+        }, -1, -1)
+        if (player == "none") return@apply
+        addView(label("Small player", "watch_player").apply {
+            setTextColor(0xffffffff.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xff303030.toInt()); cornerRadius = dp(12).toFloat() }
+            // A press moves it to the other end, and a long one closes it.
+            setOnClickListener {
+                layoutParams = (layoutParams as FrameLayout.LayoutParams).apply { gravity = gravity xor Gravity.TOP xor Gravity.BOTTOM }
+            }
+            setOnLongClickListener { visibility = View.GONE; true }
+        }, FrameLayout.LayoutParams(dp(198), dp(111), Gravity.END or if (player == "top") Gravity.TOP else Gravity.BOTTOM).apply {
+            marginEnd = dp(8)
+            topMargin = dp(150)
+            bottomMargin = dp(60)
+        })
+    }
+
+    private fun youtube(): View = intent.getStringExtra("player")?.takeIf { page == "home" }?.let(::newYoutubeHome) ?: column().apply {
         strip(frame(label("Home", "youtube_logo", "search").atTop(), "toolbar_container"))
         if (page == "home" || page == "subscriptions") fill(rows("results").inFeed())
         else {

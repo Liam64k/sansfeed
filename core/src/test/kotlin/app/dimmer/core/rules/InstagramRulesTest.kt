@@ -87,6 +87,21 @@ class InstagramRulesTest {
         assertEquals("scrolled away or not loaded", row(279, 2211) to row(279, 2211), regions(home(279, null, 132)))
     }
 
+    /** 24 pixels are free under the names in a Hush capture, 28 on the larger screen of screenlimit 459.1. */
+    @Test fun `the empty space under the names of the stories row is known when all of it was read`() {
+        fun margin(namesEnd: Int?, gaps: Boolean = false): Int {
+            val name = namesEnd?.let { node("username", Bounds(20, it - 46, 200, it)) }
+            fun ScreenNode.withName(): ScreenNode = if (viewId == "reels_tray_container") copy(children = listOfNotNull(name)) else copy(children = children.map { it.withName() })
+            val page = home(279, 279, 632)
+            return page.copy(root = page.root.withName(), hasGaps = gaps).detect().single { it.section == Section.INSTAGRAM_FEED }.rowMargin
+        }
+        assertEquals(24, margin(608))
+        assertEquals("nothing free", 0, margin(632))
+        assertEquals("the names may be missing", 35, margin(400))
+        assertEquals(0, margin(608, gaps = true))
+        assertEquals(0, margin(null))
+    }
+
     @Test fun `only the row at the top of the feed is spared`() {
         fun region(page: ScreenSnapshot) = page.detect().single { it.section == Section.INSTAGRAM_FEED }.region
         val floating = node("overlay_stories_tray_container", row(279, 624), node("reels_tray_container", row(279, 624)))

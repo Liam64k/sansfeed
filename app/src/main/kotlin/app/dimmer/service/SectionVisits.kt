@@ -141,6 +141,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     private var homeIsOpen = false
     var backTries = 0
         private set
+    /** The page was there without a break since Back was last pressed. */
+    private var hasStayed = false
     /** The app may still be drawing its Home button. */
     val backFrom: Long = if (arrival == Arrival.OUTSIDE) sighting.readAt + BUTTON_COMES_MILLIS else 0L
     /** How often Android wouldn't press Back, and the phone's Home since that last worked. */
@@ -150,22 +152,28 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var phoneHomeAgainAt = 0L
     /**
      * Null when nothing more may be pressed. For a video from a chat, Home would leave the chat, and so could a second
-     * Back, because an app can be slow to take the first.
+     * Back, because an app can be slow to take the first. The phone's Home leaves the app, so only when Back surely did nothing.
      */
     fun nextExit(hasHomeButton: Boolean): Exit? = when {
         detection.fromChat -> Exit.BACK.takeIf { backTries == 0 && backRefusals < MOST_REFUSALS }
         // An app that is slow to show its Home would be closed by Back, so the button is pressed twice.
         hasHomeButton && homePresses < MOST_HOME_PRESSES && homeFails < MOST_HOME_FAILS -> Exit.HOME_BUTTON
         backTries < arrival.mostBackTries && backRefusals < MOST_REFUSALS -> Exit.BACK
-        else -> Exit.PHONE_HOME
+        backTries == 0 || hasStayed -> Exit.PHONE_HOME
+        else -> null
     }
     fun pressed(exit: Exit, at: Long) {
         pressed = exit
         pressedAt = at
         leaving = false
         if (exit == Exit.HOME_BUTTON) homePresses++
-        if (exit == Exit.BACK) backTries++
+        if (exit == Exit.BACK) {
+            backTries++
+            hasStayed = false
+        }
     }
+    /** Something was pressed to leave, and it isn't known yet whether that worked. */
+    val wasPressed: Boolean get() = pressed != null
     /** It wasn't there, or the app wouldn't take the press. It may have moved while the page was drawn. */
     fun homeFailed() { homeFails++ }
     /** The Home button had time to work, and the page was still there. */
@@ -231,8 +239,11 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         pressWorked()
         leaving = true
     }
-    /** Whether it isn't known yet if the last press did anything. */
-    fun awaits(at: Long): Boolean = pressed == Exit.HOME_BUTTON && pressedAt == at
+    /** The page went away after Back, though no read has seen it. It is open again. */
+    fun backWorked() = pressWorked()
+    fun stayed() { hasStayed = true }
+    /** Whether it isn't known yet if this press did anything. */
+    fun awaits(exit: Exit, at: Long): Boolean = pressed == exit && pressedAt == at
 
     /** The user can be back within a moment, by swiping or opening the next video. All ways out are open again. */
     private fun pressWorked() {
@@ -267,6 +278,12 @@ internal class SectionVisits {
     val presses = Presses()
 
     operator fun get(section: Section): SectionVisit? = visits[section]
+
+    /** What was there in an earlier visit, as if it had just been found. */
+    fun recall(detections: List<Detection>, windowId: Int, now: Long) {
+        val sighting = Sighting(detections, now, windowId)
+        detections.forEach { visits[it.section] = SectionVisit(it, Arrival.OUTSIDE, sighting) }
+    }
 
     /** A read got nothing. */
     fun interrupted() = visits.values.forEach { it.interrupted() }
