@@ -47,8 +47,11 @@ class YouTubeVersion4Test {
 
     private fun ScreenSnapshot.covered(blocked: Section = Section.YOUTUBE_HOME): List<Bounds> {
         val settings = AppSettings(sections = mapOf(blocked to SectionMode.BLOCK))
-        val action = DefaultDecisionEngine().decide(EngineInput(SocialApp.YOUTUBE, settings, detectAll())).action
-        return (action as? Action.Cover)?.areas.orEmpty().map { it.region }
+        return when (val action = DefaultDecisionEngine().decide(EngineInput(SocialApp.YOUTUBE, settings, detectAll())).action) {
+            is Action.Cover -> action.areas.map { it.region }
+            is Action.Tap -> listOfNotNull(action.fallback) + action.others
+            else -> emptyList()
+        }
     }
 
     @Test fun `the tabs above a blocked Home stay usable, or Subs is out of reach`() {
@@ -57,12 +60,14 @@ class YouTubeVersion4Test {
 
     // The place at the bottom: Break, subscriptions.xml. At the top: ZeroOS, where the user had moved it.
     @Test fun `nothing of the feed shows beside or below the small player, wherever it is`() {
-        for (small in listOf(Bounds(504, 1791, 990, 2064), Bounds(504, 480, 990, 753), Bounds(504, 149, 990, 422), Bounds(18, 1791, 504, 2064))) {
-            val covers = page(results, top(), bottom(), player(small)).covered()
+        val places = listOf(Bounds(504, 1791, 990, 2064), Bounds(504, 480, 990, 753), Bounds(504, 149, 990, 422), Bounds(18, 1791, 504, 2064))
+        // With following only this is what is covered when Subs doesn't open.
+        for (blocked in listOf(Section.YOUTUBE_HOME, Section.YOUTUBE_SUGGESTED)) for (small in places) {
+            val covers = page(results, top(), bottom(), player(small)).covered(blocked)
             assertTrue("$small is covered: $covers", covers.all { it.within(small).isEmpty })
             val feed = row(365, 2082)
             fun Bounds.size() = width.toLong() * height
-            assertEquals("$small", feed.size() - small.within(feed).size(), covers.sumOf { it.size() })
+            assertEquals("$blocked $small", feed.size() - small.within(feed).size(), covers.sumOf { it.size() })
         }
     }
 

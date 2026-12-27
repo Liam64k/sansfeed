@@ -80,7 +80,7 @@ class IndependentDecisionEngineTest {
                 SectionKind.PAGE -> if (escape == Escape.GO_BACK) candidates += 0 to Action.Leave(section, target, region) else area?.let(pages::add)
                 SectionKind.SUGGESTED -> when {
                     escape == Escape.GO_BACK -> candidates += 2 to Action.Leave(section, target, region)
-                    escape == Escape.TAP && target != null -> candidates += 2 to Action.Tap(section, target, region)
+                    escape == Escape.TAP && target != null -> candidates += 2 to Action.Tap(section, target, area?.region)
                     area != null -> candidates += 2 to Action.Cover(listOf(area))
                 }
             }
