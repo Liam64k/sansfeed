@@ -173,6 +173,37 @@ class InstagramRulesTest {
         assertEquals(Escape.COVER, found.escape)
     }
 
+    private fun grid(vararg tiles: Bounds, scrollable: Boolean = true) = node("recycler_view", row(132, 2211),
+        *tiles.map { node("grid_card_layout_container", it) }.toTypedArray(), type = RECYCLER, scrollable = scrollable)
+    private val searchBar = node("explore_action_bar", row(132, 279), node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = BUTTON))
+
+    @Test fun `explore is blank down to the tabs in every state`() {
+        fun region(vararg page: ScreenNode) = app(*page).detect().single().let { assertEquals(Section.INSTAGRAM_EXPLORE, it.section); it.region }
+        val row = Bounds(0, 279, 356, 754)
+        assertEquals("nothing loaded", row(279, 2211), region(grid(scrollable = false), searchBar, tabBar("search_tab")))
+        assertEquals("one row", row(279, 2211), region(grid(row, scrollable = false), searchBar, tabBar("search_tab")))
+        assertEquals("the tabs are hidden", row(279, 2211), region(grid(row), searchBar))
+        assertEquals("the search bar is hidden", row(132, 2211), region(grid(row), tabBar("search_tab")))
+        assertEquals("the field is there and its bar has no name", row(224, 2211),
+            region(grid(row), node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = BUTTON), tabBar("search_tab")))
+    }
+
+    /** Hush: three columns of 356 with 6 between them. The list cuts off its last row. */
+    @Test fun `explore keeps the tiles of its grid`() {
+        fun tiles(vararg shown: Bounds) = app(grid(*shown), searchBar, tabBar("search_tab")).detect().single().tiles
+        fun tile(column: Int, top: Int, bottom: Int = top + 480) = Bounds(362 * column, top, 362 * column + 356, bottom)
+        val rows = listOf(279, 765, 1251, 1737)
+        val full = rows.flatMap { top -> (0..2).map { tile(it, top, minOf(top + 480, 2211)) } }.toSet()
+        assertEquals("as shown", full, tiles(*full.toTypedArray()).toSet())
+        assertEquals("the rest isn't loaded yet", full, tiles(*full.filter { it.top < 1000 }.toTypedArray()).toSet())
+        assertEquals("one tile is enough", full, tiles(tile(0, 279)).toSet())
+        assertEquals("scrolled, the first row lies under the search bar", tile(1, 279, 600), tiles(tile(0, 120, 600), tile(1, 120, 600), tile(2, 120, 600), tile(0, 606)).first { it.left == 362 })
+        val large = Bounds(0, 279, 718, 1245)
+        val beside = tiles(large, tile(2, 279), tile(2, 765), tile(0, 1251), tile(1, 1251), tile(2, 1251))
+        assertEquals("a tile over two columns", setOf(large, tile(2, 279), tile(2, 765)) + full.filter { it.top > 1245 }, beside.toSet())
+        assertEquals("nothing loaded, so no grid to copy", emptyList<Bounds>(), tiles())
+    }
+
     @Test fun `search is left alone`() {
         val results = node("recycler_view", row(231, 2300), node("row_search_user_container", row(319, 517)), type = RECYCLER, scrollable = true)
         val typing = node("action_bar_container", row(77, 231), node("action_bar_search_edit_text", Bounds(154, 107, 1025, 204), type = EDIT_TEXT))

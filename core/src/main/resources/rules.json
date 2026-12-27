@@ -126,7 +126,9 @@
           "proven": false,
           "evidence": [
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
-            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page",
+            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
+            "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
+            "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
           ],
@@ -134,19 +136,38 @@
             {
               "escape": "COVER",
               "all": [
-                { "ids": ["search_tab"], "minTop": 0.75 },
-                { "ids": ["explore_action_bar", "explore_action_bar_container"] },
-                { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+                { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
-              "region": {
-                "of": { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] },
-                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"]}],
-                "above": [{"ids": ["tab_bar", "feed_tab"]}]
-              },
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
-              ]
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["search_tab"], "minTop": 0.75 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager"] },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "belowIfShown": [{"ids": ["explore_action_bar", "explore_action_bar_container", "action_bar_search_edit_text"], "maxBottom": 0.35}],
+                "above": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} }
+              }
             }
           ]
         },
@@ -171,7 +192,7 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
-                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
+                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },

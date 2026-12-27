@@ -11,6 +11,7 @@ import app.dimmer.core.screen.SectionDetector
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
+import kotlin.math.roundToInt
 
 /** Finds sections by comparing the screen with [rules]. Each section is reported at most once. */
 class RuleDetector(private val rules: RuleSet) : SectionDetector {
@@ -37,6 +38,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     val tap = rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep)
                     val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
                     Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows),
+                        tiles = rule.region?.tiles?.let { match -> region?.let { screen.tiles(match, it) } }.orEmpty(),
                         spares = spares?.section, whole = whole.takeIf { spares != null })
                 }
         }
@@ -105,6 +107,23 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     /** What is left of [area] below the row. All of it when the row isn't there. */
     fun under(row: NodeMatch, area: Bounds): Bounds =
         find(row).maxOfOrNull { it.area.bottom }?.let { area.copy(top = maxOf(area.top, it)) }?.takeUnless { it.isEmpty } ?: area
+
+    /** The pictures of a grid inside [area]. Where some aren't loaded yet, the grid goes on in the same columns down to the end of the area. */
+    fun tiles(match: NodeMatch, area: Bounds): List<Bounds> {
+        val shown = find(match).map { it.area }.toList()
+        val width = shown.minOfOrNull { it.width } ?: return emptyList()
+        val columns = (area.width.toFloat() / width).roundToInt()
+        if (columns < 2) return shown.map { it.within(area) }.filterNot { it.isEmpty }
+        val gap = (area.width - columns * width) / (columns - 1)
+        val height = shown.filter { it.width < width + width / 2 }.maxOf { it.height }
+        val more = (0 until columns).flatMap { column ->
+            val left = area.left + column * (area.width - width) / (columns - 1)
+            val above = shown.filter { it.left < left + width / 2 && it.right > left + width / 2 }
+            val top = above.maxOfOrNull { it.bottom + gap } ?: shown.minOf { it.top }
+            generateSequence(top) { it + height + gap }.takeWhile { it < area.bottom }.map { Bounds(left, it, left + width, it + height) }
+        }
+        return (shown + more).map { it.within(area) }.filterNot { it.isEmpty }
+    }
 
     /** The rule names bars to keep free, and none of them is there. */
     fun barsHidden(rule: RegionRule): Boolean {
