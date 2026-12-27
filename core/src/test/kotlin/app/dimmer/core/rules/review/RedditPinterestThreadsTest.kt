@@ -53,6 +53,7 @@ class RedditPinterestThreadsTest {
         for ((name, page) in listOf("feed" to pinterestHome(), "search page" to pinterestSearch())) {
             val found = page.detect().single().behindBar
             assertEquals(name, buttons, found?.buttons)
+            assertEquals("$name: the page shows between them too", pinterestButtons, found?.apart)
             assertEquals("$name: beside and under them", Bounds(0, 2075, 1080, 2274), found?.area?.copy(bottom = 2274))
         }
     }

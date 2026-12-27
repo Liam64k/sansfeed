@@ -117,13 +117,16 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     /** What shows of the page below [covered], around the buttons of a bar that stands off both sides of it. With a button missing at one
      * side the two distances differ, and it would be painted over. */
     fun behindBar(rule: RegionRule, covered: Bounds): BehindBar? {
-        val buttons = rule.floats?.let { find(it).map { found -> found.area }.toList() }.orEmpty()
+        val boxes = rule.floats?.let { find(it).map { found -> found.area }.distinct().toList() }.orEmpty()
+        // A badge may be a box of its own inside its button.
+        val buttons = boxes.filter { box -> boxes.none { it != box && box.within(it) == box } }.sortedBy { it.left }
         val area = page(rule)?.area?.copy(top = covered.bottom)
         if (buttons.isEmpty() || area == null || area.isEmpty) return null
         val all = Bounds(buttons.minOf { it.left }, buttons.minOf { it.top }, buttons.maxOf { it.right }, buttons.maxOf { it.bottom })
         val left = all.left - area.left
         val right = area.right - all.right
-        return BehindBar(area, all).takeIf { left > 0 && right > 0 && abs(left - right) < all.width / buttons.size / 2 && all.within(area) == all }
+        val apart = buttons.size > 1 && buttons.zipWithNext().all { (one, next) -> next.left - one.right > one.width * SMALLEST_GAP }
+        return BehindBar(area, all, if (apart) buttons else emptyList()).takeIf { left > 0 && right > 0 && abs(left - right) < all.width / buttons.size / 2 && all.within(area) == all }
     }
 
     /** The pictures of a grid inside [area]. Where some aren't loaded yet, the grid goes on in the same columns down to the end of the area. */
@@ -212,5 +215,7 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         const val LARGEST_BUTTON = 0.1
         /** Share of the window's width. */
         const val WIDEST_BUTTON = 0.35
+        /** Share of a button's width. The page shows between buttons that stand further apart. */
+        const val SMALLEST_GAP = 0.05
     }
 }

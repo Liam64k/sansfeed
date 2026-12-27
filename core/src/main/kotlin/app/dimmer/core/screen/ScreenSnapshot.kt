@@ -96,8 +96,9 @@ data class Detection(
     val behindBar: BehindBar? = null,
 )
 
-/** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable. */
-data class BehindBar(val area: Bounds, val buttons: Bounds)
+/** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable.
+ * [apart] has each of them where the page also shows between them. It is empty when they lie on one bar. */
+data class BehindBar(val area: Bounds, val buttons: Bounds, val apart: List<Bounds> = emptyList())
 
 /**
  * Finds which sections are on screen. Returns an empty list when unsure. A rule that depends on something
