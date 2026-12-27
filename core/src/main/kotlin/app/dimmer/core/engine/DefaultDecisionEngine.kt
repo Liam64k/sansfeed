@@ -47,6 +47,6 @@ class DefaultDecisionEngine : DecisionEngine {
     }
 
     private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.mapNotNull { detection ->
-        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style) }
+        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style, detection.tiles) }
     }
 }
