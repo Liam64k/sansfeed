@@ -14,88 +14,50 @@
           "evidence": [
             "clips_tab: Shorts Blocker (Apache-2.0); slowth docs/view-ids.md, seen on 459.0.0.47.68",
             "clips_viewer_view_pager, clips_viewer_action_bar, tab_bar, bottom_sheet_container, and comment_composer_text_view in the lowest fifth of the screen: public screen dumps of 410 and 447 in taktik-bot",
-            "sender_username_or_fullname, sender_timestamp, reply_bar_container, reply_bar_edittext, reel_viewer_message_composer on a Reel opened from a message, suggested_title after swiping on from it: odisej captures of 453.0.0.57.79",
-            "clips_viewer_view_pager inside swipeable_tab_view_pager on the Reels tab and from Home and Explore, never from a message: captures of 453, 455, 456.1 and 459.1 and Hush. From a profile it is outside, so the older rules stay",
             "the tab's selected flag can be missing, and stays on a profile opened from Reels, so it is not enough: LightLock 457, OffTrack 458",
             "no capture shows direct_inbox_action_bar on screen with a player. In the Hush one its parent is hidden and has no width, so it is skipped",
             "feed_tab as the way out, pressed from the Reels tab on a phone: whitelister 457, LightLock 457. A Reel opened from a message has no tab_bar",
-            "the rule with only the field for a comment looks the same as a Reel from a message whose sender Android did not return, so it needs the whole screen",
-            "clips_media_component, the video, and clips_ufi_component, its row of buttons, together in 35 captures of 410 to 459, always with clips_viewer_view_pager and on no other page. The last two rules stand in for that name",
-            "fields for a reply, a comment or a search lie outside clips_viewer_view_pager in all 8 captures that have one, so a field in the video itself doesn't count"
+            "fields for a reply, a comment or a search lie outside clips_viewer_view_pager in all 8 captures that have one, so a field in the video itself doesn't count",
+            "clips_viewer_view_pager at full size is a Reel wherever it was opened: the Reels tab, the feed, Explore, a profile and a message in all 33 captures of 410 to 459.1 that show one with nothing over it, 6 of them opened in a chat. Left everywhere, also from a chat",
+            "opened in a chat: sender_username_or_fullname, sender_timestamp, reply_bar_container, reply_bar_edittext and reel_viewer_message_composer in odisej 453, SingleD 455, screenlimit 459.1 and Hush, suggested_title after swiping on in odisej 453 and Hush. None of them has a tab_bar",
+            "clips_media_component, the video, and clips_ufi_component, its row of buttons, together in 35 captures of 410 to 459, always with clips_viewer_view_pager and on no other page. The last rule stands in for that name",
+            "a selected direct_tab means that messages are being opened, unless the player itself shows a sender: no capture has both"
+          ],
+          "fromChat": [
+            {
+              "ids": [
+                "sender_username_or_fullname",
+                "sender_timestamp",
+                "reply_bar_container",
+                "reply_bar_container_scroll_view",
+                "reply_bar_edittext",
+                "reel_viewer_message_composer",
+                "clips_sent_by",
+                "suggested_title"
+              ]
+            }
           ],
           "rules": [
             {
               "escape": "GO_BACK",
-              "all": [{ "ids": ["clips_viewer_view_pager"], "minWidth": 0.9, "minHeight": 0.5, "inside": {"ids": ["swipeable_tab_view_pager"]} }],
+              "all": [{ "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 }],
               "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "ids": ["direct_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
               ],
               "region": {
-                "of": { "ids": ["clips_viewer_view_pager"], "inside": {"ids": ["swipeable_tab_view_pager"]} },
+                "of": { "ids": ["clips_viewer_view_pager"] },
                 "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
                 "aboveIfShown": [{"ids": ["comment_composer_text_view"]}, {"ids": ["tab_bar", "feed_tab"]}]
               }
             },
             {
               "escape": "GO_BACK",
-              "all": [
-                { "ids": ["clips_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 }
-              ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
-              "region": {
-                "of": { "ids": ["clips_viewer_view_pager"] },
-                "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
-                "aboveIfShown": [{"ids": ["comment_composer_text_view"]}]
-              }
-            },
-            {
-              "escape": "GO_BACK",
-              "needsWhole": true,
               "all": [
                 { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
+                { "ids": ["sender_username_or_fullname", "sender_timestamp", "reel_viewer_message_composer"] }
               ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
+              "unless": [{ "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }],
               "region": {
                 "of": { "ids": ["clips_viewer_view_pager"] },
                 "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
@@ -104,51 +66,9 @@
             },
             {
               "escape": "GO_BACK",
-              "all": [
-                { "ids": ["clips_media_component"], "minWidth": 0.9, "minHeight": 0.5, "inside": {"ids": ["swipeable_tab_view_pager"]} },
-                { "ids": ["clips_ufi_component"] }
-              ],
+              "all": [{ "ids": ["clips_media_component"], "minWidth": 0.8, "minHeight": 0.5 }, { "ids": ["clips_ufi_component"] }],
               "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "ids": ["direct_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
-              "region": {
-                "of": { "ids": ["clips_media_component"], "inside": {"ids": ["swipeable_tab_view_pager"]} },
-                "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
-                "aboveIfShown": [{"ids": ["comment_composer_text_view"]}, {"ids": ["tab_bar", "feed_tab"]}]
-              }
-            },
-            {
-              "escape": "GO_BACK",
-              "needsWhole": true,
-              "all": [
-                { "ids": ["clips_media_component"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "ids": ["clips_ufi_component"] },
-                { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
-              ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
               ],
               "region": {
@@ -206,7 +126,10 @@
           "proven": false,
           "evidence": [
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
-            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page",
+            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
+            "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
+            "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
+            "a floating bar: screenlimit 459.1 and slowth 459.0 have the list run to the bottom of the screen, tab_bar over its end and the buttons 63 to 84 pixels from the sides. In all other captures the list ends at tab_bar or the buttons fill it",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
           ],
@@ -214,19 +137,40 @@
             {
               "escape": "COVER",
               "all": [
-                { "ids": ["search_tab"], "minTop": 0.75 },
-                { "ids": ["explore_action_bar", "explore_action_bar_container"] },
-                { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+                { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
-              "region": {
-                "of": { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] },
-                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"]}],
-                "above": [{"ids": ["tab_bar", "feed_tab"]}]
-              },
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
-              ]
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["search_tab"], "minTop": 0.75 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager"] },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "belowIfShown": [{"ids": ["explore_action_bar", "explore_action_bar_container", "action_bar_search_edit_text"], "maxBottom": 0.35}],
+                "above": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
             }
           ]
         },
@@ -251,7 +195,7 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
-                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
+                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
@@ -274,7 +218,8 @@
                 "spares": {
                   "section": "instagram_stories",
                   "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
-                }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
             }
           ]
@@ -511,9 +456,38 @@
             "TabHost, view_pager_layout_wrapper, view_rootview, HorizontalScrollView and the tab bar's shape: public screen dumps of 43.14, 46.93 and 47.03 in taktik-bot",
             "view_pager_layout_wrapper: slowth docs/view-ids.md, seen on 48.2.4",
             "the row of tabs at the top is away for a moment on two of 30 captures with Home selected. The bar below then still leads out",
+            "a video sent in a chat: no TabHost, and at the top Back, a button with the picture and name of who sent it, and a third button. SingleD capture of 47.7.3. A video from a profile, likes or search has a search bar there instead: taktik-bot, 46.93 and 47.03",
+            "a notice over the row of tabs lies outside the TabHost: taktik-bot, 43.14 and 47.03",
+            "on a wide screen the bar below floats and takes 0.73 of the width: amara capture of 47.0.3",
             "a story among the videos has neither name on 43.14, only the scrolling ViewPager that every video is in: the same dumps, 43.14 to 47.03. Profiles have such a pager too, so Home has to be selected"
           ],
           "rules": [
+            {
+              "escape": "GO_BACK",
+              "all": [
+                { "ids": ["view_pager_layout_wrapper", "view_rootview"], "minWidth": 0.8, "minHeight": 0.5 },
+                {
+                  "className": "android.widget.LinearLayout",
+                  "clickable": true,
+                  "index": 1,
+                  "maxBottom": 0.35,
+                  "parent": {
+                    "className": "android.view.ViewGroup",
+                    "minWidth": 0.9,
+                    "minChildren": 3,
+                    "has": [{"className": "android.widget.ImageView", "clickable": true, "index": 0, "maxLeft": 0.02}]
+                  },
+                  "has": [
+                    {"className": "android.widget.ImageView", "index": 0},
+                    {"className": "android.widget.TextView", "parent": {"className": "android.widget.LinearLayout", "index": 1}}
+                  ]
+                }
+              ],
+              "unless": [
+                {"classNames": ["android.widget.TabHost", "android.widget.EditText"]},
+                {"ids": ["tv_bar_search", "tv_search_sug_word", "vp_story_immersive_feed", "vp_story_collection"]}
+              ]
+            },
             {
               "escape": "COVER",
               "all": [
@@ -523,13 +497,13 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 },
                 {
                   "selected": true,
                   "index": 0,
-                  "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}
+                  "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}
                 }
               ],
               "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
@@ -540,7 +514,7 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 },
                 "belowIfShown": [
@@ -552,13 +526,20 @@
                       "className": "android.widget.TabHost",
                       "has": [{"any": [{"ids": ["view_pager_layout_wrapper", "view_rootview"]}, {"className": "androidx.viewpager.widget.ViewPager", "scrollable": true}], "minWidth": 0.8, "minHeight": 0.5, "inside": {"className": "android.widget.TabHost"}}]
                     }
+                  },
+                  {
+                    "className": "android.view.ViewGroup",
+                    "minWidth": 0.9,
+                    "maxBottom": 0.35,
+                    "outside": {"className": "android.widget.TabHost"},
+                    "has": [{"className": "android.widget.TextView"}]
                   }
                 ],
                 "above": [
                   {
                     "className": "android.widget.LinearLayout",
                     "minChildren": 5,
-                    "minWidth": 0.9,
+                    "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}],
                     "maxHeight": 0.25,
                     "minTop": 0.75,
                     "inside": {
@@ -578,7 +559,7 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 }
               ],
@@ -590,7 +571,7 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 },
                 "below": [
@@ -608,7 +589,7 @@
                   {
                     "className": "android.widget.LinearLayout",
                     "minChildren": 5,
-                    "minWidth": 0.9,
+                    "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}],
                     "maxHeight": 0.25,
                     "minTop": 0.75,
                     "inside": {
@@ -640,7 +621,7 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 },
                 {
@@ -653,7 +634,7 @@
                 {
                   "selected": true,
                   "index": 0,
-                  "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}
+                  "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}
                 }
               ],
               "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
@@ -664,7 +645,7 @@
                   "minHeight": 0.5,
                   "inside": {
                     "className": "android.widget.TabHost",
-                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "minWidth": 0.9, "maxHeight": 0.25, "minTop": 0.75}]
+                    "has": [{"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}]
                   }
                 },
                 "below": [
@@ -682,7 +663,7 @@
                   {
                     "className": "android.widget.LinearLayout",
                     "minChildren": 5,
-                    "minWidth": 0.9,
+                    "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}],
                     "maxHeight": 0.25,
                     "minTop": 0.75,
                     "inside": {
@@ -763,7 +744,9 @@
             "selected tab whose label starts with Reels: SingleD on 587, mobile-manager on 588 in French; TimeHUD blocks it on a phone with 587. Translated in some languages",
             "first tab as the way out: Home in the captures of 587, but the order differs for each account. A first tab named Reels is not pressed",
             "just after a swipe there is no seek bar: SingleD capture of 587. What is left in any language is a page filling the list, with a column of at least four buttons in it, while a tab other than Home is selected. All seven captures of Reels on 583 and 587 have that column, and nothing on Home does",
-            "the tab named Reels has to be in a row of at least four, not in a scrolling list, as a profile can have a part with that name: assumption"
+            "the tab named Reels has to be in a row of at least four, not in a scrolling list, as a profile can have a part with that name: assumption",
+            "a reel opened from a post, a profile, a link or a message is the same list in ImmersiveActivity, without tabs, and photo reels have no full-size button: whitelister, checked on 588.0.0.42.55. So the column of buttons is enough, unless Home is open. That such a page can have a text field for a comment is an assumption",
+            "Messenger is an app of its own and that page has no tabs, so Back is the only way out and leads to the chat"
           ],
           "rules": [
             {
@@ -831,13 +814,20 @@
                   "scrollable": true,
                   "minWidth": 0.9,
                   "minHeight": 0.7,
-                  "has": [{"className": "android.widget.Button", "minWidth": 0.9, "minHeight": 0.7, "has": [{"className": "android.view.ViewGroup", "minChildren": 4, "maxWidth": 0.2, "minHeight": 0.2, "has": [{"className": "android.widget.Button", "clickable": true}]}]}]
-                },
-                {"selected": true, "minIndex": 1, "classNames": ["android.view.View", "android.app.ActionBar$Tab"], "parent": {"minWidth": 0.9, "minChildren": 4, "has": [{"classNames": ["android.view.View", "android.app.ActionBar$Tab"], "minWidth": 0.1, "maxWidth": 0.35, "maxHeight": 0.15}]}, "outside": {"scrollable": true, "any": [{"className": "androidx.recyclerview.widget.RecyclerView"}, {"maxHeight": 0.5}]}, "minWidth": 0.1, "maxWidth": 0.35, "minHeight": 0.03, "maxHeight": 0.15, "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]}
+                  "has": [
+                    {
+                      "className": "android.view.ViewGroup",
+                      "minChildren": 4,
+                      "maxWidth": 0.2,
+                      "minHeight": 0.2,
+                      "minRight": 0.95,
+                      "has": [{"className": "android.widget.Button", "clickable": true}]
+                    }
+                  ]
+                }
               ],
               "unless": [
                 {"ids": ["list"], "className": "androidx.recyclerview.widget.RecyclerView"},
-                {"className": "android.widget.EditText"},
                 {
                   "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
                   "minWidth": 0.1,
@@ -849,24 +839,36 @@
                     {
                       "maxLeft": 0.02,
                       "any": [
-                        { "index": 0, "maxBottom": 0.35 },
-                        { "index": 1, "maxBottom": 0.35 },
-                        { "index": 2, "maxBottom": 0.35 },
-                        { "index": 0, "minTop": 0.75 },
-                        { "index": 1, "minTop": 0.75 },
-                        { "index": 2, "minTop": 0.75 }
+                        {"index": 0, "maxBottom": 0.35},
+                        {"index": 1, "maxBottom": 0.35},
+                        {"index": 2, "maxBottom": 0.35},
+                        {"index": 0, "minTop": 0.75},
+                        {"index": 1, "minTop": 0.75},
+                        {"index": 2, "minTop": 0.75}
                       ]
                     },
                     {
                       "minRight": 0.98,
-                      "parent": {"minWidth": 0.9, "minChildren": 4, "has": [{"classNames": ["android.view.View", "android.app.ActionBar$Tab"], "minWidth": 0.1, "maxWidth": 0.35, "maxHeight": 0.15}]}, "outside": {"scrollable": true, "any": [{"className": "androidx.recyclerview.widget.RecyclerView"}, {"maxHeight": 0.5}]},
+                      "parent": {
+                        "minWidth": 0.9,
+                        "minChildren": 4,
+                        "has": [
+                          {
+                            "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                            "minWidth": 0.1,
+                            "maxWidth": 0.35,
+                            "maxHeight": 0.15
+                          }
+                        ]
+                      },
+                      "outside": {"scrollable": true, "any": [{"className": "androidx.recyclerview.widget.RecyclerView"}, {"maxHeight": 0.5}]},
                       "any": [
-                        { "index": 0, "maxBottom": 0.35 },
-                        { "index": 1, "maxBottom": 0.35 },
-                        { "index": 2, "maxBottom": 0.35 },
-                        { "index": 0, "minTop": 0.75 },
-                        { "index": 1, "minTop": 0.75 },
-                        { "index": 2, "minTop": 0.75 }
+                        {"index": 0, "maxBottom": 0.35},
+                        {"index": 1, "maxBottom": 0.35},
+                        {"index": 2, "maxBottom": 0.35},
+                        {"index": 0, "minTop": 0.75},
+                        {"index": 1, "minTop": 0.75},
+                        {"index": 2, "minTop": 0.75}
                       ]
                     }
                   ]
@@ -878,7 +880,16 @@
                   "scrollable": true,
                   "minWidth": 0.9,
                   "minHeight": 0.7,
-                  "has": [{"className": "android.widget.Button", "minWidth": 0.9, "minHeight": 0.7, "has": [{"className": "android.view.ViewGroup", "minChildren": 4, "maxWidth": 0.2, "minHeight": 0.2, "has": [{"className": "android.widget.Button", "clickable": true}]}]}]
+                  "has": [
+                    {
+                      "className": "android.view.ViewGroup",
+                      "minChildren": 4,
+                      "maxWidth": 0.2,
+                      "minHeight": 0.2,
+                      "minRight": 0.95,
+                      "has": [{"className": "android.widget.Button", "clickable": true}]
+                    }
+                  ]
                 },
                 "belowIfShown": [
                   {"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25},
@@ -944,7 +955,8 @@
             "window class StoryViewerActivity: Unscroll capture from October 2026; sitr test data recorded on 588",
             "ProgressBar and EditText in the viewer: the same Unscroll capture, one story only and without sizes. That they sit at the top and bottom is an assumption",
             "list and the row of tabs, which show that the feed is back: see facebook_feed",
-            "the window class is unknown when the service starts inside a story. The one capture has no names, only classes that other video pages have as well, so it stays open until another window opens"
+            "the window class is unknown when the service starts inside a story. The one capture has no names, only classes that other video pages have as well, so it stays open until another window opens",
+            "some stories have no field to reply in: TimeHUD on 587. Then a picture or video that fills the page has to be there: assumption"
           ],
           "rules": [
             {
@@ -953,6 +965,30 @@
               "all": [{"className": "android.widget.ProgressBar", "maxBottom": 0.25}, {"className": "android.widget.EditText", "minTop": 0.75}],
               "unless": [
                 { "ids": ["list"], "className": "androidx.recyclerview.widget.RecyclerView" },
+                {
+                  "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                  "maxLeft": 0.02,
+                  "minWidth": 0.1,
+                  "maxWidth": 0.3,
+                  "minHeight": 0.03,
+                  "maxHeight": 0.15,
+                  "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]
+                }
+              ]
+            },
+            {
+              "escape": "GO_BACK",
+              "windowClasses": ["com.facebook.stories.viewer.activity.StoryViewerActivity"],
+              "all": [
+                {"className": "android.widget.ProgressBar", "maxBottom": 0.25},
+                {
+                  "classNames": ["android.view.TextureView", "android.view.SurfaceView", "android.widget.ImageView"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.6
+                }
+              ],
+              "unless": [
+                {"ids": ["list"], "className": "androidx.recyclerview.widget.RecyclerView"},
                 {
                   "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
                   "maxLeft": 0.02,
@@ -974,8 +1010,9 @@
             "android:id/list and a row of tabs with the first one selected, row at the top: public screen dumps in Amadeus2.0 and FB_Automatization1, versions unknown",
             "the same with the row at the bottom: Scroll-Sloth capture of 583.0.0.39.55",
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
-            "the stories row is in the list, so it is covered with it: SingleD capture of 587",
-            "read from right to left the first tab is on the right: how Android mirrors a row, no capture"
+            "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
+            "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and rows of notifications are low: assumptions"
           ],
           "rules": [
             {
@@ -1043,7 +1080,123 @@
                     "minTop": 0.75,
                     "outside": {"ids": ["list"]}
                   }
-                ]
+                ],
+                "spares": {
+                  "section": "facebook_stories",
+                  "row": {
+                    "parent": {
+                      "ids": ["list"],
+                      "has": [
+                        {
+                          "parent": {"ids": ["list"]},
+                          "index": 1,
+                          "maxHeight": 0.2,
+                          "has": [
+                            {"className": "android.widget.Button", "minWidth": 0.5},
+                            {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                          ]
+                        }
+                      ]
+                    },
+                    "index": 2,
+                    "minHeight": 0.1,
+                    "maxHeight": 0.65,
+                    "has": [
+                      {
+                        "className": "androidx.recyclerview.widget.RecyclerView",
+                        "scrollable": true,
+                        "minWidth": 0.9,
+                        "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5,
+                  "has": [{"parent": {"ids": ["list"]}, "minHeight": 0.25}]
+                }
+              ],
+              "unless": [
+                {"className": "android.widget.EditText"},
+                {
+                  "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                  "minWidth": 0.1,
+                  "maxWidth": 0.35,
+                  "minHeight": 0.03,
+                  "maxHeight": 0.15,
+                  "parent": {
+                    "minWidth": 0.9,
+                    "minChildren": 4,
+                    "has": [
+                      {
+                        "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                        "minWidth": 0.1,
+                        "maxWidth": 0.35,
+                        "maxHeight": 0.15
+                      }
+                    ]
+                  },
+                  "outside": {"ids": ["list"]},
+                  "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]
+                },
+                {
+                  "clickable": true,
+                  "maxBottom": 0.2,
+                  "maxWidth": 0.5,
+                  "classNames": ["android.widget.Button", "android.widget.ImageView", "android.widget.ImageButton", "android.view.View"],
+                  "outside": {"ids": ["list"]}
+                },
+                {"className": "android.widget.ProgressBar", "maxBottom": 0.25}
+              ],
+              "region": {
+                "of": {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                "belowIfShown": [{"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25, "outside": {"ids": ["list"]}}],
+                "spares": {
+                  "section": "facebook_stories",
+                  "row": {
+                    "parent": {
+                      "ids": ["list"],
+                      "has": [
+                        {
+                          "parent": {"ids": ["list"]},
+                          "index": 1,
+                          "maxHeight": 0.2,
+                          "has": [
+                            {"className": "android.widget.Button", "minWidth": 0.5},
+                            {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                          ]
+                        }
+                      ]
+                    },
+                    "index": 2,
+                    "minHeight": 0.1,
+                    "maxHeight": 0.65,
+                    "has": [
+                      {
+                        "className": "androidx.recyclerview.widget.RecyclerView",
+                        "scrollable": true,
+                        "minWidth": 0.9,
+                        "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                      }
+                    ]
+                  }
+                }
               }
             }
           ]
@@ -1055,7 +1208,7 @@
       "home": { "ids": ["ngs_chat_icon_container"], "minTop": 0.75 },
       "unless": [
         {
-          "ids": ["chat_message_list", "chat_input_text_field", "search-textfield", "preview_frame", "snap_editor/preview_frame", "send_to_send_button"]
+          "ids": ["search-textfield", "preview_frame", "snap_editor/preview_frame", "send_to_send_button"]
         }
       ],
       "sections": [
@@ -1066,19 +1219,54 @@
             "spotlight_container and ngs_spotlight_icon_container: slowth capture of 14.37.0.56, absent from Camera, Chat, Stories and Map in its notes; spotlight_container also in reel-counter, distraction_blocker and SimonSmartAssistant",
             "screens left out (chat, search, sending a Snap): Puma, 14.33.1.0",
             "ngs_chat_icon_container as the way out: terminal-launcher captures of 14.31.0.56; Custos, Kairo and SocialBreak press it, without a published check. No button is ever marked as selected",
-            "the bar stays in the tree under other pages, so Spotlight may as well. A chat over it is then only known by its own elements. That one is there and lasting gaps hide all of those is less likely than gaps in a video page, so this matches with gaps"
+            "the bar stays in the tree under other pages, so Spotlight may as well. A chat over it is then only known by its own elements. That one is there and lasting gaps hide all of those is less likely than gaps in a video page, so this matches with gaps",
+            "favorite, the like button, is on every Spotlight video, also on one played among public stories without spotlight_container, and on no Snap or story of a friend: Curbox, terminal-launcher capture of 14.31.0.56, slowth notes",
+            "opened from a chat: no capture. That it is the player without spotlight_container is how the one among public stories looks, and that the chat stays in the tree before it is how an open story lies over the Stories page, both in the captures of 14.31. With spotlight_container the chat may be the page on top, so nothing is pressed"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
               "all": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75}],
-              "unless": [{"className": "android.widget.EditText", "maxBottom": 0.75}],
+              "unless": [{"className": "android.widget.EditText", "maxBottom": 0.75}, {"ids": ["chat_message_list", "chat_input_text_field"]}],
               "region": {
                 "of": { "ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["ngs_spotlight_icon_container"]}]
               }
+            },
+            {
+              "escape": "GO_BACK",
+              "all": [
+                {
+                  "ids": ["opera_viewer"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5,
+                  "has": [{"ids": ["favorite"], "clickable": true, "minRight": 0.85, "minTop": 0.3}],
+                  "after": {"ids": ["chat_message_list", "chat_input_text_field"]}
+                }
+              ],
+              "unless": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}]
+            },
+            {
+              "escape": "GO_BACK",
+              "needsWhole": true,
+              "all": [
+                {
+                  "any": [
+                    {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5},
+                    {
+                      "ids": ["opera_viewer"],
+                      "minWidth": 0.8,
+                      "minHeight": 0.5,
+                      "has": [{"ids": ["favorite"], "clickable": true, "minRight": 0.85, "minTop": 0.3}]
+                    }
+                  ],
+                  "ids": ["spotlight_container", "opera_viewer"]
+                }
+              ],
+              "unless": [{"className": "android.widget.EditText", "maxBottom": 0.75}, {"ids": ["chat_message_list", "chat_input_text_field"]}]
             }
-          ]
+          ],
+          "fromChat": [{"ids": ["chat_message_list", "chat_input_text_field"]}]
         },
         {
           "section": "snapchat_spotlight_button",
@@ -1088,13 +1276,21 @@
             {
               "escape": "COVER",
               "all": [{"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}],
-              "unless": [{"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}, {"className": "android.widget.EditText", "minTop": 0.75}],
+              "unless": [
+                {"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText", "minTop": 0.75},
+                {"ids": ["chat_input_text_field"]}
+              ],
               "region": { "of": {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             },
             {
               "escape": "COVER",
               "all": [{"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}, {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}],
-              "unless": [{"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}, {"className": "android.widget.EditText", "minTop": 0.75}],
+              "unless": [
+                {"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText", "minTop": 0.75},
+                {"ids": ["chat_input_text_field"]}
+              ],
               "region": { "of": {"ids": ["ngs_spotlight_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             }
           ]
@@ -1117,7 +1313,8 @@
               "unless": [
                 { "ids": ["opera_viewer", "base_image_layer_container", "base_video_layer_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 { "ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "className": "android.widget.EditText" }
+                { "className": "android.widget.EditText" },
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
               ],
               "region": {
                 "of": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
@@ -1131,20 +1328,46 @@
           "proven": false,
           "evidence": [
             "context_chrome_header/chrome_subscribe_button inside opera_viewer on an opened public story: terminal-launcher capture of 14.31.0.56, TimeHUD and Curbox notes. The stories next to it stay in the tree off screen",
-            "missing on friends' stories: TimeHUD, without a capture. Also missing for a publisher the user follows"
+            "missing on friends' stories: TimeHUD, without a capture",
+            "notification_opt_in_view in its place on another public story, probably one that is followed: the same capture",
+            "context_vertical_action_favorite on shows, not on stories of friends: Curbox"
           ],
           "rules": [
             {
               "escape": "GO_BACK",
               "all": [
                 { "ids": ["opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "ids": ["context_chrome_header/chrome_subscribe_button"], "maxBottom": 0.35 }
+                {
+                  "ids": ["context_chrome_header/chrome_subscribe_button", "context_chrome_header/notification_opt_in_view"],
+                  "maxBottom": 0.35
+                }
               ],
-              "unless": [{"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}, {"className": "android.widget.EditText"}],
+              "unless": [
+                {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText"},
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
+              ],
               "region": {
                 "of": { "ids": ["opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
-                "below": [{"ids": ["context_chrome_header/chrome_subscribe_button"], "maxBottom": 0.35}]
+                "below": [
+                  {
+                    "ids": ["context_chrome_header/chrome_subscribe_button", "context_chrome_header/notification_opt_in_view"],
+                    "maxBottom": 0.35
+                  }
+                ]
               }
+            },
+            {
+              "escape": "GO_BACK",
+              "all": [
+                {"ids": ["opera_viewer"], "minWidth": 0.8, "minHeight": 0.5},
+                {"ids": ["context_vertical_actions/context_vertical_action_favorite"], "minRight": 0.85}
+              ],
+              "unless": [
+                {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText"},
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
+              ]
             }
           ]
         },
@@ -1157,7 +1380,8 @@
               "escape": "GO_BACK",
               "all": [{ "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 }, {"ids": ["ngs_map_icon_container"], "minTop": 0.75}],
               "unless": [
-                { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
               ],
               "region": {
                 "of": { "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -1169,7 +1393,8 @@
               "needsWhole": true,
               "all": [{ "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 }],
               "unless": [
-                { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["spotlight_container", "opera_viewer"], "minWidth": 0.8, "minHeight": 0.5 },
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
               ],
               "region": {
                 "of": { "ids": ["map_screen_features", "mapview"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -1186,13 +1411,21 @@
             {
               "escape": "COVER",
               "all": [{"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}],
-              "unless": [{"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}, {"className": "android.widget.EditText", "minTop": 0.75}],
+              "unless": [
+                {"ids": ["opera_viewer", "preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText", "minTop": 0.75},
+                {"ids": ["chat_input_text_field"]}
+              ],
               "region": { "of": {"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             },
             {
               "escape": "COVER",
               "all": [{"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15}, {"ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5}],
-              "unless": [{"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5}, {"className": "android.widget.EditText", "minTop": 0.75}],
+              "unless": [
+                {"ids": ["preview_frame", "snap_editor/preview_frame"], "minWidth": 0.8, "minHeight": 0.5},
+                {"className": "android.widget.EditText", "minTop": 0.75},
+                {"ids": ["chat_input_text_field"]}
+              ],
               "region": { "of": {"ids": ["ngs_map_icon_container"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15} }
             }
           ]
@@ -1208,6 +1441,8 @@
           "evidence": [
             "scaffold_home_tabbed inside MainLanding, home_navigation_bar_title, and a bottom row whose first item is selected on Home: TimeHUD captures of 12.33.1; the first two also in slowth, 12.52.0",
             "the bar and the row of tabs leave the tree while scrolling: slowth and TimeHUD captures",
+            "the bar below lies outside scaffold_home_tabbed: TimeHUD, 12.33.1. A post in the feed can have as many buttons in a row",
+            "the menu with Profile and Settings opens over Home. No capture. In Compose the shade beside it is one button as large as the window, and no capture of Home has one",
             "screens left out: Search and PostDetail in Zen Mode, UserProfileScreen in SaneFeed, VideoTab and MediaGallery in Scrolless tests"
           ],
           "rules": [
@@ -1218,15 +1453,16 @@
               ],
               "unless": [
                 { "ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery", "NotificationTabbed", "RootDm", "message_list_v2", "xchat_conversation_list"] },
+                { "clickable": true, "minWidth": 0.9, "minHeight": 0.9, "outside": {"ids": ["scaffold_home_tabbed"]}, "inside": {"className": "androidx.compose.ui.platform.ComposeView"} },
                 { "className": "android.widget.EditText" },
                 {
                   "selected": true,
                   "minWidth": 0.1,
                   "maxWidth": 0.3,
-                  "minTop": 0.75,
-                  "maxHeight": 0.2,
+                  "minTop": 0.55,
+                  "maxHeight": 0.35,
                   "any": [{"index": 1}, {"index": 2}, {"index": 3}, {"index": 4}],
-                  "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.75, "inside": {"ids": ["MainLanding"]} }
+                  "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.55, "outside": {"ids": ["scaffold_home_tabbed"]}, "inside": {"ids": ["MainLanding"]} }
                 }
               ],
               "region": {
@@ -1235,19 +1471,20 @@
                   {
                     "minChildren": 4,
                     "minWidth": 0.9,
-                    "minTop": 0.75,
-                    "maxHeight": 0.2,
+                    "minTop": 0.55,
+                    "maxHeight": 0.35,
+                    "outside": {"ids": ["scaffold_home_tabbed"]},
                     "has": [{"selected": true, "index": 0}],
                     "inside": { "ids": ["MainLanding"] }
                   }
                 ],
                 "belowIfShown": [
-                  { "ids": ["home_navigation_bar_title"], "maxBottom": 0.35 },
+                  { "ids": ["home_navigation_bar_title"], "maxBottom": 0.6 },
                   {
                     "scrollable": true,
                     "minWidth": 0.5,
-                    "maxHeight": 0.15,
-                    "maxBottom": 0.4,
+                    "maxHeight": 0.25,
+                    "maxBottom": 0.6,
                     "has": [{"selected": true}],
                     "inside": { "ids": ["scaffold_home_tabbed"] }
                   }
@@ -1270,19 +1507,20 @@
               "escape": "TAP",
               "all": [
                 { "ids": ["scaffold_home_tabbed"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["MainLanding"]} },
-                { "selected": true, "index": 0, "parent": { "scrollable": true, "maxHeight": 0.15, "maxBottom": 0.4, "inside": {"ids": ["scaffold_home_tabbed"]} } }
+                { "selected": true, "index": 0, "parent": { "scrollable": true, "maxHeight": 0.25, "maxBottom": 0.6, "inside": {"ids": ["scaffold_home_tabbed"]} } }
               ],
               "unless": [
                 { "ids": ["Search", "PostDetail", "UserProfileScreen", "VideoTab", "MediaGallery", "NotificationTabbed", "RootDm", "message_list_v2", "xchat_conversation_list"] },
+                { "clickable": true, "minWidth": 0.9, "minHeight": 0.9, "outside": {"ids": ["scaffold_home_tabbed"]}, "inside": {"className": "androidx.compose.ui.platform.ComposeView"} },
                 { "className": "android.widget.EditText" },
                 {
                   "selected": true,
                   "minWidth": 0.1,
                   "maxWidth": 0.3,
-                  "minTop": 0.75,
-                  "maxHeight": 0.2,
+                  "minTop": 0.55,
+                  "maxHeight": 0.35,
                   "any": [{"index": 1}, {"index": 2}, {"index": 3}, {"index": 4}],
-                  "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.75, "inside": {"ids": ["MainLanding"]} }
+                  "parent": { "minChildren": 4, "minWidth": 0.9, "minTop": 0.55, "outside": {"ids": ["scaffold_home_tabbed"]}, "inside": {"ids": ["MainLanding"]} }
                 }
               ],
               "region": {
@@ -1291,25 +1529,26 @@
                   {
                     "minChildren": 4,
                     "minWidth": 0.9,
-                    "minTop": 0.75,
-                    "maxHeight": 0.2,
+                    "minTop": 0.55,
+                    "maxHeight": 0.35,
+                    "outside": {"ids": ["scaffold_home_tabbed"]},
                     "has": [{"selected": true, "index": 0}],
                     "inside": { "ids": ["MainLanding"] }
                   }
                 ],
                 "belowIfShown": [
-                  { "ids": ["home_navigation_bar_title"], "maxBottom": 0.35 },
+                  { "ids": ["home_navigation_bar_title"], "maxBottom": 0.6 },
                   {
                     "scrollable": true,
                     "minWidth": 0.5,
-                    "maxHeight": 0.15,
-                    "maxBottom": 0.4,
+                    "maxHeight": 0.25,
+                    "maxBottom": 0.6,
                     "has": [{"selected": true}],
                     "inside": { "ids": ["scaffold_home_tabbed"] }
                   }
                 ]
               },
-              "tap": { "index": 1, "clickable": true, "selected": false, "parent": { "scrollable": true, "maxHeight": 0.15, "maxBottom": 0.4, "inside": {"ids": ["scaffold_home_tabbed"]} } }
+              "tap": { "index": 1, "clickable": true, "selected": false, "parent": { "scrollable": true, "maxHeight": 0.25, "maxBottom": 0.6, "inside": {"ids": ["scaffold_home_tabbed"]} } }
             }
           ]
         },
@@ -1323,9 +1562,9 @@
           "rules": [
             {
               "escape": "COVER",
-              "all": [{ "index": 1, "minTop": 0.75, "maxWidth": 0.3, "maxHeight": 0.2, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.75, "maxHeight": 0.2, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} }],
-              "unless": [{"className": "android.widget.EditText"}],
-              "region": { "of": { "index": 1, "minTop": 0.75, "maxWidth": 0.3, "maxHeight": 0.2, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.75, "maxHeight": 0.2, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} } }
+              "all": [{ "index": 1, "minTop": 0.55, "maxWidth": 0.3, "maxHeight": 0.35, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.55, "maxHeight": 0.35, "outside": {"ids": ["scaffold_home_tabbed"]}, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} }],
+              "unless": [{"className": "android.widget.EditText"}, { "clickable": true, "minWidth": 0.9, "minHeight": 0.9, "outside": {"ids": ["scaffold_home_tabbed"]}, "inside": {"className": "androidx.compose.ui.platform.ComposeView"} }],
+              "region": { "of": { "index": 1, "minTop": 0.55, "maxWidth": 0.3, "maxHeight": 0.35, "parent": {"minChildren": 5, "maxChildren": 5, "minWidth": 0.9, "minTop": 0.55, "maxHeight": 0.35, "outside": {"ids": ["scaffold_home_tabbed"]}, "has": [{"selected": true}], "inside": {"ids": ["MainLanding"]}} } }
             }
           ]
         }

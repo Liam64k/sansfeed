@@ -8,6 +8,7 @@ import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SectionMode.ALLOW
 import app.dimmer.core.model.SectionMode.BLOCK
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
@@ -93,6 +94,14 @@ class DefaultDecisionEngineTest {
         val tiles = listOf(Bounds(0, 100, 358, 458), Bounds(361, 100, 719, 458))
         assertAction(Action.Cover(listOf(CoverArea(INSTAGRAM_EXPLORE, page, tiles = tiles))),
             blocking(INSTAGRAM_EXPLORE), cover(INSTAGRAM_EXPLORE).copy(tiles = tiles))
+    }
+
+    @Test fun `what shows behind a floating bar goes along with the cover`() {
+        val behind = BehindBar(Bounds(0, 2100, 1080, 2400), Bounds(60, 2140, 1020, 2270))
+        assertAction(Action.Cover(listOf(CoverArea(INSTAGRAM_FEED, page, behindBar = behind))),
+            blocking(INSTAGRAM_FEED), cover(INSTAGRAM_FEED).copy(behindBar = behind))
+        assertAction(Action.Tap(INSTAGRAM_SUGGESTED, following, page, behind),
+            blocking(INSTAGRAM_SUGGESTED), tap(INSTAGRAM_SUGGESTED).copy(behindBar = behind))
     }
 
     @Test fun `nothing happens when there is no area to cover`() {

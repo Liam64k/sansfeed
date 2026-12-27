@@ -1,0 +1,141 @@
+package app.dimmer.core.rules.review
+
+import app.dimmer.core.model.Section
+import app.dimmer.core.rules.*
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.ScreenSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Names, nesting and sizes as in the public captures that rules.json names. Pages without a capture say so. */
+class SnapchatFacebookTest {
+    private val snapchat = "com.snapchat.android"
+
+    private val snapTabs = node(null, row(2138, 2296), *listOf("map", "chat", "camera", "community", "spotlight").mapIndexed { i, name ->
+        node("ngs_${name}_icon_container", Bounds(i * 216, 2138, i * 216 + 216, 2296), clickable = true)
+    }.toTypedArray())
+    private val chat = arrayOf(
+        node("chat_message_list", row(200, 2100), type = RECYCLER, scrollable = true),
+        node("chat_input_text_field", row(2114, 2272), type = EDIT_TEXT),
+    )
+    private val like = node("favorite", Bounds(948, 1405, 1066, 1564), clickable = true)
+    private val video = node("opera_viewer", PHONE, node("base_video_layer_container", PHONE), like)
+    private val spotlight = node("spotlight_container", PHONE, video)
+    private val snap = node("opera_viewer", PHONE, node("base_image_layer_container", PHONE))
+
+    private fun ScreenSnapshot.only(section: Section): Detection = detect().single().also { assertEquals(section, it.section) }
+
+    // No capture shows a Spotlight that was opened in a chat.
+    @Test fun `a Spotlight a friend sent leads back to the chat`() {
+        val found = screen(snapchat, snapTabs, *chat, video).only(Section.SNAPCHAT_SPOTLIGHT)
+        assertEquals(Escape.GO_BACK, found.escape)
+        assertTrue(found.fromChat)
+        assertNull(found.tap)
+    }
+
+    @Test fun `a friend's snap, a chat and a chat over Spotlight are never touched`() {
+        assertEquals("snap", emptyList<Any>(), screen(snapchat, snapTabs, *chat, snap).detectAll())
+        assertEquals("snap without the chat", emptyList<Any>(), screen(snapchat, snapTabs, snap).detectAll())
+        assertEquals("chat", emptyList<Any>(), screen(snapchat, snapTabs, *chat).detectAll())
+        for (page in listOf(spotlight, video))
+            assertEquals("chat over Spotlight", emptyList<Any>(), screen(snapchat, page, snapTabs, *chat).detectAll())
+        assertNothing("the Spotlight tab and a chat, whichever is on top", screen(snapchat, snapTabs, *chat, spotlight))
+        assertNothing("a like button of the next video, off screen", screen(snapchat, node("opera_viewer", PHONE,
+            node("favorite", Bounds(2028, 1405, 2146, 1564), clickable = true))))
+    }
+
+    @Test fun `a Spotlight from a link, a profile, a search or among stories is left with Back`() {
+        for (page in listOf(screen(snapchat, spotlight), screen(snapchat, video), screen(snapchat, snapTabs, video))) {
+            val found = page.only(Section.SNAPCHAT_SPOTLIGHT)
+            assertEquals(Escape.GO_BACK, found.escape)
+            assertEquals(false, found.fromChat)
+            assertNull(found.tap)
+        }
+        val typing = node(null, row(1200, 1330), type = EDIT_TEXT)
+        assertNothing("writing a comment", screen(snapchat, spotlight, typing))
+        assertNothing("parts of the page are missing", screen(snapchat, spotlight).copy(complete = false))
+    }
+
+    @Test fun `public stories without a subscribe button are left as well`() {
+        fun story(id: String, area: Bounds) = screen(snapchat, node("opera_viewer", PHONE, node(id, area)))
+        val followed = "context_chrome_header/notification_opt_in_view"
+        assertEquals(Section.SNAPCHAT_DISCOVER, story(followed, Bounds(743, 120, 900, 200)).detect().single().section)
+        assertNothing("the story beside it", story(followed, Bounds(1823, 120, 1980, 200)))
+        val show = "context_vertical_actions/context_vertical_action_favorite"
+        assertEquals(Section.SNAPCHAT_DISCOVER, story(show, Bounds(948, 1405, 1066, 1564)).detect().single().section)
+    }
+
+    private val tab = "android.app.ActionBar\$Tab"
+    private fun fbTabs(selected: Int) = node(null, row(212, 333), *Array(6) { i ->
+        node(null, Bounds(i * 180, 212, i * 180 + 180, 333), type = tab, selected = i == selected, clickable = i != selected, label = "x")
+    }, type = LINEAR)
+    private val topBar = node(null, row(91, 212), node(null, Bounds(948, 91, 1069, 212), type = BUTTON, clickable = true))
+
+    private val empty = node(null, row(335, 335))
+    private val composer = node(null, row(335, 511),
+        node(null, Bounds(22, 368, 132, 478), type = BUTTON, clickable = true),
+        node(null, Bounds(165, 376, 926, 471), type = BUTTON, clickable = true),
+        node(null, Bounds(948, 368, 1058, 478), type = BUTTON, clickable = true), type = GROUP)
+    private fun sideways(top: Int, bottom: Int) =
+        node(null, row(top, bottom - 6), node(null, Bounds(20, top, 300, bottom - 6), type = BUTTON), type = RECYCLER, scrollable = true)
+    private val stories = node(null, row(511, 1151), sideways(511, 1151), type = GROUP)
+    private val post = node(null, row(1151, 2270), node(null, row(1300, 2000), type = BUTTON), type = GROUP)
+    private fun feed(vararg items: ScreenNode) = node("list", row(91, 2270), *items, type = RECYCLER, scrollable = true)
+    private fun region(vararg nodes: ScreenNode) = screen(FACEBOOK, *nodes).only(Section.FACEBOOK_FEED).region
+
+    @Test fun `Facebook's feed is emptied below its stories`() {
+        val found = screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(0)).only(Section.FACEBOOK_FEED)
+        assertEquals(row(1151, 2270), found.region)
+        assertEquals(Section.FACEBOOK_STORIES, found.spares)
+        assertEquals("when Stories is blocked too", row(333, 2270), found.whole)
+    }
+
+    @Test fun `a shelf of reels is not the stories row`() {
+        val shelf = node(null, row(511, 1151), node(null, row(511, 600), type = BUTTON), sideways(600, 1151), type = GROUP)
+        assertEquals("with a title", row(333, 2270), region(feed(empty, composer, shelf, post), topBar, fbTabs(0)))
+        assertEquals("further down", row(333, 2270), region(feed(post, stories), topBar, fbTabs(0)))
+        assertEquals("no composer above it", row(333, 2270), region(feed(empty, post, stories), topBar, fbTabs(0)))
+    }
+
+    // whitelister on 588: both bars leave the tree while Home is scrolled down.
+    @Test fun `a scrolled feed without its bars is emptied and marked`() {
+        val found = screen(FACEBOOK, feed(post)).only(Section.FACEBOOK_FEED)
+        assertEquals(row(91, 2270), found.region)
+        assertTrue(found.barsHidden)
+        assertNothing("a post with a way back", screen(FACEBOOK, feed(post), topBar))
+        assertNothing("another tab", screen(FACEBOOK, feed(post), fbTabs(4)))
+        assertNothing("low rows, as of notifications", screen(FACEBOOK, feed(node(null, row(91, 300)), node(null, row(300, 510)))))
+        assertNothing("parts of the page are missing", screen(FACEBOOK, feed(post)).copy(complete = false))
+    }
+
+    private val column = node(null, Bounds(948, 1489, 1080, 2239), *Array(5) { i ->
+        node(null, Bounds(948, 1489 + i * 150, 1080, 1639 + i * 150), type = BUTTON, clickable = true)
+    }, type = GROUP)
+    private val viewer = node(null, row(91, 2270), node(null, row(91, 2270), column), type = RECYCLER, scrollable = true)
+
+    @Test fun `a Facebook reel from a message, link or profile is left with Back`() {
+        val comment = node(null, row(2270, 2400), type = EDIT_TEXT)
+        for (page in listOf(screen(FACEBOOK, viewer), screen(FACEBOOK, viewer, comment))) {
+            val found = page.only(Section.FACEBOOK_REELS)
+            assertEquals(Escape.GO_BACK, found.escape)
+            assertNull(found.tap)
+        }
+        assertNothing("Home behind it is another matter", screen(FACEBOOK, viewer, topBar, fbTabs(0)))
+        assertNothing("a photo", screen(FACEBOOK, node(null, row(91, 2270), node(null, row(91, 2270), type = BUTTON), type = RECYCLER, scrollable = true)))
+    }
+
+    // TimeHUD on 587: some stories have no field to reply in. Sizes are an assumption.
+    @Test fun `a Facebook story without a reply field is a story`() {
+        val name = "com.facebook.stories.viewer.activity.StoryViewerActivity"
+        val progress = node(null, row(100, 110), type = "android.widget.ProgressBar")
+        val picture = node(null, row(91, 2270), type = "android.widget.ImageView")
+        assertEquals(Section.FACEBOOK_STORIES, screen(FACEBOOK, picture, progress, windowClass = name).detect().single().section)
+        assertNothing("loading", screen(FACEBOOK, progress, windowClass = name))
+        assertNothing("another page", screen(FACEBOOK, picture, progress))
+    }
+}

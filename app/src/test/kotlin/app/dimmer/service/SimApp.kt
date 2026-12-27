@@ -70,7 +70,7 @@ internal enum class Model(
     INSTAGRAM(
         SocialApp.INSTAGRAM, listOf(Kind.HOME, Kind.SHORTS, Kind.INBOX, Kind.EXPLORE, Kind.PROFILE), Kind.HOME, Kind.HOME,
         mapOf(Kind.HOME to Section.INSTAGRAM_FEED, Kind.SHORTS to Section.INSTAGRAM_REELS, Kind.VIEWER to Section.INSTAGRAM_REELS,
-            Kind.STORY to Section.INSTAGRAM_STORIES, Kind.EXPLORE to Section.INSTAGRAM_EXPLORE),
+            Kind.SHARED to Section.INSTAGRAM_REELS, Kind.STORY to Section.INSTAGRAM_STORIES, Kind.EXPLORE to Section.INSTAGRAM_EXPLORE),
         mapOf(Kind.HOME to listOf(Kind.STORY, Kind.VIEWER, Kind.USER, Kind.COMMENTS), Kind.SHORTS to listOf(Kind.COMMENTS, Kind.USER),
             Kind.EXPLORE to listOf(Kind.SEARCH, Kind.VIEWER), Kind.INBOX to listOf(Kind.CHAT, Kind.CHAT), Kind.PROFILE to listOf(Kind.VIEWER),
             Kind.VIEWER to listOf(Kind.COMMENTS, Kind.USER), Kind.CHAT to listOf(Kind.SHARED, Kind.USER, Kind.STORY), Kind.SEARCH to listOf(Kind.USER),
