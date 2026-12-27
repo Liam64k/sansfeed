@@ -108,9 +108,12 @@ class AppPageTest {
         tap("Instagram")
         tap("Hide Reels button")
         waitFor(hasText("Match each app's background"))
-        assertEquals("on before the answer", SectionMode.BLOCK, saved.value.apps.getValue(SocialApp.INSTAGRAM).modeOf(Section.INSTAGRAM_REELS_BUTTON))
+        // On before the answer.
+        rule.waitUntil(5_000) { saved.value.apps.getValue(SocialApp.INSTAGRAM).blocks(Section.INSTAGRAM_REELS_BUTTON) }
         tap(answer)
+        rule.waitUntil(5_000) { saved.value.pictureConsent != null }
         waitFor(hasText("Hide Reels button"))
+        rule.waitUntil(5_000) { count("Match each app's background") == 0 }
     }
 
     @Test fun hidingAButtonAsksAboutPictures() {
