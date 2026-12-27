@@ -148,7 +148,12 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var homeRefusals = 0
     /** Not before this. */
     var phoneHomeAgainAt = 0L
-    fun nextExit(hasHomeButton: Boolean): Exit = when {
+    /**
+     * Null when nothing more may be pressed. For a video from a chat, Home would leave the chat, and so could a second
+     * Back, because an app can be slow to take the first.
+     */
+    fun nextExit(hasHomeButton: Boolean): Exit? = when {
+        detection.fromChat -> Exit.BACK.takeIf { backTries == 0 && backRefusals < MOST_REFUSALS }
         // An app that is slow to show its Home would be closed by Back, so the button is pressed twice.
         hasHomeButton && homePresses < MOST_HOME_PRESSES && homeFails < MOST_HOME_FAILS -> Exit.HOME_BUTTON
         backTries < arrival.mostBackTries && backRefusals < MOST_REFUSALS -> Exit.BACK
