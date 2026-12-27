@@ -1,6 +1,7 @@
 package app.dimmer.overlay
 
 import app.dimmer.core.model.DimmerSettings
+import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import org.junit.Assert.assertEquals
@@ -12,7 +13,7 @@ class AppColoursTest {
     private val white = 0xFFFFFFFF.toInt()
     private val black = 0xFF000000.toInt()
     private val dim = 0xFF15202B.toInt()
-    private val page = Surroundings(SocialApp.X, dark = false, Place.PAGE)
+    private var buttons = emptyMap<Section, Bounds>()
     private val window = Bounds(0, 0, 1000, 2000)
     private var now = 0L
     private val later = object : Later {
@@ -26,7 +27,7 @@ class AppColoursTest {
     }
     private val colours = AppColours(later)
 
-    private class Asked(val stillWanted: () -> Boolean, val found: (Map<Place, Int>?) -> Unit)
+    private class Asked(val stillWanted: () -> Boolean, val found: (Found?) -> Unit)
     private val pictures = mutableListOf<Asked>()
     private var shown = true
     private var repaints = 0
@@ -41,7 +42,7 @@ class AppColoursTest {
     }
 
     private fun look(): Unit = colours.look(
-        SocialApp.X, dark = false, Look(1, window, mapOf(Place.PAGE to barsOf(window)), emptyList()), { now },
+        SocialApp.X, dark = false, Look(1, window, barsOf(window), buttons, emptyList()), { now },
         take = { _, stillWanted, found -> pictures += Asked(stillWanted, found) },
         stillShown = { shown }, learned = { repaints++ }, again = ::look,
     )
@@ -55,7 +56,7 @@ class AppColoursTest {
             look(100_000)
         }
         assertEquals(0, pictures.size)
-        assertEquals(white, colours.of(page))
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
     }
 
     @Test fun `a yes counts at once, also for a cover that is already there`() {
@@ -64,8 +65,8 @@ class AppColoursTest {
         answer(true)
         look(1)
         assertTrue(pictures.single().stillWanted())
-        pictures.single().found(mapOf(Place.PAGE to dim))
-        assertEquals(dim, colours.of(page))
+        pictures.single().found(Found(dim))
+        assertEquals(dim, colours.page(SocialApp.X, dark = false))
         assertEquals(1, repaints)
     }
 
@@ -76,17 +77,17 @@ class AppColoursTest {
         assertFalse(pictures.single().stillWanted())
         answer(true)
         assertFalse(pictures.single().stillWanted())
-        pictures.single().found(mapOf(Place.PAGE to dim))
-        assertEquals(white, colours.of(page))
+        pictures.single().found(Found(dim))
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
         assertEquals(0, repaints)
     }
 
     @Test fun `taking it back forgets what was learned`() {
         answer(true)
         look(0)
-        pictures.single().found(mapOf(Place.PAGE to dim))
+        pictures.single().found(Found(dim))
         answer(false)
-        assertEquals(white, colours.of(page))
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
         colours.coverAppeared()
         look(100_000)
         assertEquals(1, pictures.size)
@@ -96,12 +97,12 @@ class AppColoursTest {
         answer(true)
         look(0)
         shown = false
-        pictures.single().found(mapOf(Place.PAGE to dim))
-        assertEquals(white, colours.of(page))
+        pictures.single().found(Found(dim))
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
     }
 
     /** Nothing on the page changes. Every picture is answered with [answer] 50 ms after it was asked for. */
-    private fun stayStill(answer: (Int) -> Map<Place, Int>?): List<Long> {
+    private fun stayStill(answer: (Int) -> Found?): List<Long> {
         val takenAt = mutableListOf<Long>()
         fun answerNew() {
             while (takenAt.size < pictures.size) {
@@ -123,16 +124,16 @@ class AppColoursTest {
     @Test fun `a refused picture is tried again a second later without any change on screen`() {
         answer(true)
         look(0)
-        assertEquals("The third one checks", listOf(0L, 1000L, 2500L), stayStill { if (it == 1) null else mapOf(Place.PAGE to dim) })
-        assertEquals(dim, colours.of(page))
+        assertEquals("The third one checks", listOf(0L, 1000L, 2500L), stayStill { if (it == 1) null else Found(dim) })
+        assertEquals(dim, colours.page(SocialApp.X, dark = false))
         assertEquals("Known now", null, later.due)
     }
 
     @Test fun `an unclear picture is tried again until the tries are used up`() {
         answer(true)
         look(0)
-        assertEquals(listOf(0L, 1000L, 2000L, 3000L), stayStill { emptyMap() })
-        assertEquals(0, repaints)
+        assertEquals(listOf(0L, 1000L, 2000L, 3000L), stayStill { Found() })
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
     }
 
     @Test fun `a window that always refuses isn't asked forever`() {
@@ -172,18 +173,18 @@ class AppColoursTest {
     @Test fun `a colour seen while the page was still opening is corrected`() {
         answer(true)
         look(0)
-        assertEquals(listOf(0L, 1500L), stayStill { mapOf(Place.PAGE to if (it == 1) black else dim) })
-        assertEquals(dim, colours.of(page))
+        assertEquals(listOf(0L, 1500L), stayStill { Found(if (it == 1) black else dim) })
+        assertEquals(dim, colours.page(SocialApp.X, dark = false))
     }
 
     @Test fun `an older picture that comes in late doesn't replace a newer one`() {
         answer(true)
         look(0)
         look(1000)
-        pictures[1].found(mapOf(Place.PAGE to dim))
+        pictures[1].found(Found(dim))
         val due = later.due
-        pictures[0].found(mapOf(Place.PAGE to black))
-        assertEquals(dim, colours.of(page))
+        pictures[0].found(Found(black))
+        assertEquals(dim, colours.page(SocialApp.X, dark = false))
         assertEquals(due, later.due)
     }
 
@@ -192,10 +193,32 @@ class AppColoursTest {
         look(0)
         colours.coverAppeared()
         assertFalse(pictures.single().stillWanted())
-        pictures.single().found(mapOf(Place.PAGE to black))
-        assertEquals(white, colours.of(page))
+        pictures.single().found(Found(black))
+        assertEquals(white, colours.page(SocialApp.X, dark = false))
         look(1000)
-        pictures.last().found(mapOf(Place.PAGE to dim))
-        assertEquals(dim, colours.of(page))
+        pictures.last().found(Found(dim))
+        assertEquals(dim, colours.page(SocialApp.X, dark = false))
+    }
+
+    @Test fun `a hidden button has no colour until its bar was seen, and none after it was unclear twice`() {
+        val button = Section.X_EXPLORE_BUTTON
+        buttons = mapOf(button to Bounds(200, 1900, 400, 1902))
+        fun bar() = colours.bar(SocialApp.X, dark = false, button, height = 2)
+        answer(true)
+        assertEquals(null, bar())
+        look(0)
+        pictures.last().found(Found(white))
+        assertEquals("Only the page was clear", null, bar())
+        look(1000)
+        pictures.last().found(Found(white, mapOf(button to listOf(white, white))))
+        assertEquals(listOf(white, white), bar())
+        assertEquals("Another height", null, colours.bar(SocialApp.X, dark = false, button, height = 3))
+        look(2500)
+        pictures.last().found(Found(white))
+        assertEquals("Once is nothing", listOf(white, white), bar())
+        colours.checkBar(10_000, newPage = false)
+        look(10_000)
+        pictures.last().found(Found(white))
+        assertEquals(null, bar())
     }
 }
