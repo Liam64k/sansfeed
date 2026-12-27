@@ -27,6 +27,7 @@ import app.dimmer.ui.state.Words
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
 import app.dimmer.ui.state.applyEdit
+import app.dimmer.ui.state.asksForPictures
 import app.dimmer.ui.state.faceOf
 import app.dimmer.ui.state.groupsFor
 import app.dimmer.ui.state.homeState
@@ -196,6 +197,49 @@ class StateTest {
         }
         val hidden = appPage(SocialApp.INSTAGRAM, settings(SocialApp.INSTAGRAM to AppSettings()), support = without(Section.INSTAGRAM_FEED))
         assertEquals(SocialApp.INSTAGRAM.sections - Section.INSTAGRAM_FEED, hidden.parts.map { (it.key as PartKey.One).section })
+    }
+
+    // Hidden buttons, which take a picture
+
+    private val hides = settings(
+        SocialApp.INSTAGRAM to blocking(Section.INSTAGRAM_REELS_BUTTON, Section.INSTAGRAM_REELS),
+        SocialApp.SNAPCHAT to blocking(Section.SNAPCHAT_MAP_BUTTON),
+    )
+    private val android10 = phone.copy(takesPictures = false)
+
+    @Test fun `without pictures a hidden button is said to stay visible`() {
+        val line = mapOf("Hide Reels button" to "Stays visible but blocked")
+        assertEquals(line, notes(hides))
+        assertEquals(line, notes(hides.copy(pictureConsent = false)))
+        assertEquals(line, notes(hides.copy(pictureConsent = true), android10))
+        assertTrue(notes(hides.copy(pictureConsent = true)).isEmpty())
+        // Its own question comes first, and includes the one about pictures.
+        assertTrue(notes(hides.copy(accessibilityConsent = false)).isEmpty())
+    }
+
+    @Test fun `the page for all apps says it only where every such button is hidden`() {
+        fun note(s: DimmerSettings, name: String) = allAppsState(s, phone, all).parts.single { it.name == name }.note
+        assertEquals("Snapchat, stays visible but blocked", note(hides, "Hide Map button"))
+        assertEquals("Snapchat", note(hides.copy(pictureConsent = true), "Hide Map button"))
+        assertNull("mixed", note(hides, "Hide short video buttons"))
+        val every = SettingsEdits.setGroup(hides, group(SectionGroup.BUTTONS), SectionMode.BLOCK, all::supports)
+        assertEquals("Stays visible but blocked", note(every, "Hide short video buttons"))
+    }
+
+    @Test fun `only hiding a button asks about pictures, until the user agrees`() {
+        fun asks(key: PartKey, mode: SectionMode = SectionMode.BLOCK, s: DimmerSettings = hides, facts: PhoneFacts = phone) =
+            asksForPictures(Edit.Mode(key, mode), s, facts)
+        val button = PartKey.One(Section.INSTAGRAM_REELS_BUTTON)
+        assertTrue(asks(button))
+        assertTrue(asks(PartKey.Group(group(SectionGroup.BUTTONS))))
+        assertTrue("declined before", asks(button, s = hides.copy(pictureConsent = false)))
+        assertFalse(asks(button, SectionMode.ALLOW))
+        assertFalse(asks(button, s = hides.copy(pictureConsent = true)))
+        assertFalse(asks(button, facts = android10))
+        assertFalse(asks(button, s = hides.copy(accessibilityConsent = false)))
+        assertFalse(asks(PartKey.One(Section.INSTAGRAM_REELS)))
+        assertFalse(asks(PartKey.One(Section.INSTAGRAM_SUGGESTED)))
+        assertFalse(asksForPictures(Edit.Greyscale(GreyscaleMode.WHOLE_APP), hides, phone))
     }
 
     @Test fun `an app that was removed has no page`() {

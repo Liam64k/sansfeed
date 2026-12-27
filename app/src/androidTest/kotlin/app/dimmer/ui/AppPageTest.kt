@@ -102,6 +102,36 @@ class AppPageTest {
         assertEquals(0, count("Not installed"))
     }
 
+    private fun hideReelsButton(answer: String) {
+        saved.value = saved.value.copy(pictureConsent = null)
+        start()
+        tap("Instagram")
+        tap("Hide Reels button")
+        waitFor(hasText("Match each app's background"))
+        // On before the answer.
+        rule.waitUntil(5_000) { saved.value.apps.getValue(SocialApp.INSTAGRAM).blocks(Section.INSTAGRAM_REELS_BUTTON) }
+        tap(answer)
+        rule.waitUntil(5_000) { saved.value.pictureConsent != null }
+        waitFor(hasText("Hide Reels button"))
+        rule.waitUntil(5_000) { count("Match each app's background") == 0 }
+    }
+
+    @Test fun hidingAButtonAsksAboutPictures() {
+        hideReelsButton("Agree")
+        assertEquals(true, saved.value.pictureConsent)
+        assertEquals(0, count("Stays visible"))
+        // Agreed, so it isn't asked again.
+        tap("Hide Reels button")
+        tap("Hide Reels button")
+        assertEquals(0, count("Match each app's background"))
+    }
+
+    @Test fun aButtonIsHiddenWithoutPicturesToo() {
+        hideReelsButton("Not now")
+        assertEquals(false, saved.value.pictureConsent)
+        waitFor(hasText("Stays visible but blocked"))
+    }
+
     private fun count(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
 
     private fun waitFor(what: SemanticsMatcher) =
