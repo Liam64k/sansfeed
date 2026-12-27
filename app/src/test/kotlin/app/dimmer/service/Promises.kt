@@ -16,6 +16,7 @@ internal class Promises(private val sim: Sim) {
     private var bareSince: Long? = null
     private var overSince: Long? = null
     private var sentSince: Long? = null
+    private var watchedSince: Long? = null
     private var barePlace = 0
     private val told = mutableSetOf<String>()
 
@@ -26,7 +27,7 @@ internal class Promises(private val sim: Sim) {
     val bareFor = mutableListOf<Long>()
     val overFor = mutableListOf<Long>()
 
-    private fun reset() { shown = null; landed = false; bareSince = null; overSince = null; sentSince = null; told.clear() }
+    private fun reset() { shown = null; landed = false; bareSince = null; overSince = null; sentSince = null; watchedSince = null; told.clear() }
     private fun fail(rule: String, what: String) { if (told.add(rule)) sim.fail(rule, what) }
 
     /** Reads that began after [since] and are over. */
@@ -55,18 +56,25 @@ internal class Promises(private val sim: Sim) {
             if (overdue(since, 3, 1_000)) fail("STILL IN SIGHT", "${app.model} $kind at $barePlace ${reads(since)}, covers $blank")
         } else { bareSince?.let { bareFor += sim.now - it }; bareSince = null; told -= "STILL IN SIGHT" }
 
-        val over = app.model.free(kind, app.scrolled, sim::blockedNow).firstNotNullOfOrNull { (name, area) ->
+        val isSent = app.isSentVideo && sim.blockedNow(app.model.sent!!) && app.shownKind == app.model.sentKind
+        val over = (if (isSent) emptyList() else app.model.free(kind, app.scrolled, sim::blockedNow)).firstNotNullOfOrNull { (name, area) ->
             blank.firstOrNull { it.within(area).let { shared -> shared.width > 8 && shared.height > 8 } }?.let { name to it }
         }
         if (over != null) {
             val since = overSince ?: sim.now.also { overSince = it }
-            if (overdue(since, 4, 1_500)) fail("${over.first} COVERED", "${app.model} $kind by ${over.second} ${reads(since)}")
+            // After a drag it takes about 1.5 s until the row of stories is free again.
+            if (overdue(since, 4, if (over.first == "STORIES") 1_800 else 1_500)) fail("${over.first} COVERED", "${app.model} $kind by ${over.second} ${reads(since)}")
         } else { overSince?.let { overFor += sim.now - it }; overSince = null }
 
-        if (app.isSentVideo && sim.blockedNow(app.model.sent!!) && app.shownKind == app.model.sentKind) {
+        if (isSent) {
             val since = sentSince ?: sim.now.also { sentSince = it }
-            if (overdue(since, 4, 3_500)) fail("SENT VIDEO STAYS", "${app.model} ${reads(since)}")
+            // Dimmer presses Back once. If the app loses that one, the video only has to be empty.
+            if (app.obeys && overdue(since, 4, 3_500)) fail("SENT VIDEO STAYS", "${app.model} ${reads(since)}")
         } else sentSince = null
+        if (isSent && blank.none { it.height > app.root.bounds.height / 2 }) {
+            val since = watchedSince ?: sim.now.also { watchedSince = it }
+            if (overdue(since, 2, 1_000)) fail("SENT VIDEO IN SIGHT", "${app.model} ${reads(since)}")
+        } else watchedSince = null
     }
 
     /** The first height at which [area] is not covered. */

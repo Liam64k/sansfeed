@@ -3,7 +3,9 @@ package app.dimmer.service
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import kotlin.random.Random
 
 /**
@@ -15,6 +17,7 @@ class PromisesTest {
     private val speeds = listOf(60L, 250, 700, 1_570, null)
     private val reports = listOf("none", "on every page", "a burst after a page", "all the time")
     private val problems = mutableListOf<String>()
+    @get:Rule val name = TestName()
 
     private fun everywhere(model: Model, blocked: Set<Section>, use: Sim.() -> Unit) {
         for (read in speeds) for (how in reports) for (gaps in listOf(false, true)) {
@@ -37,7 +40,8 @@ class PromisesTest {
     }
 
     private fun allHeld() {
-        problems.forEach { println("SIM $it") }
+        println("SIM ${name.methodName}: ${problems.size} times")
+        problems.forEach { println("SIM [${name.methodName}] $it") }
         assertTrue("${problems.size} times\n" + problems.take(12).joinToString("\n"), problems.isEmpty())
     }
 

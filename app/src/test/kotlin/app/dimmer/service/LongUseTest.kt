@@ -140,7 +140,7 @@ class LongUseTest {
             use.sim.stop()
         }
         fun List<Long>.spread() = sorted().let { s -> if (s.isEmpty()) "none" else listOf(0.5, 0.9, 0.99, 1.0).joinToString { "${s[((s.size - 1) * it).toInt()]}" } }
-        println("SIM $model: ${seeds.count()} phones, $steps steps, ${hours / 60_000} min, $reads reads, $presses presses (own Home ${pressedBy[0]}, Back ${pressedBy[1]}, phone's Home ${pressedBy[2]}), $races crossed with the user, $lates just too late, $scrolls scrolls back")
+        println("SIM $model: ${seeds.count()} phones (seeds $seeds), $steps steps, ${hours / 60_000} min, $reads reads, $presses presses (own Home ${pressedBy[0]}, Back ${pressedBy[1]}, phone's Home ${pressedBy[2]}), $races crossed with the user, $lates just too late, $scrolls scrolls back")
         println("SIM $model: blocked page open ms (50/90/99/100%) ${open.spread()} of ${open.size}; first press after ${first.spread()}; feed uncovered ${bare.spread()} of ${bare.size}")
         println("SIM $model: button free ${free.spread()} of ${free.size}; covers " + left.entries.joinToString { "${it.key} ${it.value.spread()} of ${it.value.size}" })
         println("SIM $model: blocked pictures in sight ms (50/90/99/100%) ${inSight.spread()} of ${inSight.size}; a cover over something else ${over.spread()} of ${over.size}")
