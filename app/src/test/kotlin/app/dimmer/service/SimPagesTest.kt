@@ -1,0 +1,24 @@
+package app.dimmer.service
+
+import app.dimmer.core.model.SectionKind
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The simulated pages are what the shipped rules take them for. */
+class SimPagesTest {
+    @Test fun `every page of the simulated apps is recognised, and nothing else`() {
+        for (model in Model.entries) for (swipeable in listOf(true, false)) {
+            val kinds = (model.tabs + model.start + model.opens.values.flatten()).filterNotNull().toSet()
+            for (kind in kinds) {
+                val sim = Sim(listOf(model), emptyMap(), variant = Model.Variant(swipeable)).start()
+                val app = sim.apps[0]
+                sim.open(0, model.opens.entries.firstOrNull { kind in it.value && kind !in model.tabs }?.key)
+                if (kind in model.tabs) app.tab = kind else app.stack += kind
+                app.show(); sim.pass(0)
+                val found = app.truth().filter { it.section.kind == SectionKind.PAGE }.map { it.section }
+                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), found)
+                sim.stop()
+            }
+        }
+    }
+}

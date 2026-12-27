@@ -33,6 +33,7 @@ done
 # A build slows the virtual phone down so much that checks fail, so tools/gw.sh waits until this is over.
 builds=/d/AndroidDev/gradle.lock
 release() {
+    rm -f "${queue:-/nonexistent}/${ticket:-}"
     if [[ $(cat "$builds/pid" 2>/dev/null) == "$$" ]]; then rm -f "$builds/pid"; rmdir "$builds"; fi
     [[ ${DIMMER_SLOW:-0} == 1 ]] && timeout 10 "$adb" -s emulator-5554 shell "pkill -f dimmer_bus[y]" >/dev/null 2>&1
     rmdir "$lock"
@@ -40,11 +41,23 @@ release() {
 trap release EXIT
 trap 'exit 130' INT TERM HUP
 SECONDS=0
-until mkdir "$builds" 2>/dev/null; do
-    (( SECONDS < 600 )) || fail 'a build ran for 10 minutes'
-    sleep 1
+# The same queue as in tools/gw.sh.
+queue="$builds.queue"; mkdir -p "$queue"
+ticket="$(date +%s%N)-$$"; : > "$queue/$ticket"
+my_turn() {
+    local first
+    for first in $(ls "$queue"); do
+        [[ $first == "$ticket" ]] && return 0
+        kill -0 "${first##*-}" 2>/dev/null && return 1
+        rm -f "$queue/$first"
+    done
+}
+until my_turn && mkdir "$builds" 2>/dev/null; do
+    (( SECONDS < 1200 )) || fail 'other builds ran for 20 minutes'
+    sleep 0.5
 done
 echo $$ > "$builds/pid"
+rm -f "$queue/$ticket"
 SECONDS=0
 device() {
     # Two live passes over nine apps take about half an hour.
