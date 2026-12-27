@@ -52,6 +52,43 @@ class LongUseFindingsTest {
         sim.staysOpen("Home worked, then Back closed the app")
     }
 
+    // LongUseTest, TikTok seed 44. The app loses one Back, so Dimmer presses the phone's Home, and the app is opened again.
+    @Test fun `FAILS a blocked page that is opened again right after the phone's Home is left again`() {
+        val took = listOf(100L, 1_000, 3_000, 8_000).map { gap ->
+            val sim = phone(Model.TIKTOK, Section.TIKTOK_LIVE)
+            sim.open(0, Kind.INBOX); sim.pass(6_000)
+            var lost = 0
+            sim.react = { Reaction(ignored = sim.backs == 1 && lost++ == 0) }
+            sim.openPage(Kind.STORY)
+            while (sim.homes == 0 && sim.now < 30_000) sim.pass(25)
+            sim.pass(gap)
+            val before = sim.presses.size
+            sim.open(0)
+            val opened = sim.now
+            while (sim.presses.size == before && sim.now < opened + 60_000) sim.pass(25)
+            println("SIM again after $gap ms, on ${sim.front?.top}: ${sim.now - opened} ms\n" + sim.trace.joinToString("\n") { "SIM   $it" })
+            sim.stop()
+            gap to sim.now - opened
+        }
+        assertTrue("$took", took.all { it.second <= 3_000 })
+    }
+
+    // LongUseTest, X seed 70 and Facebook seed 76. Android's copy misses one page, and nothing else changes on it.
+    @Test fun `how long a page stays that Android has no new copy of`() {
+        for (read in listOf(60L, 250, 700, 1_100)) for (video in listOf(null, 200L)) {
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
+            sim.videoEvery = video
+            sim.open(0); sim.pass(20_000)
+            sim.draw = { Drawing(stale = true) }
+            sim.openPage(Kind.STORY)
+            val opened = sim.now
+            while (sim.presses.isEmpty() && sim.now < opened + 60_000) sim.pass(25)
+            println("SIM stale, reads $read, video $video: ${sim.now - opened} ms")
+            sim.stop()
+        }
+        sim = null
+    }
+
     @Test fun `the same with an app that takes a second is fine`() {
         for (stalls in listOf(true, false)) for (model in listOf(Model.INSTAGRAM, Model.YOUTUBE, Model.FACEBOOK)) {
             val sim = phone(model, model.sections.getValue(Kind.SHORTS))

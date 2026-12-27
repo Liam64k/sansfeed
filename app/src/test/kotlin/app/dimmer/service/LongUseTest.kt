@@ -12,19 +12,22 @@ import kotlin.random.Random
 
 /**
  * Long random use of apps that behave like apps, on phones from quick to very slow. What must always hold is checked
- * every 25 ms by [Sim]. `SIM_SEEDS=0-999` in the environment runs other phones, and `SIM_TRACE=file` keeps what happened.
+ * every 25 ms by [Sim]. `SIM_SEEDS=0-999` in the environment runs other phones, `SIM_READ=2500` makes them all read that slowly, and `SIM_TRACE=file` keeps what happened.
  */
 class LongUseTest {
     /** One phone and one person. */
     private class Use(val seed: Int, val model: Model) {
         val random = Random(seed * 31 + model.ordinal)
-        val second = Model.entries.filter { it != model }.random(random)
-        val readMillis = listOf(20L, 40, 60, 100, 150, 250, 400, 700, 1_100, 1_500).random(random)
+        val second = Model.entries.take(4).filter { it != model }.random(random)
+        val readMillis = listOf(20L, 40, 60, 100, 150, 250, 400, 700, 1_100, 1_500).random(random).let { System.getenv("SIM_READ")?.toLong() ?: it }
         /** How rough this phone is. A third of them always react within the limits that Dimmer counts on. */
         val rough = seed % 3
-        val sections = model.sections.values.toSet().filter { random.nextInt(3) > 0 }.toSet() + model.sections.getValue(Kind.SHORTS) +
-            listOfNotNull(model.suggested.takeIf { random.nextInt(5) == 0 })
+        val sections = if (Kind.SHORTS in model.sections) some() + model.sections.getValue(Kind.SHORTS) + listOfNotNull(model.suggested.takeIf { random.nextInt(5) == 0 })
+            // With the whole feed blocked, only the suggested one would never be tried.
+            else if (model.suggested != null && random.nextBoolean()) some() - model.sections.getValue(Kind.HOME) + model.suggested!!
+            else some() + model.sections.getValue(Kind.HOME)
         val sim = Sim(listOf(model, second), mapOf(model.app to blocked(*sections.toTypedArray()), second.app to AppSettings()), readMillis, Model.Variant(random.nextBoolean()))
+        private fun some() = model.sections.values.toSet().filter { random.nextInt(3) > 0 }.toSet()
         val video = listOf(null, 50L, 200, 500).random(random)
         var steps = 0
 
@@ -150,4 +153,9 @@ class LongUseTest {
     @Test fun `long use of YouTube`() = run(Model.YOUTUBE)
     @Test fun `long use of Snapchat`() = run(Model.SNAPCHAT)
     @Test fun `long use of Facebook`() = run(Model.FACEBOOK)
+    @Test fun `long use of TikTok`() = run(Model.TIKTOK)
+    @Test fun `long use of X`() = run(Model.X)
+    @Test fun `long use of Reddit`() = run(Model.REDDIT)
+    @Test fun `long use of Threads`() = run(Model.THREADS)
+    @Test fun `long use of Pinterest`() = run(Model.PINTEREST)
 }
