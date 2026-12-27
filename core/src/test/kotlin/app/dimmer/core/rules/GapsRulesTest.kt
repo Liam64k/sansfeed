@@ -26,18 +26,11 @@ class GapsRulesTest {
 
     private val pager = node("clips_viewer_view_pager", row(132, 2337))
 
-    @Test fun `a Reel from a message isn't left when its sender is what's missing`() {
-        val comment = node("comment_composer_text_view", row(2200, 2300))
-        val sender = node(null, row(132, 300), node("sender_username_or_fullname", Bounds(200, 150, 600, 210)))
-        assertNothing("nothing missing", screen(INSTAGRAM, pager, comment, sender))
-        // As SnapshotReader leaves a part that Android didn't return.
-        assertNothing("the sender is missing", screen(INSTAGRAM, pager, comment, ScreenNode(visible = false)).copy(hasGaps = true))
-        assertNeedsWhole(Section.INSTAGRAM_REELS, screen(INSTAGRAM, pager, comment))
-    }
-
     @Test fun `Reels with a mark of their own are found with gaps`() {
         val bar = node("tab_bar", row(2211, 2337), *tabs("feed_tab", "clips_tab", on = "clips_tab"))
         assertFoundWithGaps(Section.INSTAGRAM_REELS, screen(INSTAGRAM, pager, bar))
+        // As SnapshotReader leaves a part that Android didn't return, here the sender's name.
+        assertFoundWithGaps(Section.INSTAGRAM_REELS, screen(INSTAGRAM, pager, ScreenNode(visible = false)))
         assertFoundWithGaps(Section.INSTAGRAM_REELS, screen(INSTAGRAM, node("swipeable_tab_view_pager", row(132, 2337), pager)))
     }
 

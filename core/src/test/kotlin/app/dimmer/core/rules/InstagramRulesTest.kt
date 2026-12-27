@@ -1,6 +1,7 @@
 package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
@@ -60,8 +61,38 @@ class InstagramRulesTest {
     @Test fun `home feed is empty between the top bar and the tabs`() {
         val found = assertFinds(Section.INSTAGRAM_FEED, feed(), "main_feed_action_bar", "tab_bar")
         assertEquals(Escape.COVER, found.escape)
-        assertEquals("the stories row is part of the feed", row(279, 2211), found.region)
-        assertEquals(found.region, assertFinds(Section.INSTAGRAM_SUGGESTED, feed(), "main_feed_action_bar", "tab_bar").region)
+        assertEquals("the stories row stays", row(624, 2211), found.region)
+        assertEquals("unless Stories is blocked too", row(279, 2211), found.whole)
+        assertEquals(Section.INSTAGRAM_STORIES, found.spares)
+    }
+
+    /** Home as in captures of 410 to 459: a gap as high as the top bar, the stories row, posts. Each part ends where the next one begins. */
+    private fun home(barBottom: Int, rowTop: Int?, rowBottom: Int, vararg over: ScreenNode): ScreenSnapshot {
+        val row = rowTop?.let { node(null, row(it, rowBottom), node("reels_tray_container", row(it, rowBottom))) }
+        val list = node("list", row(132, 2211),
+            *listOfNotNull(node("gap_binder_group", row(132, rowTop ?: 132)), row, node(null, row(rowBottom, 2211))).toTypedArray(), type = RECYCLER, scrollable = true)
+        return app(
+            node("layout_container_swipeable", row(132, 2211), node("sticky_header_list", row(132, 2211), node("refreshable_container", row(132, 2211), list)),
+                node("action_bar_LinearLayout", row(132, 279), node("main_feed_action_bar", row(132, barBottom)), *over)),
+            tabBar("feed_tab"),
+        )
+    }
+
+    @Test fun `the feed is blank from right under the stories row, wherever that is`() {
+        fun regions(page: ScreenSnapshot) = page.detect().single { it.section == Section.INSTAGRAM_FEED }.let { it.region to it.whole }
+        assertEquals("at rest", row(624, 2211) to row(279, 2211), regions(home(279, 279, 624)))
+        assertEquals("pulled down to refresh", row(900, 2211) to row(279, 2211), regions(home(279, 555, 900)))
+        assertEquals("half away, odisej 453", row(251, 2211) to row(133, 2211), regions(home(133, 132, 251)))
+        assertEquals("under the top bar", row(279, 2211) to row(279, 2211), regions(home(279, 132, 200)))
+        assertEquals("scrolled away or not loaded", row(279, 2211) to row(279, 2211), regions(home(279, null, 132)))
+    }
+
+    @Test fun `only the row at the top of the feed is spared`() {
+        fun region(page: ScreenSnapshot) = page.detect().single { it.section == Section.INSTAGRAM_FEED }.region
+        val floating = node("overlay_stories_tray_container", row(279, 624), node("reels_tray_container", row(279, 624)))
+        assertEquals("a second row over posts, Hush", row(279, 2211), region(home(279, null, 132, floating)))
+        assertEquals("posts above it", row(279, 2211), region(home(279, 1500, 1845)))
+        assertEquals("not a row", row(279, 2211), region(home(279, 279, 1300)))
     }
 
     @Test fun `scrolled feed is found without its header`() {
@@ -82,16 +113,15 @@ class InstagramRulesTest {
         fun paged(vararg extra: ScreenNode, on: String? = null) = app(node("swipeable_tab_view_pager", row(132, 2211), pager, reelHeader), tabBar(on), *extra)
         for (on in listOf(null, "feed_tab", "clips_tab")) assertFinds(Section.INSTAGRAM_REELS, paged(on = on), "tab_bar", "clips_viewer_action_bar")
         assertNothing("messages are open", paged(on = "direct_tab"))
-        assertNothing("sent in a message", paged(node("sender_username_or_fullname", Bounds(200, 150, 600, 210))))
         assertNothing("a sheet", paged(sheet))
         assertNothing("no video", app(tabBar("clips_tab")))
         assertNothing("a profile opened from Reels", app(tabBar("clips_tab"), node("profile_header_container", row(279, 900))))
     }
 
     @Test fun `home is found after a cold start, when no tab is selected`() {
-        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED)) {
+        for ((section, top) in listOf(Section.INSTAGRAM_FEED to 624, Section.INSTAGRAM_SUGGESTED to 279)) {
             val page = feed(node("overlay_stories_tray_container", row(279, 624)), node("action_bar_LinearLayout", row(132, 635)), selected = "")
-            assertEquals(row(279, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
+            assertEquals(row(top, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
         }
     }
 
@@ -99,17 +129,39 @@ class InstagramRulesTest {
         assertFinds(Section.INSTAGRAM_REELS, viewer(addComment), "comment_composer_text_view", "clips_viewer_action_bar")
     }
 
-    @Test fun `a reel opened from a message is left alone`() {
+    /** odisej 453, SingleD 455, screenlimit 459.1 and Hush: a player without a tab bar, the sender at the top and a field for a reply below. */
+    @Test fun `a reel opened in a chat is left, back to that chat`() {
         val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
         val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
-        assertNothing("sender and reply bar", viewer(sender, reply))
-        assertNothing("even with a comment box", viewer(sender, addComment))
-        assertNothing("only the reply bar", viewer(reply, addComment))
-        assertNothing("the keyboard hides both for a moment", viewer())
+        val next = node("suggested_title", Bounds(200, 150, 600, 210))
+        for (page in listOf(viewer(sender, reply), viewer(sender, addComment), viewer(reply), viewer(next), viewer(sender, tabBar("")), viewer(sender, tabBar("direct_tab")))) {
+            val found = assertFinds(Section.INSTAGRAM_REELS, page, "clips_viewer_action_bar")
+            assertEquals(Escape.GO_BACK, found.escape)
+            assertEquals(true, found.fromChat)
+            assertEquals("never the Home button", null, found.tap)
+        }
     }
 
-    @Test fun `swiping on from a message's reel counts as reels`() {
-        assertFinds(Section.INSTAGRAM_REELS, viewer(node("suggested_title", Bounds(200, 150, 600, 210))))
+    @Test fun `a reel is a reel before anything else of its page is drawn`() {
+        for (page in listOf(viewer(), viewer(addComment), reelsTab())) assertEquals(false, assertFinds(Section.INSTAGRAM_REELS, page).fromChat)
+        assertFinds(Section.INSTAGRAM_REELS, viewer().copy(hasGaps = true))
+        assertFinds(Section.INSTAGRAM_REELS, app(pager.copy(bounds = Bounds(100, 132, 1000, 2179))))
+    }
+
+    /** Posts in captures of 410 to 459 hold their video in media_group and never have a name of the Reels player. A photo or video sent as a message: no capture. */
+    @Test fun `a post or a video opened in a chat is no reel`() {
+        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
+        val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
+        for (id in listOf("media_group", "video_container", "zoomable_view_container")) for (gaps in listOf(false, true))
+            assertNothing(id, app(node("list", row(279, 2337), node(id, row(279, 2170)), scrollable = true), sender, reply).copy(hasGaps = gaps))
+    }
+
+    @Test fun `what a chat shows of a reel is left alone`() {
+        val preview = node("clips_viewer_view_pager", Bounds(300, 600, 860, 1600))
+        val thread = arrayOf(node("direct_thread_header", row(132, 279)), node("message_list", row(279, 2200), preview))
+        assertNothing("a preview in the chat", app(*thread))
+        assertNothing("a preview by itself", app(preview))
+        assertNothing("on its way in", app(node("clips_viewer_view_pager", row(1500, 2337))))
     }
 
     @Test fun `stories keep the reply field usable`() {
@@ -120,6 +172,60 @@ class InstagramRulesTest {
     @Test fun `explore keeps search usable`() {
         val found = assertFinds(Section.INSTAGRAM_EXPLORE, explore(), "explore_action_bar", "tab_bar")
         assertEquals(Escape.COVER, found.escape)
+    }
+
+    private fun grid(vararg tiles: Bounds, scrollable: Boolean = true) = node("recycler_view", row(132, 2211),
+        *tiles.map { node("grid_card_layout_container", it) }.toTypedArray(), type = RECYCLER, scrollable = scrollable)
+    private val searchBar = node("explore_action_bar", row(132, 279), node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = BUTTON))
+
+    @Test fun `explore is blank down to the tabs in every state`() {
+        fun region(vararg page: ScreenNode) = app(*page).detect().single().let { assertEquals(Section.INSTAGRAM_EXPLORE, it.section); it.region }
+        val row = Bounds(0, 279, 356, 754)
+        assertEquals("nothing loaded", row(279, 2211), region(grid(scrollable = false), searchBar, tabBar("search_tab")))
+        assertEquals("one row", row(279, 2211), region(grid(row, scrollable = false), searchBar, tabBar("search_tab")))
+        assertEquals("the tabs are hidden", row(279, 2211), region(grid(row), searchBar))
+        assertEquals("the search bar is hidden", row(132, 2211), region(grid(row), tabBar("search_tab")))
+        assertEquals("the field is there and its bar has no name", row(224, 2211),
+            region(grid(row), node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = BUTTON), tabBar("search_tab")))
+    }
+
+    /** Hush: three columns of 356 with 6 between them. The list cuts off its last row. */
+    @Test fun `explore keeps the tiles of its grid`() {
+        fun tiles(vararg shown: Bounds) = app(grid(*shown), searchBar, tabBar("search_tab")).detect().single().tiles
+        fun tile(column: Int, top: Int, bottom: Int = top + 480) = Bounds(362 * column, top, 362 * column + 356, bottom)
+        val rows = listOf(279, 765, 1251, 1737)
+        val full = rows.flatMap { top -> (0..2).map { tile(it, top, minOf(top + 480, 2211)) } }.toSet()
+        assertEquals("as shown", full, tiles(*full.toTypedArray()).toSet())
+        assertEquals("the rest isn't loaded yet", full, tiles(*full.filter { it.top < 1000 }.toTypedArray()).toSet())
+        assertEquals("one tile is enough", full, tiles(tile(0, 279)).toSet())
+        assertEquals("scrolled, the first row lies under the search bar", tile(1, 279, 600), tiles(tile(0, 120, 600), tile(1, 120, 600), tile(2, 120, 600), tile(0, 606)).first { it.left == 362 })
+        val large = Bounds(0, 279, 718, 1245)
+        val beside = tiles(large, tile(2, 279), tile(2, 765), tile(0, 1251), tile(1, 1251), tile(2, 1251))
+        assertEquals("a tile over two columns", setOf(large, tile(2, 279), tile(2, 765)) + full.filter { it.top > 1245 }, beside.toSet())
+        assertEquals("nothing loaded, so no grid to copy", emptyList<Bounds>(), tiles())
+    }
+
+    /** screenlimit 459.1 and slowth 459.0: the page goes on behind a bar whose buttons stand off the edges. Up to 456 it ends at the bar. */
+    @Test fun `what shows around a floating bar is known`() {
+        val floating = node("tab_bar", row(2109, 2400), *listOf("feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab").mapIndexed { i, id ->
+            node(id, Bounds(63 + i * 190, 2141, 253 + i * 190, 2267), clickable = true) }.toTypedArray())
+        val behind = BehindBar(row(2109, 2400), Bounds(63, 2141, 1013, 2267))
+        fun longer(page: ScreenSnapshot) = page.copy(root = page.root.edit {
+            when { it.viewId == "tab_bar" -> floating; it.bounds.bottom == 2211 -> it.copy(bounds = it.bounds.copy(bottom = 2400)); else -> it }
+        })
+        fun ScreenSnapshot.found(section: Section) = detect().single { it.section == section }
+
+        assertEquals(behind, longer(feed()).found(Section.INSTAGRAM_FEED).behindBar)
+        assertEquals(row(624, 2109), longer(feed()).found(Section.INSTAGRAM_FEED).region)
+        val explore = longer(explore()).found(Section.INSTAGRAM_EXPLORE)
+        assertEquals(behind, explore.behindBar)
+        assertEquals("the tiles go on behind it", 2400, explore.tiles.maxOf { it.bottom })
+
+        assertEquals("a bar of its own", null, feed().found(Section.INSTAGRAM_FEED).behindBar)
+        assertEquals("a bar over the page from edge to edge", null,
+            longer(feed()).let { page -> page.copy(root = page.root.edit { if (it.viewId == "tab_bar") tabBar("feed_tab") else it }) }.found(Section.INSTAGRAM_FEED).behindBar)
+        val reels = app(node("clips_viewer_view_pager", row(132, 2109)), floating)
+        assertEquals("the page of Reels ends at the bar", null, reels.found(Section.INSTAGRAM_REELS).behindBar)
     }
 
     @Test fun `search is left alone`() {
@@ -188,18 +294,11 @@ class InstagramRulesTest {
             assertEquals(Escape.GO_BACK, found.escape)
             assertEquals(page.detect().single().region, found.region)
         }
-        assertNothing("could be a message", fromProfile.copy(hasGaps = true).renamed("clips_viewer_view_pager"))
     }
 
     @Test fun `with another name for the pager the same pages are left alone`() {
         fun nothing(what: String, vararg extra: ScreenNode) = assertNothing(what, app(*extra).renamed("clips_viewer_view_pager"))
-        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
-        val reply = node("reply_bar_container", row(2179, 2337))
         val paged = node("swipeable_tab_view_pager", row(132, 2211), reel())
-        nothing("sent in a message", reel(), sender, reply)
-        nothing("sender and a field for a comment", reel(), sender, addComment)
-        nothing("sender while paged", paged, sender)
-        nothing("the keyboard hides both for a moment", reel())
         nothing("comments", paged, sheet)
         nothing("typing", paged, node(null, row(1200, 1330), type = EDIT_TEXT))
         nothing("messages are open", paged, tabBar("direct_tab"))
