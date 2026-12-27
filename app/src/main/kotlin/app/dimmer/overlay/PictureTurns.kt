@@ -1,7 +1,8 @@
 package app.dimmer.overlay
 
 /**
- * Decides when a picture may be taken: after a blank cover appears, soon again if it showed no clear colour, but a few tries at most.
+ * Decides when a picture may be taken: after a blank cover appears, soon again if it showed no clear colour, then a few times more slowly:
+ * a slow phone may still be opening the app, and a page that then stays still gives no other reason to look.
  * The first colour is checked once: the page may still have been opening, or changing its own theme.
  */
 internal class PictureTurns {
@@ -10,13 +11,24 @@ internal class PictureTurns {
     private var triesLeft = 0
     private var refusedInARow = 0
     private var checked = false
+    private var checkAfter = CHECK_MILLIS
 
     /** The long pause is for covers that come and go in one app. What was learned there says nothing about a [newApp]. */
     fun coverAppeared(newApp: Boolean = false) {
-        if (newApp) pause = RETRY_MILLIS else if (pause == CHECK_MILLIS) pause = PAUSE_MILLIS
+        if (newApp) pause = RETRY_MILLIS else if (pause == checkAfter) pause = PAUSE_MILLIS
         triesLeft = MAX_TRIES
         refusedInARow = 0
         checked = false
+        checkAfter = CHECK_MILLIS
+    }
+
+    /** What was hidden before shows until the next picture, so that one can't wait. It may be too early, so the check follows soon. */
+    fun pageChanged() {
+        triesLeft = MAX_TRIES
+        refusedInARow = 0
+        checked = false
+        checkAfter = SOON_MILLIS
+        pause = minOf(pause, SOON_MILLIS)
     }
 
     /** The app is about to redraw itself in other colours, so a picture taken now would show the old ones. */
@@ -26,14 +38,13 @@ internal class PictureTurns {
         pause = RETRY_MILLIS
     }
 
-    /** Looks at a bar once more after a while, or soon on a [newPage]. */
-    fun lookAgain(now: Long, newPage: Boolean) {
+    /** Looks at a bar once more after a while. */
+    fun lookAgain(now: Long) {
         val before = lastAt
-        if (triesLeft > 0 || !newPage && before != null && now - before < RECHECK_MILLIS) return
+        if (triesLeft > 0 || before != null && now - before < RECHECK_MILLIS) return
         triesLeft = RECHECK_TRIES
         refusedInARow = 0
         checked = true
-        if (newPage) pause = minOf(pause, NEW_PAGE_MILLIS)
     }
 
     /** How long until the next picture. Null when none is wanted any more. */
@@ -47,14 +58,14 @@ internal class PictureTurns {
         if (nextIn(now) != 0L) return false
         triesLeft--
         lastAt = now
-        pause = RETRY_MILLIS
+        pause = if (!checked && triesLeft <= SLOW_TRIES) SLOW_MILLIS else RETRY_MILLIS
         return true
     }
 
     /** The last picture showed every colour. */
     fun succeeded() {
         refusedInARow = 0
-        pause = if (checked) PAUSE_MILLIS else CHECK_MILLIS
+        pause = if (checked) PAUSE_MILLIS else checkAfter
         triesLeft = if (checked) 0 else 1
         checked = true
     }
@@ -71,13 +82,16 @@ internal class PictureTurns {
     }
 
     private companion object {
-        const val MAX_TRIES = 4
+        const val SLOW_TRIES = 6
+        const val MAX_TRIES = 4 + SLOW_TRIES
         const val FREE_REFUSALS = 2
         const val RETRY_MILLIS = 1000L
+        const val SLOW_MILLIS = 5000L
         const val CHECK_MILLIS = 1500L
         const val PAUSE_MILLIS = 4000L
-        const val NEW_PAGE_MILLIS = 2000L
-        const val RECHECK_MILLIS = 5000L
+        /** Android refuses pictures that follow within a third of a second. */
+        const val SOON_MILLIS = 400L
+        const val RECHECK_MILLIS = 4000L
         const val RECHECK_TRIES = 2
     }
 }

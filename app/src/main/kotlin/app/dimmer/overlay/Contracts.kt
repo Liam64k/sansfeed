@@ -12,7 +12,7 @@ interface CoverOverlay {
 }
 
 /**
- * The app window under the covers. Blank ones take its background colour. [page] changes when another page may be open:
- * the bar can have another colour there.
+ * The app window under the covers. Blank ones take its background colour. [page] stands for the page that is open: another number
+ * for another page, and the same one when it is open again. The bar can have another colour on each. 0 when that isn't known.
  */
 data class CoveredApp(val app: SocialApp, val windowId: Int, val bounds: Bounds, val page: Int = 0)

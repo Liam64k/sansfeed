@@ -20,6 +20,8 @@ internal class Look(
     val window: Bounds,
     /** Where a page has its background colour. Empty when no page is covered. */
     val page: List<Bounds>,
+    /** The app's usual backgrounds, light and dark. */
+    val shades: List<Int>,
     val buttons: Map<Section, Bounds>,
     /** Dimmer's own blank covers. They are in the picture on Android 11 to 13. */
     val covers: List<Bounds>,
@@ -92,7 +94,7 @@ internal class ColourPicture(private val service: AccessibilityService) {
                 // In a picture of the window alone, the bar can be seen under Dimmer's own covers too.
                 val inPicture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) emptyList() else look.covers
                 Found(
-                    page = backgroundIn(sample(look.page, look.covers, colourAt)),
+                    page = if (look.page.isEmpty()) null else pageColour(look.page, look.covers, look.shades, colourAt),
                     bars = look.buttons.mapNotNull { (section, button) ->
                         barBeside(button, look.window, inPicture, colourAt)?.let { section to it }
                     }.toMap(),
