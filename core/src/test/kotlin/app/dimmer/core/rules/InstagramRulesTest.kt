@@ -112,7 +112,6 @@ class InstagramRulesTest {
         fun paged(vararg extra: ScreenNode, on: String? = null) = app(node("swipeable_tab_view_pager", row(132, 2211), pager, reelHeader), tabBar(on), *extra)
         for (on in listOf(null, "feed_tab", "clips_tab")) assertFinds(Section.INSTAGRAM_REELS, paged(on = on), "tab_bar", "clips_viewer_action_bar")
         assertNothing("messages are open", paged(on = "direct_tab"))
-        assertNothing("sent in a message", paged(node("sender_username_or_fullname", Bounds(200, 150, 600, 210))))
         assertNothing("a sheet", paged(sheet))
         assertNothing("no video", app(tabBar("clips_tab")))
         assertNothing("a profile opened from Reels", app(tabBar("clips_tab"), node("profile_header_container", row(279, 900))))
@@ -129,17 +128,39 @@ class InstagramRulesTest {
         assertFinds(Section.INSTAGRAM_REELS, viewer(addComment), "comment_composer_text_view", "clips_viewer_action_bar")
     }
 
-    @Test fun `a reel opened from a message is left alone`() {
+    /** odisej 453, SingleD 455, screenlimit 459.1 and Hush: a player without a tab bar, the sender at the top and a field for a reply below. */
+    @Test fun `a reel opened in a chat is left, back to that chat`() {
         val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
         val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
-        assertNothing("sender and reply bar", viewer(sender, reply))
-        assertNothing("even with a comment box", viewer(sender, addComment))
-        assertNothing("only the reply bar", viewer(reply, addComment))
-        assertNothing("the keyboard hides both for a moment", viewer())
+        val next = node("suggested_title", Bounds(200, 150, 600, 210))
+        for (page in listOf(viewer(sender, reply), viewer(sender, addComment), viewer(reply), viewer(next), viewer(sender, tabBar("")), viewer(sender, tabBar("direct_tab")))) {
+            val found = assertFinds(Section.INSTAGRAM_REELS, page, "clips_viewer_action_bar")
+            assertEquals(Escape.GO_BACK, found.escape)
+            assertEquals(true, found.fromChat)
+            assertEquals("never the Home button", null, found.tap)
+        }
     }
 
-    @Test fun `swiping on from a message's reel counts as reels`() {
-        assertFinds(Section.INSTAGRAM_REELS, viewer(node("suggested_title", Bounds(200, 150, 600, 210))))
+    @Test fun `a reel is a reel before anything else of its page is drawn`() {
+        for (page in listOf(viewer(), viewer(addComment), reelsTab())) assertEquals(false, assertFinds(Section.INSTAGRAM_REELS, page).fromChat)
+        assertFinds(Section.INSTAGRAM_REELS, viewer().copy(hasGaps = true))
+        assertFinds(Section.INSTAGRAM_REELS, app(pager.copy(bounds = Bounds(100, 132, 1000, 2179))))
+    }
+
+    /** Posts in captures of 410 to 459 hold their video in media_group and never have a name of the Reels player. A photo or video sent as a message: no capture. */
+    @Test fun `a post or a video opened in a chat is no reel`() {
+        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
+        val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
+        for (id in listOf("media_group", "video_container", "zoomable_view_container")) for (gaps in listOf(false, true))
+            assertNothing(id, app(node("list", row(279, 2337), node(id, row(279, 2170)), scrollable = true), sender, reply).copy(hasGaps = gaps))
+    }
+
+    @Test fun `what a chat shows of a reel is left alone`() {
+        val preview = node("clips_viewer_view_pager", Bounds(300, 600, 860, 1600))
+        val thread = arrayOf(node("direct_thread_header", row(132, 279)), node("message_list", row(279, 2200), preview))
+        assertNothing("a preview in the chat", app(*thread))
+        assertNothing("a preview by itself", app(preview))
+        assertNothing("on its way in", app(node("clips_viewer_view_pager", row(1500, 2337))))
     }
 
     @Test fun `stories keep the reply field usable`() {
@@ -218,18 +239,11 @@ class InstagramRulesTest {
             assertEquals(Escape.GO_BACK, found.escape)
             assertEquals(page.detect().single().region, found.region)
         }
-        assertNothing("could be a message", fromProfile.copy(hasGaps = true).renamed("clips_viewer_view_pager"))
     }
 
     @Test fun `with another name for the pager the same pages are left alone`() {
         fun nothing(what: String, vararg extra: ScreenNode) = assertNothing(what, app(*extra).renamed("clips_viewer_view_pager"))
-        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
-        val reply = node("reply_bar_container", row(2179, 2337))
         val paged = node("swipeable_tab_view_pager", row(132, 2211), reel())
-        nothing("sent in a message", reel(), sender, reply)
-        nothing("sender and a field for a comment", reel(), sender, addComment)
-        nothing("sender while paged", paged, sender)
-        nothing("the keyboard hides both for a moment", reel())
         nothing("comments", paged, sheet)
         nothing("typing", paged, node(null, row(1200, 1330), type = EDIT_TEXT))
         nothing("messages are open", paged, tabBar("direct_tab"))

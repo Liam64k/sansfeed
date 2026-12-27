@@ -27,7 +27,7 @@ What was found later, for the new sections, Following only and the buttons, is i
 | Facebook | Home feed | label `Home, tab 1 of 6`, selected | No | Weak |
 | Facebook | Stories viewer | window class `StoryViewerActivity` | Yes | Strong |
 
-**A video opened from a message** can be recognised only in Instagram, plus partly in Snapchat. There is no evidence for X, Reddit, Threads, Pinterest or Facebook.
+**A video opened from a message** can be recognised only in Instagram, where a blocked Reel is left from there too, plus partly in Snapchat. There is no evidence for X, Reddit, Threads, Pinterest or Facebook.
 
 ### How confidence is graded
 
