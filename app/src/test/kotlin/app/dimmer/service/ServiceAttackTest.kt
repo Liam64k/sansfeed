@@ -7,6 +7,7 @@ import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
 import app.dimmer.core.model.Section.INSTAGRAM_SUGGESTED
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
+import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
