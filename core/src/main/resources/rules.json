@@ -1172,7 +1172,8 @@
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
             "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
             "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
-            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions"
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions",
+            "no capture of 583 says which tab is selected. If none is, the place to write a post with the stories row under it tells Home from the other pages, as long as the list is at its top: Scroll-Sloth capture of 583, SingleD capture of 587"
           ],
           "rules": [
             {
@@ -1336,6 +1337,123 @@
                   "minHeight": 0.5
                 },
                 "belowIfShown": [{"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25, "outside": {"ids": ["list"]}}],
+                "spares": {
+                  "section": "facebook_stories",
+                  "row": {
+                    "parent": {
+                      "ids": ["list"],
+                      "has": [
+                        {
+                          "parent": {"ids": ["list"]},
+                          "index": 1,
+                          "maxHeight": 0.2,
+                          "has": [
+                            {"className": "android.widget.Button", "minWidth": 0.5},
+                            {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                          ]
+                        }
+                      ]
+                    },
+                    "index": 2,
+                    "minHeight": 0.1,
+                    "maxHeight": 0.65,
+                    "has": [
+                      {
+                        "className": "androidx.recyclerview.widget.RecyclerView",
+                        "scrollable": true,
+                        "minWidth": 0.9,
+                        "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                {
+                  "parent": {
+                    "ids": ["list"],
+                    "has": [
+                      {
+                        "parent": {"ids": ["list"]},
+                        "index": 1,
+                        "maxHeight": 0.2,
+                        "has": [
+                          {"className": "android.widget.Button", "minWidth": 0.5},
+                          {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                        ]
+                      }
+                    ]
+                  },
+                  "index": 2,
+                  "minHeight": 0.1,
+                  "maxHeight": 0.65,
+                  "has": [
+                    {
+                      "className": "androidx.recyclerview.widget.RecyclerView",
+                      "scrollable": true,
+                      "minWidth": 0.9,
+                      "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                    }
+                  ]
+                }
+              ],
+              "unless": [
+                {"className": "android.widget.EditText"},
+                {
+                  "selected": true,
+                  "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                  "minWidth": 0.1,
+                  "maxWidth": 0.35,
+                  "minHeight": 0.03,
+                  "maxHeight": 0.15,
+                  "outside": {"ids": ["list"]},
+                  "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]
+                }
+              ],
+              "region": {
+                "of": {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                "belowIfShown": [
+                  {"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25, "outside": {"ids": ["list"]}},
+                  {
+                    "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                    "maxLeft": 0.02,
+                    "minWidth": 0.1,
+                    "maxWidth": 0.3,
+                    "minHeight": 0.03,
+                    "maxHeight": 0.15,
+                    "maxBottom": 0.35,
+                    "outside": {"ids": ["list"]}
+                  }
+                ],
+                "aboveIfShown": [
+                  {
+                    "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                    "maxLeft": 0.02,
+                    "minWidth": 0.1,
+                    "maxWidth": 0.3,
+                    "minHeight": 0.03,
+                    "maxHeight": 0.15,
+                    "minTop": 0.75,
+                    "outside": {"ids": ["list"]}
+                  }
+                ],
                 "spares": {
                   "section": "facebook_stories",
                   "row": {

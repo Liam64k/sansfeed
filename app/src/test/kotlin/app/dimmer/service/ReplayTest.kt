@@ -262,7 +262,7 @@ class ReplayTest {
         }.toTypedArray()),
         *page,
     )
-    private val chat = arrayOf(
+    private val snapchatChat = arrayOf(
         row("chat_message_list", 200, 2100, type = RECYCLER, scrollable = true),
         row("chat_input_text_field", 2114, 2272, type = "android.widget.EditText"),
     )
@@ -270,11 +270,11 @@ class ReplayTest {
 
     @Test fun `Snapchat, a Spotlight in a chat goes back to the chat, a snap stays`() {
         val walk = Walk(blocked(Section.SNAPCHAT_SPOTLIGHT, Section.SNAPCHAT_STORIES), SocialApp.SNAPCHAT, "com.snapchat.android", snapchat(row("camera_page", 0, 2138)))
-        walk.open(snapchat(*chat)).assertStays("chat")
-        walk.open(snapchat(*chat, spotlight.children.single()))
+        walk.open(snapchat(*snapchatChat)).assertStays("chat")
+        walk.open(snapchat(*snapchatChat, spotlight.children.single()))
         assertEquals(listOf("back"), walk.h.phone.log)
         assertEquals("the Home button isn't pressed", emptyList<Any>(), walk.pressed)
-        walk.open(snapchat(*chat, row("opera_viewer", 0, 2400, row("base_image_layer_container", 0, 2400)))).assertStays("a friend's snap")
+        walk.open(snapchat(*snapchatChat, row("opera_viewer", 0, 2400, row("base_image_layer_container", 0, 2400)))).assertStays("a friend's snap")
     }
 
     @Test fun `Snapchat, the Spotlight tab leads to the chats by the app's own button`() {
