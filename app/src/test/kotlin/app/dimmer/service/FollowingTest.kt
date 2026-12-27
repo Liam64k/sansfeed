@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
+import app.dimmer.core.model.Section.INSTAGRAM_STORIES
 import app.dimmer.core.model.Section.INSTAGRAM_SUGGESTED
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
@@ -18,6 +19,12 @@ class FollowingTest {
     private val untitled = SUGGESTED.copy(escape = Escape.COVER, tap = null)
     private val menuOpen = SUGGESTED.copy(region = null, tap = FOLLOWING_ROW)
     private val menuBounds = Bounds(300, 190, 780, 500)
+
+    private val SWITCH = listOf(SUGGESTED.region!!, Bounds(260, 100, 820, 200))
+    /** With a stories row that is spared. */
+    private val withStories = titled.copy(region = Bounds(0, 500, 1080, 2200), whole = Bounds(0, 200, 1080, 2200), spares = INSTAGRAM_STORIES)
+    private val belowStories = listOf(withStories.region!!)
+    private val regions: Harness.() -> List<Bounds> = { cover.areas.map { it.region } }
 
     private fun Harness.menu(vararg sections: Detection) {
         phone.sections = sections.toList()
@@ -57,8 +64,139 @@ class FollowingTest {
         h.open(); h.play(10_000)
         assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
         assertEquals("Empty once, until the other feed is there", listOf(setOf(INSTAGRAM_SUGGESTED), emptySet()), h.cover.log)
-        assertEquals("Never above the feed", listOf(SUGGESTED.region!!), underMenu)
+        assertEquals("Down to the tabs, and above the feed only where the menu opens", SWITCH, underMenu)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.last() <= 600)
+    }
+
+    /** As measured on a phone: nothing has the focus for up to 780 ms, then the menu can be nameless, then it is listed alone. */
+    private fun Harness.slowly(gap: Long, vararg steps: () -> Unit) { steps.forEach { it(); play(gap) } }
+    private fun popup(focused: Boolean = true) = app(INSTAGRAM, menuBounds, layer = 2, focused = focused, id = 77)
+    private val nameless get() = popup(focused = false).copy(packageName = null, unnamed = true)
+    private val behind get() = app(INSTAGRAM, focused = false)
+
+    @Test fun `nothing is seen while Android doesn't know the menu's window yet, or nothing has the focus`() {
+        for (gap in listOf(20L, 100, 390)) for (byUser in listOf(false, true)) {
+            val h = instagram()
+            val steps = mutableListOf<Long>()
+            fun open() = h.slowly(gap,
+                { h.windows(behind) }, { h.windows(nameless) }, {
+                    h.phone.sections = listOf(menuOpen); h.phone.windowClass = null; h.windows(popup())
+                })
+            var next: (() -> Unit)? = null
+            h.phone.onTap = { next = if (it == MENU) ({ open() }) else ({
+                h.slowly(gap, { h.windows(popup(focused = false)) }, { h.main() })
+            }) }
+            if (byUser) h.phone.onTap = {}
+            h.open()
+            if (byUser) {
+                h.play(15_000); h.cover.log.clear()
+                open(); h.pass(60_000); h.main(titled); h.play(3_000)
+                assertEquals("every $gap ms", emptyList<Any>(), h.cover.log)
+                continue
+            }
+            repeat(100) { h.play(50); next?.let { act -> next = null; act() }; steps += h.now() }
+            assertEquals("every $gap ms", listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
+            assertEquals("every $gap ms", listOf(setOf(INSTAGRAM_SUGGESTED), emptySet()), h.cover.log)
+        }
+    }
+
+    @Test fun `a menu that is closed and opened again at once leaves no gap`() {
+        val h = instagram()
+        h.phone.onTap = {}
+        h.open(); h.play(15_000); h.cover.log.clear()
+        for (id in 77..80) {
+            h.windows(behind); h.play(150)
+            h.phone.sections = listOf(menuOpen); h.phone.windowClass = null
+            h.windows(popup().copy(id = id)); h.play(150)
+            h.main(titled); h.play(20)
+        }
+        h.play(3_000)
+        assertEquals(emptyList<Any>(), h.cover.log)
+    }
+
+    private fun withStories(opens: () -> Detection?) = instagram().apply {
+        phone.sections = listOf(withStories)
+        phone.onTap = { if (it == MENU) menu(menuOpen) else main(*listOfNotNull(opens()).toTypedArray()) }
+        phone.onBack = { main(withStories) }
+    }
+
+    @Test fun `the stories are empty only during the switch, and come back when it fails`() {
+        val h = withStories { withStories }
+        val seen = mutableListOf<List<Bounds>>()
+        val tap = h.phone.onTap
+        h.phone.onTap = { tap(it); seen += h.regions() }
+        h.open(); h.play(4_100)
+        assertTrue("$seen", seen.isNotEmpty() && seen.first() == SWITCH)
+        repeat(100) { h.play(50); assertEquals("After ${h.now()} ms", belowStories, h.regions()) }
+        assertTrue("${h.phone.tapsTried}", h.phone.tapsTried.size <= 3)
+    }
+
+    @Test fun `a menu that never comes gives the stories back`() {
+        val h = withStories { withStories }
+        h.phone.onTap = {}
+        h.open(); h.play(4_500)
+        assertEquals(belowStories, h.regions())
+    }
+
+    @Test fun `back from Following, the stories are never empty`() {
+        val h = withStories { null }
+        h.open(); h.play(5_000)
+        val presses = h.phone.tapsTried.size
+        h.main(withStories)
+        repeat(100) { h.play(50); assertTrue("After ${h.now()} ms: ${h.regions()}", h.regions().all { it.top >= 500 }) }
+        assertEquals(belowStories, h.regions())
+        assertEquals(presses, h.phone.tapsTried.size)
+    }
+
+    @Test fun `a tap of the user ends the switch at once, and nothing is pressed after it`() {
+        for (place in listOf(Bounds(900, 100, 1080, 200), Bounds(0, 200, 200, 480), Bounds(432, 2211, 648, 2337))) tapsDuringSwitch(place)
+    }
+
+    private fun tapsDuringSwitch(place: Bounds) {
+        val h = withStories { null }
+        h.phone.onTap = {}
+        h.open()
+        var waited = 0
+        while (h.phone.tapsTried.isEmpty() && waited++ < 60) h.play(50)
+        h.play(600)
+        assertEquals("Still switching", SWITCH, h.regions())
+        val presses = h.phone.tapsTried.size
+        h.session.onTap(INSTAGRAM) { Tapped(place, isOpen = false) }
+        // Whoever taps a tab leaves the feed, and its row goes with it.
+        val top = if (place.top > 2200) 200 else 500
+        assertTrue("$place: ${h.regions()}", h.regions().all { it.top >= top })
+        h.play(10_000)
+        assertEquals(presses, h.phone.tapsTried.size)
+        assertEquals(belowStories, h.regions())
+    }
+
+    @Test fun `whoever leaves is never held up, although it begins like a menu`() {
+        val next = mapOf(
+            "no app at all" to arrayOf(),
+            "the launcher over the page" to arrayOf(app(LAUNCHER, layer = 3), behind),
+            "another app without a name" to arrayOf(app(CHROME, layer = 3).copy(packageName = null, unnamed = true), behind),
+            "a call" to arrayOf(app(DIALER, layer = 5), behind),
+            "the shade" to arrayOf(shade()),
+            "messages in a large window" to arrayOf(app(INSTAGRAM, layer = 2, id = 77)),
+        )
+        for ((what, windows) in next) {
+            val h = instagram()
+            h.phone.onTap = {}
+            h.open(); h.play(15_000)
+            h.windows(behind); h.pass(270)
+            assertEquals(what, setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
+            h.phone.sections = emptyList()
+            h.windows(*windows); h.pass(0)
+            assertTrue("$what: ${h.cover.areas}", h.cover.areas.isEmpty())
+        }
+    }
+
+    @Test fun `without the focus for long, the page is free`() {
+        val h = instagram()
+        h.phone.onTap = {}
+        h.open(); h.play(15_000)
+        h.windows(behind); h.pass(900)
+        assertTrue("${h.cover.areas}", h.cover.areas.isEmpty())
     }
 
     @Test fun `a tab is pressed under the cover as well`() {

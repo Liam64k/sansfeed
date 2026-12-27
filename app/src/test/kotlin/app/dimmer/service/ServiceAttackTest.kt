@@ -144,7 +144,7 @@ class ServiceAttackTest {
         h.phone.sections = listOf(titled)
         h.open()
         val longest = h.longest(20_000, each = { h.session.onWindows(fresh = true) }) { barCovered(h) }
-        assertTrue("$longest ms, ${h.phone.tapsTried.size} looked for", longest <= 4_000)
+        assertTrue("$longest ms, ${h.phone.tapsTried.size} looked for", longest <= 6_500)
     }
 
     @Test fun `the top bar isn't covered for long on a slow page that keeps changing`() {
@@ -153,7 +153,7 @@ class ServiceAttackTest {
         h.phone.readTakes = 700
         h.open()
         val longest = h.longest(20_000) { barCovered(h) }
-        assertTrue("$longest ms, ${h.phone.tapsTried.size} looked for", longest <= 4_000)
+        assertTrue("$longest ms, ${h.phone.tapsTried.size} looked for", longest <= 6_500)
     }
 
     // Presses

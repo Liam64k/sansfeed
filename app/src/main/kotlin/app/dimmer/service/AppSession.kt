@@ -118,6 +118,7 @@ internal class AppSession(
         var scrollsUntil = 0L
         /** When Dimmer last pressed something in the app, and when the user did. */
         var pressedAt = Long.MIN_VALUE / 2
+        var pressedArea: Bounds? = null
         var tappedAt = 0L
         /** The same for the same page, for the colour of its bars. */
         var pageNumber = 0
@@ -188,7 +189,7 @@ internal class AppSession(
         /** What [apply] went by last. */
         var settings: AppSettings? = null
         /** Since when Android can't say what is in front, or null. */
-        var unclearSince: Long? = if (scene == Scene.Unclear) clock.elapsed() else null
+        var unclearSince: Long? = if (scene is Scene.Unclear) clock.elapsed() else null
         /** Everything that is covered or guarded now. */
         var shown = emptySet<Section>()
         /** The part of [shown] that the user can't see. A guard is invisible itself. */
@@ -254,7 +255,10 @@ internal class AppSession(
      * Covers over the window [page] that stay while [menu] is in front of it, a small one of the app itself or a dialog of Android.
      */
     private class Held(
-        var areas: List<CoverArea>, val page: AppWindow, val menu: AppWindow, val section: Section, var settings: AppSettings?,
+        var areas: List<CoverArea>, val page: AppWindow,
+        /** Null while something opens and Android can't say yet what it is. */
+        val menu: AppWindow?,
+        val section: Section, var settings: AppSettings?,
         /** When the menu was last known to be in front. */
         var seenAt: Long,
         /** Dimmer opened the menu, and it may be partly under the cover. */
@@ -415,8 +419,11 @@ internal class AppSession(
             visit.outdated = true
         }
         requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
-        if (visit.covered.isEmpty()) return
+        val switches = suggested(visit) != null && !visit.following.done
+        if (visit.covered.isEmpty() && !switches) return
         val tapped = pressed()
+        if (switches) leaveToUser(visit, tapped)
+        if (visit.covered.isEmpty()) return
         val wasOpen = tapped?.let { wasOpen(visit, it.area) }
         if (wasOpen == true) return
         // The page that a tab leads to has no free row where this feed has one.
@@ -562,7 +569,7 @@ internal class AppSession(
         }
         // A window without a name yet is mostly the app that opens next.
         if (scene is Scene.Away && scene.front != null) otherFront = scene.front
-        lost = scene == Scene.Unclear && visit == null
+        lost = scene is Scene.Unclear && visit == null
         updateListening()
     }
 
@@ -645,13 +652,14 @@ internal class AppSession(
 
     private fun update(visit: Visit, scene: Scene) {
         val before = visit.scene
-        visit.held?.seenAt = clock.elapsed()
+        if (!isUnsure(visit, scene)) visit.held?.seenAt = clock.elapsed()
         if (before == scene && visit.ringing == phone.ringing()) return
         if (scene.isInFront()) visit.leaving = null else if (before.isInFront()) visit.leaving = leftBehind(visit)
         visit.scene = scene
         visit.tapStands = false
-        visit.unclearSince = if (scene == Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
+        visit.unclearSince = if (scene is Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
         if (before.window() != scene.window()) moved(visit)
+        holdThroughDoubt(visit, before, scene)
         // The edges of a window move while it opens. Only another window is another page.
         if (before.window()?.id != scene.window()?.id) {
             visit.read = null
@@ -1498,15 +1506,17 @@ internal class AppSession(
         is Action.Tap -> when {
             // A menu that the user opened.
             action.target.step == TapStep.IN_MENU && !inOwnMenu(visit) -> Wanted.Nothing
-            mayTap(visit, action) -> Wanted.Tap(action.section, action.target, areaOf(action))
+            mayTap(visit, action) -> Wanted.Tap(action.section, action.target, switchArea(visit, action) ?: areaOf(action))
             action.target.step == TapStep.IN_MENU -> Wanted.CloseMenu
+            // Pressed, and the menu is on its way.
+            visit.menu != null && switchArea(visit, action) != null -> Wanted.Cover(switchArea(visit, action)!!)
             else -> Wanted.Cover(areaOf(action))
         }
     }
 
     /** While a menu is on its way, another press would close it again. */
     private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section] != null &&
-        visit.following.mayPress(tap.target.step) && (tap.target.step != TapStep.OPENS_MENU || visit.menu == null)
+        visit.following.mayPress(tap.target.step, clock.elapsed()) && (tap.target.step != TapStep.OPENS_MENU || visit.menu == null)
 
     private fun inOwnMenu(visit: Visit): Boolean = visit.menu?.window.let { it != null && it == (visit.scene as? Scene.Here)?.window?.id }
 
@@ -1762,17 +1772,81 @@ internal class AppSession(
         }
     }
 
+    /**
+     * Before a menu comes, nothing has the focus, and then it can be listed without a name. Leaving the app begins the
+     * same way, but no app, another one or a large window follows, and none of those is this.
+     */
+    private fun isUnsure(visit: Visit, scene: Scene): Boolean = when (scene) {
+        is Scene.Here -> scene.noFocus
+        is Scene.Unclear -> visit.held.let { it != null && scene.opening != null && isMenuSized(scene.opening, it.page) }
+        else -> false
+    }
+
+    private fun isMenuSized(menu: Bounds, page: AppWindow): Boolean =
+        menu.height <= page.bounds.height / 2 && menu.within(page.bounds) == menu
+
+    /**
+     * While Dimmer goes through a menu, the page is empty from the top bar down to the tabs, with the title above it,
+     * because that is where the menu opens. The page is about to go, and what is spared of it comes back if it stays.
+     */
+    private fun switchArea(visit: Visit, tap: Action.Tap): List<CoverArea>? {
+        val scene = visit.scene as? Scene.Here ?: return null
+        if (tap.target.step != TapStep.OPENS_MENU || !scene.focused || scene.keyboard != null) return null
+        val feed = tap.fallback ?: return null
+        val page = visit.sections[tap.section]?.detection?.whole ?: feed
+        if (!visit.following.isSwitching(clock.elapsed())) return null
+        val title = tap.target.bounds
+        // The menu is as wide as this in Instagram, and the title can be less than that or reach to the buttons beside it.
+        val half = maxOf(title.width / 2, scene.window.bounds.width * MENU_HALF_PERCENT / 100)
+        val middle = (title.left + title.right) / 2
+        val above = Bounds(middle - half, title.top, middle + half, page.top)
+        return areaOf(tap.copy(fallback = page.copy(bottom = feed.bottom))) +
+            areaOf(tap.section, above.within(scene.window.bounds))
+    }
+
+    /** They do something themselves, so nothing is pressed any more. */
+    private fun leaveToUser(visit: Visit, tapped: Tapped?) {
+        // A slow app reports Dimmer's own press late.
+        val isOwn = clock.elapsed() < visit.pressedAt + OWN_TAP_LATEST_MILLIS && (tapped == null || visit.pressedArea?.within(tapped.area)?.isEmpty == false)
+        if (isOwn || visit.following.done || suggested(visit)?.let { visit.settings?.blocks(it) } != true) return
+        visit.following.giveUp()
+        // The stories are back at once, also while the menu is still closing.
+        visit.held?.takeIf { it.isOwn }?.let { it.areas = areaOf(it.section, visit.sections[it.section]?.region) }
+        apply(visit)
+    }
+
+    private fun isSwitching(visit: Visit): Boolean = visit.menu != null || visit.pressing
+
+    /** An empty page stays empty until Android can say what opens over it, or for a moment. */
+    private fun holdThroughDoubt(visit: Visit, before: Scene, scene: Scene) {
+        // Also when one menu has just closed and the next one opens.
+        val waiting = visit.held?.takeIf { it.menu == null || it.closedAt != null }
+        val page = (before as? Scene.Here)?.takeIf { it.standing == Standing.IN_FRONT }?.window
+        val opens = scene is Scene.Here && scene.noFocus || scene is Scene.Unclear && scene.opening != null && page != null && isMenuSized(scene.opening, page)
+        if (waiting != null && isUnsure(visit, scene)) return
+        if (waiting == null && opens) {
+            val section = suggested(visit)?.takeIf { it in visit.covered } ?: visit.covered.firstOrNull() ?: return
+            if (visit.held == null && page != null) visit.held = Held(visit.areas, page, null, section, settingsNow(visit), clock.elapsed(), isOwn = false)
+        } else if (waiting != null && scene.window()?.id != waiting.page.id) {
+            visit.held = null
+            holdOver(visit, waiting.page, waiting.areas, waiting.section, scene)
+        }
+    }
+
     /** A small menu or dialog opens over an empty page, which stays empty around it, or over it when it is Dimmer's own menu. */
     private fun holdUnderMenu(visit: Visit, before: Scene, scene: Scene) {
         val page = before.window() ?: return
+        val section = suggested(visit)?.takeIf { it in visit.covered } ?: visit.covered.firstOrNull() ?: return
+        if (visit.held == null && !isUnsure(visit, scene)) holdOver(visit, page, visit.areas, section, scene)
+    }
+
+    private fun holdOver(visit: Visit, page: AppWindow, whole: List<CoverArea>, section: Section, scene: Scene) {
         val dialog = (scene as? Scene.Behind)?.dialog
         val menu = dialog ?: scene.window() ?: return
-        val suggested = suggested(visit)?.takeIf { it in visit.covered }
-        val section = suggested ?: visit.covered.firstOrNull() ?: return
-        if (visit.held != null || dialog == null && menu.packageName != page.packageName) return
-        if (menu.bounds.height > page.bounds.height / 2 || menu.bounds.within(page.bounds) != menu.bounds) return
-        val isOwn = suggested != null && dialog == null && (visit.menu != null || visit.pressing)
-        val areas = if (isOwn) visit.areas else visit.areas.flatMap { it.around(menu.bounds) }
+        if (dialog == null && menu.packageName != page.packageName) return
+        if (!isMenuSized(menu.bounds, page)) return
+        val isOwn = section.kind == SectionKind.SUGGESTED && dialog == null && isSwitching(visit)
+        val areas = if (isOwn) whole else whole.flatMap { it.around(menu.bounds) }
         if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), isOwn)
     }
 
@@ -1783,6 +1857,11 @@ internal class AppSession(
         val dialog = (visit.scene as? Scene.Behind)?.dialog
         val now = clock.elapsed()
         val settings = settingsNow(visit)
+        if (isUnsure(visit, visit.scene)) {
+            if (now < heldUntil(visit, held) && !visit.ringing && settings?.blocks(held.section) == true) return true
+            visit.held = null
+            return false
+        }
         val inFront = dialog != null || scene != null && scene.standing == Standing.IN_FRONT && scene.keyboard == null
         val stands = inFront && !visit.ringing &&
             settings?.blocks(held.section) == true
@@ -1791,8 +1870,8 @@ internal class AppSession(
             held.areas = held.areas.filter { it.section == held.section }
         }
         val window = dialog ?: scene?.window
-        if (stands && window?.id == held.menu.id && window.bounds == held.menu.bounds && held.closedAt == null) {
-            if (now < minOf(held.seenAt + MENU_HELD_MILLIS, held.ends)) return true
+        if (stands && held.menu != null && window?.id == held.menu.id && window.bounds == held.menu.bounds && held.closedAt == null) {
+            if (now < heldUntil(visit, held)) return true
         } else if (stands && window?.id == held.page.id && window.bounds == held.page.bounds) {
             val closedAt = held.closedAt ?: now.also { held.closedAt = it }
             val read = visit.read
@@ -1804,12 +1883,18 @@ internal class AppSession(
         return false
     }
 
+    private fun heldUntil(visit: Visit, held: Held): Long = when {
+        isUnsure(visit, visit.scene) -> held.seenAt + if (isSwitching(visit)) MENU_COMES_MILLIS else DOUBT_LASTS_MILLIS
+        held.closedAt != null -> held.closedAt!! + COVER_LASTS_MILLIS
+        else -> minOf(held.seenAt + MENU_HELD_MILLIS, held.ends)
+    }
+
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
         val scene = visit.scene as? Scene.Here
         // A tap beside the user's menu closes it. Dimmer's own is under the cover, where nothing may be pressed unseen.
-        val menuTakesTouches = scene != null && scene.focused && scene.window.id == held.menu.id && !held.isOwn
+        val menuTakesTouches = scene != null && scene.focused && scene.window.id == held.menu?.id && !held.isOwn
         overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber, menuTakesTouches))
         return true
     }
@@ -1897,17 +1982,22 @@ internal class AppSession(
         visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
     }
 
-    private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
-        TapStep.ONLY -> visit.following.pressed(TapStep.ONLY)
+    private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) {
+        visit.pressedArea = tap.target.bounds
+        countPress(visit, tap, windowId)
+    }
+
+    private fun countPress(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
+        TapStep.ONLY -> visit.following.pressed(TapStep.ONLY, clock.elapsed())
         TapStep.OPENS_MENU -> {
-            visit.following.pressed(TapStep.OPENS_MENU)
+            visit.following.pressed(TapStep.OPENS_MENU, clock.elapsed())
             visit.menu = OwnMenu(clock.elapsed(), windowId, visit.page)
             // It can have opened during the press.
             followMenuWindow(visit, visit.scene)
         }
         TapStep.IN_MENU -> {
             // The menu is Dimmer's until it is gone, or it would stay open if this did nothing.
-            visit.following.pressed(TapStep.IN_MENU)
+            visit.following.pressed(TapStep.IN_MENU, clock.elapsed())
         }
     }
 
@@ -2065,11 +2155,12 @@ internal class AppSession(
             Schedules.nextChange(settings?.schedules.orEmpty(), visit.decidedAt)?.let { Duration.between(clock.now(), it).toMillis() + 1 },
             visit.unclearSince?.let { it + UNCLEAR_LASTS_MILLIS - now }?.takeIf { it > 0 },
             visit.shown.mapNotNull { visit.sections[it] }.minOfOrNull { coverEnds(visit, it) - now },
-            visit.held?.let { (it.closedAt?.plus(COVER_LASTS_MILLIS) ?: minOf(it.seenAt + MENU_HELD_MILLIS, it.ends)) - now },
+            visit.held?.let { heldUntil(visit, it) - now },
+            visit.following.switchEndsIn(now)?.takeIf { it > 0 },
             // On a still page nothing else would end the time counted for a section that is gone.
             usage.section?.let { visit.sections[it]?.overAt }?.let { it - now }?.takeIf { it > 0 },
             UNSURE_CHECK_MILLIS.takeIf { grey && visit.read?.complete == false },
-        ).min().coerceAtLeast(if (visit.shown.isEmpty()) SHORTEST_IDLE_WAKE_MILLIS else SHORTEST_WAKE_MILLIS)
+        ).min().coerceAtLeast(if (visit.shown.isEmpty() && visit.held == null) SHORTEST_IDLE_WAKE_MILLIS else SHORTEST_WAKE_MILLIS)
         visit.wake?.cancel()
         visit.wake = visit.scope.launch {
             delay(wait)
@@ -2119,6 +2210,8 @@ internal class AppSession(
         const val MENU_OPENS_MILLIS = 5_000L
         /** When the page is still there without a menu after this, none is coming. */
         const val MENU_COMES_MILLIS = 1_500L
+        /** What is empty stays so this long while Android can't say what opens over it. */
+        const val DOUBT_LASTS_MILLIS = 800L
         /** What is empty under a menu stays empty this long after the menu was last known to be there. */
         const val MENU_HELD_MILLIS = 2_000L
         /** Without a title for this long, it isn't just the app still drawing it. */
@@ -2163,6 +2256,8 @@ internal class AppSession(
         /** Most apps show the next page by then. */
         const val TAP_TAKES_MILLIS = 250L
         const val OWN_TAP_MILLIS = 500L
+        const val MENU_HALF_PERCENT = 26
+        const val OWN_TAP_LATEST_MILLIS = 3_000L
         const val AFTER_TAP_MILLIS = 2_000L
         /** Reading afresh may take up about a tenth of the time. */
         const val FRESH_REST = 10
