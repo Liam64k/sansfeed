@@ -17,7 +17,7 @@
       ],
       "links": { "action_bar_title_view": "menu", "media_group": "reel" }
     },
-    "menu": { "capture": "Hush/logo_menu_two_entries", "screen": [1080, 2412], "popup": true, "links": { "context_menu_options_list#0": "following", "context_menu_options_list#1": "favorites" } },
+    "menu": { "capture": "Hush/logo_menu_two_entries", "screen": [1080, 2412], "popup": true, "labels": [[277, 240, "Following"], [277, 408, "Favorites"]], "links": { "context_menu_options_list#0": "following", "context_menu_options_list#1": "favorites" } },
     "following": { "capture": "Hush/following_feed", "once": ["gap_binder_group"], "links": { "media_group": "reel" } },
     "favorites": { "capture": "Hush/favorites_feed" },
     "reels": { "capture": "screenlimit/reels_tab", "tab": true, "dark": true, "plays": true },
