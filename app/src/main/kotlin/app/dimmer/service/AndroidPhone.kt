@@ -65,6 +65,12 @@ internal class AndroidPhone(
         if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
     }
 
+    /** Null when what was pressed is gone already. */
+    fun tapped(event: AccessibilityEvent): Tapped? = attempt("Looking at a tab", otherwise = null) {
+        val pressed = event.source ?: return@attempt null
+        Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
+    }
+
     override fun forgetScreen(packageName: String) {
         kept = null
         screen.forget(packageName)
@@ -231,7 +237,8 @@ internal class AndroidPhone(
         /** Only for Android 12 and older. */
         private const val FORGET_EVERY_MILLIS = 500L
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
+        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_VIEW_CLICKED
     }
 }
 

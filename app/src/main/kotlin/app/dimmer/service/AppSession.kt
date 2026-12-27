@@ -100,6 +100,9 @@ internal class AppSession(
         var stirredAt = 0L
         /** When the changes began after a short pause, as they do when a tab is pressed. */
         var movedAt = 0L
+        /** When Dimmer last pressed something in the app, and when the user did. */
+        var pressedAt = Long.MIN_VALUE / 2
+        var tappedAt = 0L
         /** The same for the same page, for the colour of its bars. */
         var pageNumber = 0
         /** Counts the windows, pages and keyboards that opened. */
@@ -307,6 +310,36 @@ internal class AppSession(
         requestRead(visit)
     }
 
+    /**
+     * The user pressed something in [packageName], so another page may open, which Android's copy can miss. A cover
+     * takes no touches, so it was beside it, mostly a tab. One read is then enough to end the cover. A slow one would
+     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] is open already.
+     */
+    fun onTap(packageName: String?, pressed: () -> Tapped?) {
+        val visit = visit ?: return
+        val now = clock.elapsed()
+        // Dimmer's own presses are reported as well.
+        if (stopped || packageName != visit.packageName || visit.pressing || now < visit.pressedAt + OWN_TAP_MILLIS || !needsScreenSoon(visit)) return
+        visit.tappedAt = now
+        // What it has read so far is the page before.
+        if (visit.reading && now - visit.readingSince >= QUICK_READ_MILLIS) {
+            visit.overtaken = true
+            visit.outdated = true
+        }
+        requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
+        if (visit.covered.isEmpty()) return
+        if (visit.freshTook > NORMAL_READ_MILLIS && pressed()?.isOpen != true) visit.scope.launch {
+            // Not before the page has gone, which would show what is covered.
+            delay(TAP_TAKES_MILLIS)
+            if (visit.tappedAt != now) return@launch
+            visit.read = null
+            visit.shown -= visit.covered
+            visit.covered = emptySet()
+            visit.unproven.clear()
+            apply(visit)
+        }
+    }
+
     private fun moved(visit: Visit) {
         if (visit.still) visit.stillUntil = clock.elapsed()
         visit.stillReads = 0
@@ -449,6 +482,7 @@ internal class AppSession(
         visit.confirming?.let { return it }
         if (visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
         if (now < visit.settledAt + FRESH_AFTER_BACK_MILLIS) return true
+        if (visit.tappedAt > 0 && now >= visit.tappedAt + TAP_TAKES_MILLIS && visit.freshAt < visit.tappedAt + TAP_TAKES_MILLIS) return true
         // An empty area must not stay because Android still remembers what was under it.
         val hides = visit.covered.isNotEmpty() && visit.freshTook <= QUICK_READ_MILLIS
         if (hides && visit.movedAt >= visit.freshAt) return true
@@ -702,6 +736,8 @@ internal class AppSession(
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
         val pages = visit.sections[section]?.pages.orEmpty()
         if (read.detections.any { it.section.kind == SectionKind.PAGE && it.section !in pages }) return true
+        val afterTap = read.startedAt >= visit.tappedAt && read.startedAt - visit.tappedAt < AFTER_TAP_MILLIS
+        if (afterTap && read.fresh && !isSamePage(visit, read, section)) return true
         val before = visit.readBefore ?: return false
         if (!before.lacks(section)) return false
         // The page has come to rest without it.
@@ -1473,6 +1509,7 @@ internal class AppSession(
 
     /** What the app reported during the press is only read after [then], which may first ask whether the press worked. */
     private fun pressEnded(visit: Visit, then: () -> Unit) {
+        visit.pressedAt = clock.elapsed()
         then()
         visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
     }
@@ -1715,6 +1752,10 @@ internal class AppSession(
         const val FRESH_EVERY_MILLIS = 5_000L
         const val FRESH_EVERY_COVERED_MILLIS = 1_500L
         const val PAUSE_MILLIS = 500L
+        /** Most apps show the next page by then. */
+        const val TAP_TAKES_MILLIS = 250L
+        const val OWN_TAP_MILLIS = 500L
+        const val AFTER_TAP_MILLIS = 2_000L
         /** Reading afresh may take up about a tenth of the time. */
         const val FRESH_REST = 10
         const val LONGEST_FRESH_REST_MILLIS = 30_000L

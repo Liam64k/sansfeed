@@ -102,6 +102,7 @@ class DimmerAccessibilityService : AccessibilityService() {
                 running.phone.onWindowEvent(event.windowId, packageName, event.className?.toString())
                 running.session.onWindows(fresh = true)
             }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> running.session.onTap(packageName) { running.phone.tapped(event) }
             else -> running.session.onContent(packageName)
         }
     }
