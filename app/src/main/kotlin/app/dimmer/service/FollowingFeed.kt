@@ -18,6 +18,9 @@ internal class FollowingFeed {
     private var presses = 0
     private var rows = 0
     private var misses = 0
+    /** The app was just opened, so another window is another start of it. Turning the phone gives one as well. */
+    private var arriving = true
+    private var wasBlocked = false
     /** Something was pressed that leads to the other feed. */
     private var led = false
     private var absences = 0
@@ -36,6 +39,7 @@ internal class FollowingFeed {
     fun opened(at: Long) {
         if (leftAt.let { it != null && at - it >= AWAY_MILLIS }) renew()
         leftAt = null
+        arriving = true
     }
 
     fun left(at: Long) { leftAt = at }
@@ -48,6 +52,14 @@ internal class FollowingFeed {
         led = false
         absences = 0
         done = false
+        // What was seen then is no proof now.
+        isFollowed = false
+    }
+
+    /** Blocking the suggested feed again leads to the other one again. */
+    fun blocked(now: Boolean) {
+        if (now && !wasBlocked) renew()
+        wasBlocked = now
     }
 
     /** A read of the app's window [windowId]. [found] is the suggested feed in it, and [onHome] the page that has either feed. */
@@ -63,31 +75,35 @@ internal class FollowingFeed {
     }
 
     private fun movedTo(windowId: Int) {
+        val opened = arriving
+        arriving = false
         if (window == windowId) return
-        if (window != null) renew()
+        if (window != null && opened) renew()
         isFollowed = false
         window = windowId
     }
 
     fun mayPress(step: TapStep): Boolean = !done && misses < MOST_MISSES && when (step) {
-        TapStep.ONLY, TapStep.OPENS_MENU -> presses < MOST_PRESSES
-        TapStep.IN_MENU -> rows < MOST_PRESSES
+        TapStep.ONLY -> presses < MOST_PRESSES
+        // Another menu would be one more than the user should notice.
+        TapStep.OPENS_MENU -> presses < MOST_PRESSES && rows == 0
+        TapStep.IN_MENU -> presses + rows <= MOST_PRESSES
     }
 
     fun pressed(step: TapStep) {
-        if (step == TapStep.IN_MENU) rows++ else { presses++; rows = 0 }
+        if (step == TapStep.IN_MENU) rows++ else presses++
         if (step != TapStep.OPENS_MENU) led = true
         absences = 0
     }
 
-    /** What should be pressed wasn't there any more, or the app wouldn't take it. */
-    fun missed() { misses++ }
+    /** [surely] it wasn't there any more or the app wouldn't take it. Else something came between. */
+    fun missed(surely: Boolean = true) { misses += if (surely) 2 else 1 }
 
     fun giveUp() { done = true }
 
     companion object {
         const val MOST_PRESSES = 2
-        const val MOST_MISSES = 3
+        const val MOST_MISSES = 6
         private const val SURELY_AWAY = 2
         /** Whoever returns later than this opens the app anew. */
         const val AWAY_MILLIS = 30_000L

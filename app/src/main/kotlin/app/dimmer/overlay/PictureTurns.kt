@@ -26,6 +26,9 @@ internal class PictureTurns {
         recheckAfter = RECHECK_MILLIS
     }
 
+    /** Until the first few pictures all came to nothing. */
+    val areFirst: Boolean get() = triesLeft > SLOW_TRIES
+
     /** What was hidden before shows until the next picture, so that one can't wait. It may be too early, so the check follows soon. */
     fun pageChanged() {
         recheckAfter = RECHECK_MILLIS

@@ -156,6 +156,7 @@ class WindowCoverOverlay(
                 page = if (pages.isEmpty()) emptyList() else barsOf(window),
                 shades = listOf(usualBackground(over.app, dark = false), usualBackground(over.app, dark = true)),
                 buttons = buttons.associate { it.section to it.region },
+                known = buttons.mapNotNull { button -> colours.knownBar(at, button.section, button.region.height)?.let { button.section to it } }.toMap(),
                 covers = (covers + leaving + listOfNotNull(aroundBar)).filter { it.area.isBlank }.map { it.occupied },
             ),
             now = SystemClock::elapsedRealtime,
