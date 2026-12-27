@@ -1677,6 +1677,42 @@
           ]
         },
         {
+          "section": "snapchat_discover_tiles",
+          "proven": false,
+          "evidence": [
+            "one list on the Stories page: a heading, one row with the stories of friends, then a heading, a row of public stories and the large tiles: terminal-launcher captures of 14.31.0.56, the only ones of this page",
+            "friend_card_frame is around each friend in that row: the same captures. Lists of chats had it in 2024 as well, so it doesn't name the page",
+            "that the row of public stories holds none of friends: its place under the second heading, an assumption"
+          ],
+          "rules": [
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                { "ids": ["ngs_community_icon_container"] }
+              ],
+              "unless": [
+                { "ids": ["opera_viewer", "base_image_layer_container", "base_video_layer_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                { "ids": ["spotlight_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                { "className": "android.widget.EditText" },
+                {"ids": ["chat_message_list", "chat_input_text_field"]}
+              ],
+              "region": {
+                "of": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                "above": [{"ids": ["ngs_community_icon_container"]}],
+                "spares": {
+                  "section": "snapchat_stories",
+                  "row": {
+                    "parent": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["df_large_story"]}] },
+                    "minWidth": 0.9, "maxHeight": 0.35, "has": [{"ids": ["friend_card_frame"]}]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
           "section": "snapchat_map",
           "proven": false,
           "evidence": ["map_screen_features, map_layer_selector and map_search_bar: autoSChat captures from July 2024, nothing newer"],

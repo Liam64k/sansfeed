@@ -16,7 +16,9 @@ enum class SocialApp(val displayName: String, val packages: List<String>) {
     @SerialName("threads") THREADS("Threads", listOf("com.instagram.barcelona")),
     @SerialName("pinterest") PINTEREST("Pinterest", listOf("com.pinterest"));
 
-    val sections: List<Section> get() = Section.entries.filter { it.app == this }
+    /** What the user can choose. */
+    val sections: List<Section> get() = allSections.filter { it.partOf == null }
+    val allSections: List<Section> get() = Section.entries.filter { it.app == this }
 
     companion object {
         private val byPackage = entries.flatMap { app -> app.packages.map { it to app } }.toMap()
@@ -43,6 +45,8 @@ enum class Section(
     val kind: SectionKind = SectionKind.PAGE,
     /** The page this button opens, if Dimmer can recognise that page. While the page is blocked the button does nothing. */
     val opens: Section? = null,
+    /** Another place with the same content as this section. It is blocked together with it and never offered on its own. */
+    val partOf: Section? = null,
 ) {
     @SerialName("instagram_feed") INSTAGRAM_FEED(SocialApp.INSTAGRAM, "Home feed"),
     @SerialName("instagram_suggested") INSTAGRAM_SUGGESTED(SocialApp.INSTAGRAM, "Suggested feed", kind = SectionKind.SUGGESTED),
@@ -66,6 +70,7 @@ enum class Section(
     SNAPCHAT_SPOTLIGHT_BUTTON(SocialApp.SNAPCHAT, "Spotlight button", kind = SectionKind.BUTTON, opens = SNAPCHAT_SPOTLIGHT),
     @SerialName("snapchat_stories") SNAPCHAT_STORIES(SocialApp.SNAPCHAT, "Stories"),
     @SerialName("snapchat_discover") SNAPCHAT_DISCOVER(SocialApp.SNAPCHAT, "Discover"),
+    @SerialName("snapchat_discover_tiles") SNAPCHAT_DISCOVER_TILES(SocialApp.SNAPCHAT, "Discover", partOf = SNAPCHAT_DISCOVER),
     @SerialName("snapchat_map") SNAPCHAT_MAP(SocialApp.SNAPCHAT, "Map"),
     @SerialName("snapchat_map_button") SNAPCHAT_MAP_BUTTON(SocialApp.SNAPCHAT, "Map button", kind = SectionKind.BUTTON, opens = SNAPCHAT_MAP),
     @SerialName("x_home") X_HOME(SocialApp.X, "Home feed"),
