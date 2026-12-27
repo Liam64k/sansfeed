@@ -167,7 +167,7 @@ internal class AppSession(
         /** Buttons that have to stay hidden or guarded whatever happens on the page. */
         var buttons = emptyList<CoverArea>()
         /** What was [shown] on windows that are out of sight for a moment. It returns with them. */
-        val putAway = mutableMapOf<AppWindow, Set<Section>>()
+        val putAway = mutableMapOf<Int, Set<Section>>()
         /** Shown again before the page has been read, and since when. The first read that lacks them takes them away. */
         val unproven = mutableMapOf<Section, Long>()
         /** The landmarks of pages without the section. */
@@ -383,8 +383,9 @@ internal class AppSession(
         visit.scene = scene
         visit.tapStands = false
         visit.unclearSince = if (scene == Scene.Unclear) visit.unclearSince ?: clock.elapsed() else null
-        if ((before as? Scene.Here)?.window != (scene as? Scene.Here)?.window) {
-            moved(visit)
+        if (before.window() != scene.window()) moved(visit)
+        // The edges of a window move while it opens. Only another window is another page.
+        if (before.window()?.id != scene.window()?.id) {
             visit.read = null
             visit.outdated = true
             followMenuWindow(visit, scene)
@@ -582,8 +583,8 @@ internal class AppSession(
             visit.freshAt = freshBefore
             return requestRead(visit, atOnce = true)
         }
-        // If the window moved or the phone was turned meanwhile, another read has already been asked for.
-        if ((visit.scene as? Scene.Here)?.window == here.window && visit.turn == turn && needsScreen(visit)) {
+        // If another window came or the phone was turned meanwhile, another read has already been asked for.
+        if (visit.scene.window()?.id == here.window.id && visit.turn == turn && needsScreen(visit)) {
             accept(visit, read, here.window.id)
         }
         if (again != null) requestRead(visit, again)
@@ -961,14 +962,14 @@ internal class AppSession(
     /** The window of [scene] is out of sight or makes way for something, but the page in it will mostly still be there. */
     private fun putAwayCover(visit: Visit, scene: Scene) {
         val window = scene.window()
-        if (window != null && visit.shown.isNotEmpty()) visit.putAway[window] = visit.shown
+        if (window != null && visit.shown.isNotEmpty()) visit.putAway[window.id] = visit.shown
         hideCover(visit)
     }
 
     /** Reading takes a moment in which the user would see what was hidden. The read that follows [check]s it. */
     private fun bringBackCover(visit: Visit, scene: Scene) {
         if (scene !is Scene.Here || scene.standing == Standing.UNDER_SYSTEM) return
-        visit.putAway.remove(scene.window)?.forEach { visit.unproven[it] = clock.elapsed() }
+        visit.putAway.remove(scene.window.id)?.forEach { visit.unproven[it] = clock.elapsed() }
     }
 
     /**
@@ -1020,12 +1021,16 @@ internal class AppSession(
         return before.page == visit.page && before.detections.any { it.section == section }
     }
 
-    /** One slow read is enough for what was covered in this window before. The next one [check]s it. */
+    /**
+     * One slow read is enough for what was covered in this window before. Otherwise two in a row are, because some
+     * windows are reported as new all the time, and a slow read never sees the end of that. The next one [check]s it.
+     */
     private fun mayReturn(visit: Visit, stay: SectionVisit, scene: Scene.Here): Boolean {
         val read = visit.read ?: return false
         val section = stay.detection.section
-        return scene.window.id to section in visit.known && read.page == visit.page &&
-            read.detections.any { it.section == section } && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
+        fun Read?.found() = this != null && detections.any { it.section == section }
+        val known = scene.window.id to section in visit.known && read.page == visit.page
+        return (known || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
     }
 
     private fun Read?.lacks(section: Section): Boolean =
