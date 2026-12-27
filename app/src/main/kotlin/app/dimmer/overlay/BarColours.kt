@@ -12,14 +12,7 @@ import kotlin.math.abs
  * Only looks close to both ends of the button: its icon is in the middle, and its neighbour's too.
  */
 internal fun barBeside(button: Bounds, window: Bounds, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): List<Int>? {
-    if (button.isEmpty || button.within(window) != button) return null
-    val reach = button.width / REACH
-    val columns = listOf(button.left - reach until button.left + reach, button.right - reach until button.right + reach)
-        .flatMap { it step 2 }.filter { it in window.left until window.right }
-    val rows = (button.top until button.bottom).map { y ->
-        val inTheWay = covers.filter { y in it.top until it.bottom }
-        rowColour(columns.filter { x -> inTheWay.none { x in it.left until it.right } }.map { colourAt(it, y) })
-    }
+    val rows = rowsBeside(button, window, covers, colourAt) ?: return null
     val edge = rows.size / 4
     // What is unclear at the very top or bottom is outside a floating bar.
     val middle = rows.subList(edge, rows.size - edge)
@@ -29,6 +22,36 @@ internal fun barBeside(button: Bounds, window: Bounds, covers: List<Bounds>, col
     val top = rows.subList(0, edge).indexOfLast { it == null } + 1
     val bottom = rows.size - edge + rows.subList(rows.size - edge, rows.size).indexOfFirst { it == null }.let { if (it < 0) edge else it }
     return rows.mapIndexed { i, colour -> if (i in top until bottom) colour!! else Color.TRANSPARENT }
+}
+
+/** The clear colour of each row close to both ends of the button, or null where there is none. */
+private fun rowsBeside(button: Bounds, window: Bounds, covers: List<Bounds>, colourAt: (x: Int, y: Int) -> Int): List<Int?>? {
+    if (button.isEmpty || button.within(window) != button) return null
+    val reach = button.width / REACH
+    val columns = listOf(button.left - reach until button.left + reach, button.right - reach until button.right + reach)
+        .flatMap { it step 2 }.filter { it in window.left until window.right }
+    return (button.top until button.bottom).map { y ->
+        val inTheWay = covers.filter { y in it.top until it.bottom }
+        rowColour(columns.filter { x -> inTheWay.none { x in it.left until it.right } }.map { colourAt(it, y) })
+    }
+}
+
+/**
+ * The rows beside [button] while the app dims its bar behind a menu, or null if that isn't what is seen: every row must be the
+ * [known] one, darker by the same share in every channel.
+ */
+internal fun dimmedBeside(
+    button: Bounds, window: Bounds, covers: List<Bounds>, known: List<Int>, colourAt: (x: Int, y: Int) -> Int,
+): List<Int>? {
+    val rows = rowsBeside(button, window, covers, colourAt) ?: return null
+    val seen = known.zip(rows).filter { (before, _) -> before != Color.TRANSPARENT }
+    if (known.size != rows.size || seen.isEmpty() || seen.any { (_, now) -> now == null }) return null
+    val light = seen.sumOf { (before, _) -> before.channels().sum() }
+    if (light == 0) return null
+    val share = seen.sumOf { (_, now) -> now!!.channels().sum() } / light.toFloat()
+    val even = seen.all { (before, now) -> before.channels().zip(now!!.channels()).all { (a, b) -> abs(a * share - b) <= DIMMED_EVENLY } }
+    if (share !in DIMMED_SHARE || !even || seen.all { (before, now) -> before.isLike(now!!) }) return null
+    return known.zip(rows) { before, now -> if (before == Color.TRANSPARENT) before else now!! }
 }
 
 private fun rowColour(pixels: List<Int>): Int? {
@@ -54,6 +77,9 @@ internal fun pictured(width: Int, height: Int, window: Bounds, screen: Bounds): 
 }
 
 private const val REACH = 8
+private const val DIMMED_EVENLY = 4f
+/** Darker than this, a white bar that turned black would pass for a dimmed one. */
+private val DIMMED_SHARE = 0.2f..0.97f
 private const val MIN_IN_ROW = 8
 private const val CLEAR_IN_ROW = 0.7f
 /** In pixels. A picture can be scaled and rounded. */
