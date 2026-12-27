@@ -12,6 +12,7 @@ import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 
@@ -137,11 +138,14 @@ class WindowCoverOverlay(
     private fun faceOf(area: CoverArea): Face {
         val app = area.section.app
         return when {
-            !area.isBlank -> Face.INVISIBLE
-            area.isButton -> colours.bar(app, dark, area.section, area.region.height)?.let { Face(rows = it) } ?: Face.INVISIBLE
+            !area.isBlank -> pressable(app)
+            area.isButton -> colours.bar(app, dark, area.section, area.region.height)?.let { Face(rows = it) } ?: pressable(app)
             else -> Face(colours.page(app, dark))
         }
     }
+
+    /** Invisible until it is touched. */
+    private fun pressable(app: SocialApp) = Face(press = if (colours.isDark(app, dark)) LIGHT_PRESS else DARK_PRESS)
 
     /** The phone's own setting. Dimmer's resources follow the choice made in Dimmer, so they come second. */
     private fun isDark(): Boolean =
@@ -213,6 +217,10 @@ class WindowCoverOverlay(
         }
     }
 }
+
+/** About a tenth of white or black. */
+private const val LIGHT_PRESS = 0x1AFFFFFF
+private const val DARK_PRESS = 0x14000000
 
 /** Time for a new window to be drawn. */
 private const val SETTLE_MILLIS = 150L

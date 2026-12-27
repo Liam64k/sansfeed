@@ -42,6 +42,8 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun page(app: SocialApp, dark: Boolean): Int = known.page(app, dark)
 
+    internal fun isDark(app: SocialApp, dark: Boolean): Boolean = known.isDark(app, dark)
+
     /** The rows of the bar beside [button], or null while they aren't known. */
     internal fun bar(app: SocialApp, dark: Boolean, button: Section, height: Int): List<Int>? = known.bar(app, dark, button, height)
 
