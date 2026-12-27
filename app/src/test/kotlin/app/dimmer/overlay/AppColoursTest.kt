@@ -43,7 +43,7 @@ class AppColoursTest {
     }
 
     private fun look(): Unit = colours.look(
-        at, Look(1, window, barsOf(window), emptyList(), buttons, emptyList()), { now },
+        at, Look(1, window, barsOf(window), emptyList(), buttons, emptyMap(), emptyList()), { now },
         take = { _, stillWanted, found -> pictures += Asked(stillWanted, found) },
         stillShown = { shown }, learned = { repaints++ }, again = ::look,
     )
@@ -306,5 +306,42 @@ class AppColoursTest {
         look(1500)
         see(null)
         assertEquals(listOf(black, black), bar())
+    }
+
+    @Test fun `a bar that a menu makes darker is matched for as long as that lasts`() {
+        startOnCamera()
+        see(white)
+        val grey = 0xFF999999.toInt()
+        look(1500)
+        pictures.last().found(Found(white, dimmed = mapOf(button to listOf(grey, grey))))
+        assertEquals(listOf(grey, grey), bar())
+        assertEquals("Not stored", listOf(white, white), colours.knownBar(at, button, height = 2))
+        look(2500)
+        see(white)
+        assertEquals(listOf(white, white), bar())
+        look(4000)
+        pictures.last().found(Found(white, dimmed = mapOf(button to listOf(grey, grey))))
+        colours.pageChanged()
+        assertEquals("At once when the menu closes", listOf(white, white), bar())
+    }
+
+    @Test fun `before the first picture the button has the page's shade, but not for good`() {
+        at = Place(SocialApp.YOUTUBE, dark = true, page = 1)
+        val shorts = Section.YOUTUBE_SHORTS_BUTTON
+        buttons = mapOf(shorts to Bounds(270, 1800, 540, 1926))
+        fun bar() = colours.bar(at, shorts, height = 126)
+        colours.coverAppeared(newApp = true)
+        assertEquals("No pictures, no guess", null, bar())
+        answer(true)
+        val guess = List(3) { 0 } + List(123) { 0xFF0F0F0F.toInt() }
+        assertEquals(guess, bar())
+        look(0)
+        pictures.last().found(null)
+        assertEquals("One refusal is nothing", guess, bar())
+        stayStill { Found() }
+        assertEquals("Nothing corrected it", null, bar())
+        at = Place(SocialApp.FACEBOOK, dark = false)
+        colours.coverAppeared(newApp = true)
+        assertEquals("Its bar has a shade of its own", null, bar())
     }
 }
