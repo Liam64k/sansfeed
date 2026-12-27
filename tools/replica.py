@@ -175,6 +175,7 @@ def join(out, title, fault, *parts):
 
 def check(alone, mask, rest, *what):
     """Compares what is left with Dimmer to the colour of the page or bar itself. Prints what is wrong."""
+    from collections import Counter
     from PIL import Image
     alone, mask, rest = (Image.open(path).convert("RGB") for path in (alone, mask, rest))
     a, m, r = alone.load(), mask.load(), rest.load()
@@ -189,9 +190,9 @@ def check(alone, mask, rest, *what):
             continue
         # Between rows and around an icon the app's own colour is seen, also where pictures fill most of the page.
         around = [a[x, y] for x, y in spots] if part == "button" else [a[x, round(alone.height * 0.03)] for x in range(0, alone.width, 3)]
-        own = max(set(around), key=around.count)
+        own = Counter(around).most_common(1)[0][0]
         now = [r[x, y] for x, y in spots]
-        cover = max(set(now), key=now.count)
+        cover = Counter(now).most_common(1)[0][0]
         def apart(one, two):
             return max(abs(p - q) for p, q in zip(one, two))
         if apart(cover, own) > 2:
