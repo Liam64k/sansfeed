@@ -229,9 +229,11 @@ internal class AppSession(
         var areas: List<CoverArea>, val page: AppWindow, val menu: AppWindow, val section: Section, var settings: AppSettings?,
         /** When the menu was last known to be in front. */
         var seenAt: Long,
-        /** Dimmer's own menu may be partly under the cover, so one that stays open must not be held for long. */
-        val ends: Long,
+        /** Dimmer opened the menu, and it may be partly under the cover. */
+        val isOwn: Boolean,
     ) {
+        /** So one that stays open must not be held for long. */
+        val ends = if (isOwn) seenAt + MENU_OPENS_MILLIS else Long.MAX_VALUE
         var closedAt: Long? = null
     }
 
@@ -1494,7 +1496,7 @@ internal class AppSession(
         if (menu.bounds.height > page.bounds.height / 2 || menu.bounds.within(page.bounds) != menu.bounds) return
         val isOwn = suggested != null && dialog == null && (visit.menu != null || visit.pressing)
         val areas = if (isOwn) visit.areas else visit.areas.flatMap { it.around(menu.bounds) }
-        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), if (isOwn) clock.elapsed() + MENU_OPENS_MILLIS else Long.MAX_VALUE)
+        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), isOwn)
     }
 
     /** Only while everything is as it was when the menu opened, and until the page behind it has been read again. Any doubt ends it. */
@@ -1528,7 +1530,10 @@ internal class AppSession(
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
-        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber))
+        val scene = visit.scene as? Scene.Here
+        // A tap beside the user's menu closes it. Dimmer's own is under the cover, where nothing may be pressed unseen.
+        val menuTakesTouches = scene != null && scene.focused && scene.window.id == held.menu.id && !held.isOwn
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber, menuTakesTouches))
         return true
     }
 
