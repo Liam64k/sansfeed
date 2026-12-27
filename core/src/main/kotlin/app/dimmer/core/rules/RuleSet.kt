@@ -136,8 +136,15 @@ internal data class RegionRule(
     val spares: Spared? = null,
     val tiles: NodeMatch? = null,
     val floats: NodeMatch? = null,
+    /** Floats over the area, such as a small player, and stays usable. The area around it is covered on all sides. */
+    val around: List<NodeMatch> = emptyList(),
+    /** The bars that lead out, when that isn't any of those above. Without them the area says that the bars are hidden. */
+    val wayOut: List<NodeMatch> = emptyList(),
 ) {
-    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row, tiles, floats)).forEach { it.validate() }
+    fun validate() {
+        require(around.isEmpty() || floats == null) { "A cover goes around a small player or behind a bar, not both" }
+        (below + above + belowIfShown + aboveIfShown + around + wayOut + of + listOfNotNull(spares?.row, tiles, floats)).forEach { it.validate() }
+    }
 }
 
 /** A [row] at the top of the area, which is covered only below it, unless [section] is blocked too. Nothing may lie above the row that has to be covered. */

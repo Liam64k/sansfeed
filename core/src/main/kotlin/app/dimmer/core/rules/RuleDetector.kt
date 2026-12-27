@@ -43,7 +43,8 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     val grid = region?.copy(bottom = behindBar?.area?.bottom ?: region.bottom)
                     Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = rule.escape == Escape.GO_BACK && entry.fromChat.any(screen::shows),
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
-                        spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar)
+                        spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar,
+                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) })
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -161,9 +162,14 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         return (shown + more).map { it.within(area) }.filterNot { it.isEmpty }
     }
 
+    /** The part of [region] that all elements matching [matches] take up together, or null. */
+    fun floatingIn(region: Bounds, matches: List<NodeMatch>): Bounds? = matches.flatMap { find(it) }.map { it.area }
+        .reduceOrNull { a, b -> Bounds(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+        ?.within(region)?.takeUnless { it.isEmpty }
+
     /** The rule names bars to keep free, and none of them is there. */
     fun barsHidden(rule: RegionRule): Boolean {
-        val bars = rule.below + rule.above + rule.belowIfShown + rule.aboveIfShown
+        val bars = rule.wayOut.ifEmpty { rule.below + rule.above + rule.belowIfShown + rule.aboveIfShown }
         return bars.isNotEmpty() && bars.none { find(it).any() }
     }
 
