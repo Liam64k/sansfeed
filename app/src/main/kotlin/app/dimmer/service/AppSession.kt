@@ -1975,7 +1975,7 @@ internal class AppSession(
      */
     private fun isCheckedByPress(visit: Visit, read: Read, section: Section): Boolean {
         val stay = visit.sections[section] ?: return false
-        val noLink = visit.tappedAt > 0 || !visit.fromApp && otherFront?.let(phone::isLauncher) == true
+        val noLink = visit.tappedAt > 0 || otherFront?.let(phone::isLauncher) == true
         val openedInside = section in visit.seenWithout && !stay.detection.fromChat && noLink &&
             clock.elapsed() - systemChangedAt >= MESSAGE_OPENS_MILLIS
         return openedInside && stay.pageGone == 0 && read.provesAbsence && read.startedAt >= visit.tappedAt &&
