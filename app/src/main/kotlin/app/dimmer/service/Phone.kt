@@ -43,6 +43,9 @@ internal interface Phone {
     fun listen(level: Listening): Boolean
 }
 
+/** What moved, and whether it moved up or down. */
+internal class Scrolled(val area: Bounds, val upOrDown: Boolean)
+
 /** What the user pressed, and whether it is a tab that is shown as the open one. */
 internal class Tapped(val area: Bounds, val isOpen: Boolean)
 
