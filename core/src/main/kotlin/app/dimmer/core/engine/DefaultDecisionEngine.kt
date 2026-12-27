@@ -42,12 +42,12 @@ class DefaultDecisionEngine : DecisionEngine {
         val tap = found.tap
         return when {
             found.escape == Escape.GO_BACK -> Action.Leave(found.section, found.tap, found.region)
-            tap != null -> Action.Tap(found.section, tap, found.region)
+            tap != null -> Action.Tap(found.section, tap, found.region, found.behindBar)
             else -> covers(listOf(found)).takeIf { it.isNotEmpty() }?.let(Action::Cover)
         }
     }
 
     private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.mapNotNull { detection ->
-        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style, detection.tiles) }
+        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar) }
     }
 }

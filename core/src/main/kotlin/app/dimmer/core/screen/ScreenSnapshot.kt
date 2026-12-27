@@ -80,7 +80,8 @@ enum class TapStep {
  * [fromChat] is true when a page to go back from shows that it was opened in a chat. Back leads to that chat, so [tap] is null.
  * [spares] is the section that a row at the top of a feed belongs to, such as Stories. [region] then starts under that row
  * and [whole] includes it, for when that section is blocked too. The two are equal while the row isn't there.
- * [tiles] are the pictures of a grid inside [region], on screen like it. All of [region] is covered, with or without them.
+ * [tiles] are the pictures of a grid inside [region] and [behindBar], on screen like it. All of [region] is covered, with or without them.
+ * [behindBar] is set when the page goes on below [region], behind a bar that floats over it.
  */
 data class Detection(
     val section: Section,
@@ -92,7 +93,11 @@ data class Detection(
     val tiles: List<Bounds> = emptyList(),
     val spares: Section? = null,
     val whole: Bounds? = null,
+    val behindBar: BehindBar? = null,
 )
+
+/** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable. */
+data class BehindBar(val area: Bounds, val buttons: Bounds)
 
 /**
  * Finds which sections are on screen. Returns an empty list when unsure. A rule that depends on something

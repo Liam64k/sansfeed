@@ -1,6 +1,7 @@
 package app.dimmer.core.rules
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Escape
 import app.dimmer.core.screen.ScreenNode
@@ -202,6 +203,29 @@ class InstagramRulesTest {
         val beside = tiles(large, tile(2, 279), tile(2, 765), tile(0, 1251), tile(1, 1251), tile(2, 1251))
         assertEquals("a tile over two columns", setOf(large, tile(2, 279), tile(2, 765)) + full.filter { it.top > 1245 }, beside.toSet())
         assertEquals("nothing loaded, so no grid to copy", emptyList<Bounds>(), tiles())
+    }
+
+    /** screenlimit 459.1 and slowth 459.0: the page goes on behind a bar whose buttons stand off the edges. Up to 456 it ends at the bar. */
+    @Test fun `what shows around a floating bar is known`() {
+        val floating = node("tab_bar", row(2109, 2400), *listOf("feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab").mapIndexed { i, id ->
+            node(id, Bounds(63 + i * 190, 2141, 253 + i * 190, 2267), clickable = true) }.toTypedArray())
+        val behind = BehindBar(row(2109, 2400), Bounds(63, 2141, 1013, 2267))
+        fun longer(page: ScreenSnapshot) = page.copy(root = page.root.edit {
+            when { it.viewId == "tab_bar" -> floating; it.bounds.bottom == 2211 -> it.copy(bounds = it.bounds.copy(bottom = 2400)); else -> it }
+        })
+        fun ScreenSnapshot.found(section: Section) = detect().single { it.section == section }
+
+        assertEquals(behind, longer(feed()).found(Section.INSTAGRAM_FEED).behindBar)
+        assertEquals(row(624, 2109), longer(feed()).found(Section.INSTAGRAM_FEED).region)
+        val explore = longer(explore()).found(Section.INSTAGRAM_EXPLORE)
+        assertEquals(behind, explore.behindBar)
+        assertEquals("the tiles go on behind it", 2400, explore.tiles.maxOf { it.bottom })
+
+        assertEquals("a bar of its own", null, feed().found(Section.INSTAGRAM_FEED).behindBar)
+        assertEquals("a bar over the page from edge to edge", null,
+            longer(feed()).let { page -> page.copy(root = page.root.edit { if (it.viewId == "tab_bar") tabBar("feed_tab") else it }) }.found(Section.INSTAGRAM_FEED).behindBar)
+        val reels = app(node("clips_viewer_view_pager", row(132, 2109)), floating)
+        assertEquals("the page of Reels ends at the bar", null, reels.found(Section.INSTAGRAM_REELS).behindBar)
     }
 
     @Test fun `search is left alone`() {

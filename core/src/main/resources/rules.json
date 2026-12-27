@@ -129,6 +129,7 @@
             "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
             "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
             "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
+            "a floating bar: screenlimit 459.1 and slowth 459.0 have the list run to the bottom of the screen, tab_bar over its end and the buttons 63 to 84 pixels from the sides. In all other captures the list ends at tab_bar or the buttons fill it",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
           ],
@@ -147,7 +148,8 @@
                 "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
                 "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
                 "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
-                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} }
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
             },
             {
@@ -166,7 +168,8 @@
                 "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["explore_action_bar", "explore_action_bar_container", "action_bar_search_edit_text"], "maxBottom": 0.35}],
                 "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} }
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
             }
           ]
@@ -215,7 +218,8 @@
                 "spares": {
                   "section": "instagram_stories",
                   "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
-                }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
             }
           ]

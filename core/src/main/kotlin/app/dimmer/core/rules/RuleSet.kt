@@ -121,6 +121,7 @@ internal data class Rule(
 
 /**
  * [tiles] are the pictures of a grid in the area. The cover shows them in black.
+ * [floats] are the buttons of a bar that can float over the page, which then goes on behind and beside it.
  *
  * The area to cover: the largest element matching [of], cut off below and above other elements so that they
  * stay usable. There is no region when a [below] or [above] element is missing. The "IfShown" ones may be missing.
@@ -134,8 +135,9 @@ internal data class RegionRule(
     val aboveIfShown: List<NodeMatch> = emptyList(),
     val spares: Spared? = null,
     val tiles: NodeMatch? = null,
+    val floats: NodeMatch? = null,
 ) {
-    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row, tiles)).forEach { it.validate() }
+    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row, tiles, floats)).forEach { it.validate() }
 }
 
 /** A [row] at the top of the area, which is covered only below it, unless [section] is blocked too. Nothing may lie above the row that has to be covered. */
