@@ -328,6 +328,8 @@ internal class Harness(
         var failsToHide = false
         /** The numbers of the pages it was shown over. */
         val pages = mutableListOf<Int>()
+        /** A tap on a cover goes to the app. */
+        var letsThrough = false
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
         /** Everything that was ever asked for, also when nothing changed. */
@@ -338,11 +340,13 @@ internal class Harness(
         override fun show(areas: List<CoverArea>, over: CoveredApp) {
             if (firstShownAt == null && areas.any { it.style == CoverStyle.BLANK }) firstShownAt = clock.elapsed()
             set(areas)
+            letsThrough = over.menuTakesTouches
             if (pages.lastOrNull() != over.page) pages += over.page
         }
         override fun hide() {
             if (failsToHide) throw IllegalStateException("window gone")
             set(emptyList())
+            letsThrough = false
         }
         private fun set(new: List<CoverArea>) {
             val before = sections

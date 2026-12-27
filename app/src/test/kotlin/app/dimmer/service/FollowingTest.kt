@@ -6,6 +6,7 @@ import app.dimmer.core.model.Section.INSTAGRAM_SUGGESTED
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.without
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -183,7 +184,7 @@ class FollowingTest {
         h.main(titled); h.play(3_000)
         val changes = h.cover.log.size
         h.menu(menuOpen); h.play(20_000)
-        assertEquals("The menu can be used", listOf(Bounds(0, 500, 1080, 2200)), h.cover.areas.map { it.region })
+        assertEquals("The menu can be used, and the feed beside it is empty", SUGGESTED.region!!.without(menuBounds), h.cover.areas.map { it.region })
         assertEquals(changes, h.cover.log.size)
         assertEquals(2, h.phone.tapsTried.size)
         // They pick the followed feed.

@@ -66,6 +66,20 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
     SocialApp.PINTEREST -> if (dark) BLACK else WHITE
 }
 
+/**
+ * What a button gets before any picture came: the shade of the page, in the apps whose bar mostly has it. The rows at the very top
+ * stay see-through, so that a line over the bar isn't broken. Not for Instagram in the dark: its floating bar is lighter than the page,
+ * and a button alone doesn't tell which kind of bar it is on.
+ */
+internal fun firstBar(at: Place, page: Int, height: Int): List<Int>? {
+    val isLikely = when (at.app) {
+        SocialApp.INSTAGRAM -> !page.isDark()
+        SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS -> true
+        else -> false
+    }
+    return if (isLikely) List(height) { row -> if (row < height / LINE_SHARE) 0 else page } else null
+}
+
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {
     val strip = window.height / STRIPS_IN_WINDOW
@@ -115,7 +129,7 @@ internal fun clearColour(pixels: List<Int>): Int? {
     return winner.takeIf { share >= CLEAR_SHARE && it.looksLikeBackground() }
 }
 
-private fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
+internal fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
 
 internal fun Int.isLike(other: Int) =
     channels().zip(other.channels()).all { (a, b) -> abs(a - b) <= SAME_COLOUR }
@@ -130,6 +144,8 @@ internal fun Int.looksLikeBackground(): Boolean {
 
 private const val WHITE = 0xFFFFFFFF.toInt()
 private const val BLACK = 0xFF000000.toInt()
+/** YouTube's line is 3 pixels of 126. */
+private const val LINE_SHARE = 32
 private const val STRIPS_IN_WINDOW = 16
 private const val SAMPLE_STEP = 4
 /** 12 pixels on most phones. Pinterest's search field begins at 21. */

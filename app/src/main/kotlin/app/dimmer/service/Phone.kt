@@ -46,7 +46,7 @@ internal interface Phone {
 /** What moved, and whether it moved up or down. */
 internal class Scrolled(val area: Bounds, val upOrDown: Boolean)
 
-/** What the user pressed, and whether it is a tab that is shown as the open one. */
+/** What the user pressed, and whether it is a tab that is shown as the open one by now. Some apps select it before they report the press. */
 internal class Tapped(val area: Bounds, val isOpen: Boolean)
 
 internal sealed interface Found {

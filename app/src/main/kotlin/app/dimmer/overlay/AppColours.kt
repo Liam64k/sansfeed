@@ -22,6 +22,9 @@ class AppColours internal constructor(private val later: Later) {
      */
     @Volatile private var round = 0
 
+    /** Rows that a menu makes darker, for as long as the last picture showed them so. */
+    private var dimmed = emptyMap<Section, List<Int>>()
+
     private var pictures = 0
     /** The newest picture that came in. An older one that comes in later is dropped. */
     private var newestSeen = 0
@@ -33,6 +36,7 @@ class AppColours internal constructor(private val later: Later) {
             field = value
             if (value) return coverAppeared()
             round++
+            dimmed = emptyMap()
             known.forget()
             later.cancel()
         }
@@ -41,8 +45,16 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun isDark(at: Place): Boolean = known.isDark(at)
 
-    /** The rows of the bar beside [button], or null if they were never seen in this app and theme. */
-    internal fun bar(at: Place, button: Section, height: Int): List<Int>? = known.bar(at, button, height)
+    /**
+     * The rows of the bar beside [button]. If they were never seen in this app and theme, the likely ones, but only while the first
+     * pictures may still come: a guess that nothing corrects would stay as a square in the bar. Null then.
+     */
+    internal fun bar(at: Place, button: Section, height: Int): List<Int>? = dimmed[button]?.takeIf { it.size == height }
+        ?: known.bar(at, button, height)
+        ?: if (picturesAllowed && turns.areFirst) firstBar(at, known.page(at), height) else null
+
+    /** Without a guess, and as it is when no menu is open. */
+    internal fun knownBar(at: Place, button: Section, height: Int): List<Int>? = known.bar(at, button, height)
 
     internal fun coverAppeared(newApp: Boolean = false) {
         round++
@@ -51,12 +63,14 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun coloursChange(now: Long) {
         round++
+        dimmed = emptyMap()
         turns.coloursChange(now)
     }
 
     /** The bar can have another colour now, so a picture of the page before says nothing. */
     internal fun pageChanged() {
         round++
+        dimmed = emptyMap()
         turns.pageChanged()
     }
 
@@ -93,8 +107,8 @@ class AppColours internal constructor(private val later: Later) {
                     Log.i("DimmerOverlay", "Picture: page ${found.page != null}, bars ${found.bars.size} of ${look.buttons.size}")
                     newestSeen = picture
                     learn(at, look, found)
-                    learned()
                 }
+                learned()
                 lookLater(now(), again)
             }
         }
@@ -104,6 +118,7 @@ class AppColours internal constructor(private val later: Later) {
 
     /** A bar that isn't clear, such as one dimmed behind a menu, changes nothing: a hidden button stays hidden. */
     private fun learn(at: Place, look: Look, found: Found) {
+        dimmed = found.dimmed
         found.page?.let { known.learnPage(at, it) }
         found.bars.forEach { (button, rows) -> known.learnBar(at, button, rows) }
     }

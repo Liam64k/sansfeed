@@ -44,7 +44,8 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = rule.escape == Escape.GO_BACK && entry.fromChat.any(screen::shows),
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
                         spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar,
-                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) })
+                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) },
+                        rowMargin = spares?.let { screen.marginOf(it.row) } ?: 0)
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -121,6 +122,19 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         val shown = find(row, maxOf(window.width, window.height)).maxOfOrNull { it.area.bottom }
         val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area, row.index) ?: return null else area.top
         return area.copy(top = maxOf(area.top, top)).takeUnless { it.isEmpty }
+    }
+
+    /** The empty space under everything in [row]. None when something in it may be missing. */
+    fun marginOf(row: NodeMatch): Int {
+        if (snapshot.hasGaps || !snapshot.complete) return 0
+        val shown = find(row, maxOf(window.width, window.height)).maxByOrNull { it.area.bottom } ?: return 0
+        fun ScreenNode.lowest(): Int = when {
+            !visible || bounds.isEmpty -> 0
+            children.isEmpty() -> bounds.bottom
+            else -> children.maxOf { it.lowest() }
+        }
+        val content = shown.node.children.maxOfOrNull { it.lowest() } ?: 0
+        return if (content == 0) 0 else (shown.area.bottom - content).coerceIn(0, shown.area.height / 10)
     }
 
     /**

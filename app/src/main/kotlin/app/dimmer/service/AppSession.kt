@@ -21,6 +21,7 @@ import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
+import app.dimmer.core.screen.without
 import app.dimmer.overlay.CoveredApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -106,6 +107,8 @@ internal class AppSession(
         var scrolledAt = 0L
         /** The most that was seen of that row, and how often the feed was scrolled back to get it back. */
         var rowHeight = 0
+        /** The empty space at the bottom of that row. */
+        var rowMargin = 0
         var rowTries = 0
         /** While Dimmer scrolls a feed back, its cover waits for the read after that. */
         var scrollsUntil = 0L
@@ -154,6 +157,8 @@ internal class AppSession(
         var settledRead: Job? = null
         /** Since when the screen is being read. */
         var readingSince = 0L
+        /** Set while a read that starts or has just ended looks where the user is. */
+        var lookingSince: Long? = null
         /** Reading takes long and finds nothing new. */
         var restUntil = 0L
         /** Reads in a row that got nothing from Android or didn't get to the end of the page. */
@@ -220,15 +225,17 @@ internal class AppSession(
     }
 
     /**
-     * Covers over the window [page] that stay while [menu] is in front of it, a small one of the app itself.
+     * Covers over the window [page] that stay while [menu] is in front of it, a small one of the app itself or a dialog of Android.
      */
     private class Held(
         var areas: List<CoverArea>, val page: AppWindow, val menu: AppWindow, val section: Section, var settings: AppSettings?,
         /** When the menu was last known to be in front. */
         var seenAt: Long,
-        /** Dimmer's own menu may be partly under the cover, so one that stays open must not be held for long. */
-        val ends: Long,
+        /** Dimmer opened the menu, and it may be partly under the cover. */
+        val isOwn: Boolean,
     ) {
+        /** So one that stays open must not be held for long. */
+        val ends = if (isOwn) seenAt + MENU_OPENS_MILLIS else Long.MAX_VALUE
         var closedAt: Long? = null
     }
 
@@ -329,7 +336,7 @@ internal class AppSession(
     /**
      * The user pressed something in [packageName], so another page may open, which Android's copy can miss. A cover
      * takes no touches, so it was beside it, mostly a tab. One read is then enough to end the cover. A slow one would
-     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] is open already.
+     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] was open already.
      */
     fun onTap(packageName: String?, pressed: () -> Tapped?) {
         val visit = visit ?: return
@@ -345,7 +352,8 @@ internal class AppSession(
         requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
         if (visit.covered.isEmpty()) return
         val tapped = pressed()
-        if (tapped?.isOpen == true) return
+        val wasOpen = tapped?.let { wasOpen(visit, it.area) }
+        if (wasOpen == true) return
         // The page that a tab leads to has no free row where this feed has one.
         val rows = visit.covered.mapNotNull { visit.sections[it] }.filter { it.detection.spares != null }
         if (tapped != null && rows.any { tapped.area.top >= (it.region?.bottom ?: Int.MAX_VALUE) }) {
@@ -353,6 +361,8 @@ internal class AppSession(
             visit.scrolledAt = now + TAP_TAKES_MILLIS - SCROLL_ENDS_MILLIS
             apply(visit)
         }
+        // It may have been open all the time, and then the feed is still there.
+        if (wasOpen == null && tapped?.isOpen == true) return
         if (visit.freshTook > NORMAL_READ_MILLIS) visit.scope.launch {
             // Not before the page has gone, which would show what is covered.
             delay(TAP_TAKES_MILLIS)
@@ -363,6 +373,19 @@ internal class AppSession(
             visit.unproven.clear()
             apply(visit)
         }
+    }
+
+    /** Whether the last read showed the tab in [area] as the open one, or null when it had nothing there. */
+    private fun wasOpen(visit: Visit, area: Bounds): Boolean? {
+        var found: Boolean? = null
+        fun ScreenNode.hasSelected(): Boolean = visible && (selected || children.any { it.hasSelected() })
+        fun ScreenNode.visit() {
+            if (!visible) return
+            if (bounds == area) found = found == true || hasSelected()
+            children.forEach { it.visit() }
+        }
+        visit.read?.snapshot?.root?.visit()
+        return found
     }
 
     /**
@@ -385,7 +408,9 @@ internal class AppSession(
     private fun withRow(visit: Visit, found: Detection): Detection {
         val whole = found.whole ?: return found
         val rests = visit.read.let { it != null && it.startedAt >= visit.scrolledAt + SCROLL_ENDS_MILLIS } || visit.scrolledAt == 0L
-        return if (rests && !(visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found))) found else found.copy(region = whole)
+        if (!rests || visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found)) return found.copy(region = whole)
+        // A little higher than the feed begins, so that the first bit of a scroll shows nothing of it.
+        return found.copy(region = found.region?.let { it.copy(top = maxOf(whole.top, it.top - visit.rowMargin)) })
     }
 
     /** The feed was scrolled, so the row at its top is gone or cut off. */
@@ -413,6 +438,13 @@ internal class AppSession(
             it.putAway.clear()
             requestRead(it)
         }
+        onWindows(fresh = true)
+    }
+
+    /** The phone turned dark or light. Everything is where it was, but may have to be drawn in another colour. */
+    fun onShadeChanged() {
+        if (stopped) return
+        visit?.let(::apply)
         onWindows(fresh = true)
     }
 
@@ -457,6 +489,8 @@ internal class AppSession(
         this.visit = visit
         visit.following.opened(clock.elapsed())
         count(visit)
+        // An app that is still opening can take a second to answer the first read, and grey needs none.
+        apply(visit)
         readAfresh(visit)
         // The app may finish drawing before Android starts reporting changes inside it.
         for (wait in FIRST_READS_MILLIS) visit.scope.launch {
@@ -635,11 +669,22 @@ internal class AppSession(
         if (visit.foundHome === found) visit.foundHome = null
     }
 
+    /** What this finds may be decided on before the read is, and must not take a cover away that the read is about. */
+    private fun lookFor(visit: Visit, since: Long) {
+        visit.lookingSince = since
+        look()
+        visit.lookingSince = null
+    }
+
+    /** Null when no read is running. One that is due counts as well: it only waits for the main thread, which can be busy for seconds. */
+    private fun readSince(visit: Visit): Long? =
+        if (visit.reading) visit.readingSince else visit.lookingSince ?: visit.nextReadAt?.takeIf { it <= clock.elapsed() }
+
     private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
-        look()
+        lookFor(visit, since = lastReadAt)
         val here = visit.scene as? Scene.Here ?: return
         // Coming back into view asks for a new read.
         if (visit !== this.visit || here.standing == Standing.UNDER_SYSTEM || !needsScreen(visit)) return
@@ -687,7 +732,7 @@ internal class AppSession(
         if (fresh) visit.freshTook = if (read.snapshot == null) 0L else read.cost
         // Android 12 and older can't always do it.
         if (fresh && read.snapshot != null && !read.fresh) visit.freshAt = freshBefore
-        look()
+        lookFor(visit, since = startedAt)
         if (visit !== this.visit) return
         val again = visit.readAgainAt
         visit.readAgainAt = null
@@ -739,6 +784,7 @@ internal class AppSession(
         visit.read = read
         read.detections.firstOrNull { it.whole != null }?.let {
             visit.rowHeight = maxOf(visit.rowHeight, rowHeight(it))
+            if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
         // With gaps it could be any page.
@@ -964,11 +1010,11 @@ internal class AppSession(
 
     /** An unknown list of windows usually lasts a moment. After that, another app may well be in front. */
     private fun sceneNow(visit: Visit): Scene =
-        if (unclearFor(visit) >= UNCLEAR_LASTS_MILLIS) Scene.Behind else visit.scene
+        if (unclearFor(visit) >= UNCLEAR_LASTS_MILLIS) Scene.Behind() else visit.scene
 
     /** Grey affects the whole display, so not while another app is in front or being used beside this one. */
     private fun mayBeGrey(scene: Scene): Boolean =
-        scene != Scene.Behind && (scene as? Scene.Here)?.standing != Standing.BESIDE
+        scene !is Scene.Behind && (scene as? Scene.Here)?.standing != Standing.BESIDE
 
     /** The phone is ringing: nothing may be in the way. */
     private fun makeWay(visit: Visit) {
@@ -1076,6 +1122,13 @@ internal class AppSession(
         if (!hidesBars(visit, area)) area
         else area.copy(region = area.region.run { copy(bottom = maxOf(top, bottom - BAR_PIXELS)) })
 
+    /** What is left of this area beside [window]. A hidden button isn't cut into pieces. */
+    private fun CoverArea.around(window: Bounds): List<CoverArea> = when {
+        region.within(window).isEmpty -> listOf(this).filterNot { region.isEmpty }
+        style != CoverStyle.BLANK -> emptyList()
+        else -> region.without(window).map { copy(region = it, behindBar = behindBar.takeIf { _ -> it.bottom == region.bottom }) }
+    }
+
     private fun areaOf(section: Section, region: Bounds?): List<CoverArea> =
         listOfNotNull(region?.takeUnless { it.isEmpty }?.let { CoverArea(section, it) })
 
@@ -1113,22 +1166,22 @@ internal class AppSession(
     private fun showCover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here) {
         if (isHeld(visit)) return hideCover(visit)
         val now = clock.elapsed()
-        val visible = (areas + visit.buttons).mapNotNull { area ->
-            val stay = visit.sections[area.section] ?: return@mapNotNull null
+        val visible = (areas + visit.buttons).flatMap { area ->
+            val stay = visit.sections[area.section] ?: return@flatMap emptyList()
             requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
-            if (now >= coverEnds(visit, stay)) return@mapNotNull null
+            if (now >= coverEnds(visit, stay)) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
-                if (!mayReturn(visit, stay, scene)) return@mapNotNull null
+                if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
                 visit.unproven[area.section] = now
             }
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
-            // Never over a pop-up window that is being used. Split screen windows may share an edge.
-            val inTheWay = scene.inUse?.let { region.within(it) }
-                ?.let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } ?: false
+            // Never over a pop-up window that is being used, only around it. Split screen windows may share an edge.
+            val inTheWay = scene.inUse?.takeIf { inUse -> region.within(inUse).let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } }
             // While the keyboard is open the bar isn't there.
-            area.copy(region = region, behindBar = area.behindBar.takeIf { scene.keyboard == null }).takeUnless { region.isEmpty || inTheWay }
+            val open = area.copy(region = region, behindBar = area.behindBar.takeIf { scene.keyboard == null })
+            if (inTheWay == null) listOf(open).filterNot { region.isEmpty } else open.around(inTheWay)
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.shown = visible.mapTo(mutableSetOf()) { it.section }
@@ -1176,8 +1229,9 @@ internal class AppSession(
     /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
         val section = stay.detection.section
+        val readSince = readSince(visit)
         visit.unproven[section]?.let { since ->
-            return if (visit.reading) maxOf(since + COVER_LASTS_MILLIS, visit.readingSince + READ_LASTS_MILLIS) else since + COVER_LASTS_MILLIS
+            return maxOf(since + COVER_LASTS_MILLIS, readSince?.let { it + READ_LASTS_MILLIS } ?: 0L)
         }
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
         val ends = if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
@@ -1187,7 +1241,7 @@ internal class AppSession(
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
             visit.read.lacks(section) && visit.readBefore.lacks(section) -> maxOf(stay.regionAt + COVER_LASTS_MILLIS, (stay.missingSince ?: 0L) + MISSING_LASTS_MILLIS)
             // A slow app is still being asked whether the area is there.
-            visit.reading -> maxOf(ends, visit.readingSince + READ_LASTS_MILLIS)
+            readSince != null -> maxOf(ends, readSince + READ_LASTS_MILLIS)
             there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS, visit.scrollsUntil)
             else -> ends
         }
@@ -1452,33 +1506,35 @@ internal class AppSession(
         }
     }
 
-    /** A small menu opens over the empty feed, which stays empty around it, or over it when it is Dimmer's own. */
+    /** A small menu or dialog opens over an empty page, which stays empty around it, or over it when it is Dimmer's own menu. */
     private fun holdUnderMenu(visit: Visit, before: Scene, scene: Scene) {
         val page = before.window() ?: return
-        val menu = scene.window() ?: return
-        val section = suggested(visit)?.takeIf { it in visit.covered } ?: return
-        if (visit.held != null || menu.packageName != page.packageName) return
+        val dialog = (scene as? Scene.Behind)?.dialog
+        val menu = dialog ?: scene.window() ?: return
+        val suggested = suggested(visit)?.takeIf { it in visit.covered }
+        val section = suggested ?: visit.covered.firstOrNull() ?: return
+        if (visit.held != null || dialog == null && menu.packageName != page.packageName) return
         if (menu.bounds.height > page.bounds.height / 2 || menu.bounds.within(page.bounds) != menu.bounds) return
-        val isOwn = visit.menu != null || visit.pressing
-        val areas = visit.areas.map { area ->
-            if (isOwn || area.region.within(menu.bounds).isEmpty) area else area.copy(region = area.region.copy(top = menu.bounds.bottom))
-        }
-        if (areas.none { it.region.isEmpty }) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), if (isOwn) clock.elapsed() + MENU_OPENS_MILLIS else Long.MAX_VALUE)
+        val isOwn = suggested != null && dialog == null && (visit.menu != null || visit.pressing)
+        val areas = if (isOwn) visit.areas else visit.areas.flatMap { it.around(menu.bounds) }
+        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), isOwn)
     }
 
     /** Only while everything is as it was when the menu opened, and until the page behind it has been read again. Any doubt ends it. */
     private fun isHeld(visit: Visit): Boolean {
         val held = visit.held ?: return false
         val scene = visit.scene as? Scene.Here
+        val dialog = (visit.scene as? Scene.Behind)?.dialog
         val now = clock.elapsed()
         val settings = settingsNow(visit)
-        val stands = scene != null && scene.standing == Standing.IN_FRONT && scene.keyboard == null && !visit.ringing &&
+        val inFront = dialog != null || scene != null && scene.standing == Standing.IN_FRONT && scene.keyboard == null
+        val stands = inFront && !visit.ringing &&
             settings?.blocks(held.section) == true
         if (stands && settings != held.settings) {
             held.settings = settings
             held.areas = held.areas.filter { it.section == held.section }
         }
-        val window = scene?.window
+        val window = dialog ?: scene?.window
         if (stands && window?.id == held.menu.id && window.bounds == held.menu.bounds && held.closedAt == null) {
             if (now < minOf(held.seenAt + MENU_HELD_MILLIS, held.ends)) return true
         } else if (stands && window?.id == held.page.id && window.bounds == held.page.bounds) {
@@ -1495,7 +1551,10 @@ internal class AppSession(
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
-        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber))
+        val scene = visit.scene as? Scene.Here
+        // A tap beside the user's menu closes it. Dimmer's own is under the cover, where nothing may be pressed unseen.
+        val menuTakesTouches = scene != null && scene.focused && scene.window.id == held.menu.id && !held.isOwn
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.page.id, held.page.bounds, visit.pageNumber, menuTakesTouches))
         return true
     }
 
