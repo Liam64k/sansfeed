@@ -197,7 +197,7 @@ class WindowCoverOverlay(
         val app = area.section.app
         return when {
             !area.isBlank -> pressable(app)
-            area.isButton -> colours.bar(place(app), area.section, area.region.height)?.let { Face(rows = it) } ?: pressable(app)
+            area.isButton -> colours.bar(place(app), area.section, area.region.height, over?.let { fillsWidth(area.region, it.bounds) } == true)?.let { Face(rows = it) } ?: pressable(app)
             else -> Face(colours.page(place(app)), tiles = tilesOn(occupied, area.tiles), holes = holes)
         }
     }
@@ -258,7 +258,9 @@ class WindowCoverOverlay(
         }
 
         fun paint(fades: Boolean = false) {
-            window?.paint(faceOf(area, occupied, if (touchable) emptyList() else holes()), OverlayText.of(area), fades)
+            val tiles = area.tiles
+            val above = rowPart?.takeIf { this == underRow && tiles.isNotEmpty() }
+            window?.paint(faceOf(area, occupied, if (touchable) emptyList() else holes()), OverlayText.of(area), fades, above?.run { { showTiles(tiles) } })
         }
 
         private fun holes(): List<Hole> =
@@ -307,6 +309,8 @@ class WindowCoverOverlay(
         private val params = OverlayWindow.params(touchable = false).apply { place(place) }
         private val window = OverlayWindow(service, onGone = {})
         private var line: Int? = null
+        /** Those that the cover below shows. Until it has the same ones this part is plain, or a grid would begin with one row. */
+        private var tilesBelow = emptyList<Bounds>()
 
         override val isOpen: Boolean get() = window.isOpen
 
@@ -320,11 +324,17 @@ class WindowCoverOverlay(
             paint()
         }
 
+        fun showTiles(tiles: List<Bounds>) {
+            if (tiles == tilesBelow) return
+            tilesBelow = tiles
+            paint()
+        }
+
         fun paint(fades: Boolean = false) {
             val area = underRow?.area
             val line = line
             if (area == null || line == null) return window.paint(Face(), "", fades = false)
-            val tiles = tilesOn(area.region, area.tiles).map { it.from(Bounds(place.left - area.region.left, place.top - area.region.top, 0, 0)) }
+            val tiles = tilesOn(area.region, area.tiles.takeIf { it == tilesBelow }.orEmpty()).map { it.from(Bounds(place.left - area.region.left, place.top - area.region.top, 0, 0)) }
             val page = faceOf(area, place, holes = emptyList())
             window.paint(page.copy(tiles = tiles, free = line - place.top), OverlayText.of(area), fades)
         }
