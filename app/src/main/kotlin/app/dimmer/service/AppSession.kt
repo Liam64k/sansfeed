@@ -79,6 +79,8 @@ internal class AppSession(
         val landmarks: Set<String> = emptySet(),
         /** A video from a chat that was found is still open now that the read is over. */
         val stillOpen: Boolean? = null,
+        /** When that was asked. */
+        val askedAt: Long = 0L,
     ) {
         /** It got to the end of the page. */
         val complete: Boolean get() = snapshot?.complete == true
@@ -851,10 +853,11 @@ internal class AppSession(
                     val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
                     val landmarks = snapshot.landmarks()
                     val video = found.firstOrNull { it.fromChat }
+                    val askedAt = clock.elapsed()
                     val stillOpen = video?.let { phone.watch(here.window, it.marks) }?.invoke()?.not()
                     nothing.copy(
                         snapshot = snapshot, detections = found, fresh = reading.fresh || goesOn, hasGaps = reading.hasGaps,
-                        landmarks = landmarks, stillOpen = stillOpen,
+                        landmarks = landmarks, stillOpen = stillOpen, askedAt = askedAt,
                     )
                 }
             }
@@ -1371,7 +1374,7 @@ internal class AppSession(
             val stay = visit.sections[area.section] ?: return@flatMap emptyList()
             // A slow read is still looking for it, and what it finds asks for the next one.
             if (!visit.calm || !visit.reading) requestRead(visit, stay.regionAt + checkEvery(visit))
-            if (now >= coverEnds(visit, stay) || visit.read.let { it != null && hasClosed(it, stay) }) return@flatMap emptyList()
+            if (now >= coverEnds(visit, stay) || visit.read.let { it != null && hasClosed(visit, it, stay) }) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
                 if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
                 visit.unproven[area.section] = now
@@ -1425,9 +1428,14 @@ internal class AppSession(
         return (known || isThere || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
     }
 
-    /** What [read] found is gone since: after Back, or a video from a chat at the end of the read already. */
-    private fun hasClosed(read: Read, stay: SectionVisit): Boolean =
-        stay.wentAfter(read.startedAt) || read.stillOpen == false && stay.detection.fromChat
+    /**
+     * What [read] found is gone since: after Back, or a video from a chat at the end of the read already. That answer
+     * was wrong if the next read finds the video again.
+     */
+    private fun hasClosed(visit: Visit, read: Read, stay: SectionVisit): Boolean {
+        val wasWrong = visit.readBefore.let { it != null && it.stillOpen == false && it.askedAt <= read.startedAt }
+        return stay.wentAfter(read.startedAt) || read.stillOpen == false && !wasWrong && stay.detection.fromChat
+    }
 
     private fun Read?.lacks(section: Section): Boolean =
         this != null && provesAbsence && detections.none { it.section == section }
@@ -1680,7 +1688,8 @@ internal class AppSession(
     private fun watchPage(visit: Visit, stay: SectionVisit, window: AppWindow, first: () -> Boolean) {
         val pressedAt = clock.elapsed()
         // A slow read would hold up the check, and the chat would stay empty until both are over.
-        if (stay.detection.fromChat && (visit.read?.cost ?: 0L) > QUICK_READ_MILLIS) visit.closing = window.id
+        val slowest = maxOf(visit.freshTook, visit.read?.cost ?: 0L, visit.readBefore?.cost ?: 0L)
+        if (stay.detection.fromChat && slowest > QUICK_READ_MILLIS) visit.closing = window.id
         fun isOver() = visit.sections[stay.detection.section] !== stay || !stay.awaits(Exit.BACK, pressedAt)
         visit.scope.launch {
             var hasGone = first
@@ -1978,6 +1987,8 @@ internal class AppSession(
     private fun stillThere(visit: Visit, read: Read, section: Section, proof: Proof): Boolean {
         // It may only be remembered, because it is covered.
         if (read.detections.none { it.section == section }) return false
+        // They went back to the chat themselves while it was read, and Back would close that.
+        if (visit.sections[section].let { it != null && hasClosed(visit, read, it) }) return false
         // On another page, or a while ago, it says nothing about what Back would leave.
         if (clock.elapsed() - read.endedAt >= COVER_LASTS_MILLIS) return false
         val isSlow = clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS
@@ -2029,7 +2040,10 @@ internal class AppSession(
      * finding the section for a while. Someone who goes to another page causes one or two of those reports.
      */
     private fun hasStayed(visit: Visit, read: Read, section: Section, isSlow: Boolean): Boolean {
-        val since = maxOf(visit.sections[section]?.foundSince ?: return false, visit.settledAt)
+        val stay = visit.sections[section] ?: return false
+        // It answered after the read, so what changed during that wasn't the way back to the chat.
+        if (read.stillOpen == true && stay.detection.fromChat && read.askedAt >= visit.openedAt && clock.elapsed() - read.askedAt <= QUICK_READ_MILLIS) return true
+        val since = maxOf(stay.foundSince ?: return false, visit.settledAt)
         if (visit.openings.size < CONSTANT_OPENINGS) return false
         val lasted = clock.elapsed() - visit.openings.first()
         val often = !isSlow && lasted <= 2 * STAYED_MILLIS
