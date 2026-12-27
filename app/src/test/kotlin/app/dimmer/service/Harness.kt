@@ -16,6 +16,7 @@ import app.dimmer.core.rules.RuleSet
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
@@ -308,7 +309,7 @@ internal class Harness(
         }
         /** Whether the page has gone since Back was pressed, and null when the phone can't tell. */
         var hasGone: (() -> Boolean)? = { false }
-        override fun watch(window: AppWindow, landmarks: Set<String>) = hasGone
+        override fun watch(window: AppWindow, marks: List<Mark>) = hasGone
         /** When a list was scrolled back. */
         val scrolls = mutableListOf<Long>()
         var hasList = true
