@@ -330,6 +330,8 @@ internal class Harness(
         val pages = mutableListOf<Int>()
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
+        /** Everything that was ever asked for, also when nothing changed. */
+        val asked = mutableListOf<List<CoverArea>>()
         val sections get() = areas.mapTo(mutableSetOf()) { it.section }
         /** What the user can't see. */
         val blank get() = areas.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
@@ -345,6 +347,7 @@ internal class Harness(
         private fun set(new: List<CoverArea>) {
             val before = sections
             areas = new
+            asked += new
             if (sections != before) log += sections
         }
     }
