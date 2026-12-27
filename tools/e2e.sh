@@ -40,17 +40,19 @@ SECONDS=0
 queue="$builds.queue"; mkdir -p "$queue"
 ticket="$(date +%s%N)-$$"; : > "$queue/$ticket"
 my_turn() {
-    local first
-    for first in $(ls "$queue"); do
+    local path first
+    for path in "$queue"/*; do
+        first="${path##*/}"
         [[ $first == "$ticket" ]] && return 0
         kill -0 "${first##*-}" 2>/dev/null && return 1
-        rm -f "$queue/$first"
+        rm -f "$path"
     done
+    return 1
 }
 # Both locks or neither, so that the phone is never held while a build goes first. Busy phone: the next build may pass.
 until my_turn && mkdir "$builds" 2>/dev/null; do
     (( SECONDS < 1800 )) || fail 'no turn within 30 minutes'
-    sleep 0.5
+    if my_turn; then sleep 0.5; else sleep 3; fi
     if [[ -d $lock ]] && my_turn; then
         next=$(ls "$queue" | sed -n 2p)
         if [[ -n $next ]]; then mv "$queue/$ticket" "$queue/$(( ${next%%-*} + 1 ))-$$"; ticket="$(( ${next%%-*} + 1 ))-$$"; fi

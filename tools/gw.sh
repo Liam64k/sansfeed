@@ -20,16 +20,21 @@ queue="$lock.queue"; mkdir -p "$queue"
 ticket="$(date +%s%N)-$$"; : > "$queue/$ticket"
 trap 'rm -f "$queue/$ticket"' EXIT
 my_turn() {
-  local first
-  for first in $(ls "$queue"); do
+  # Starts no processes: many builds wait at the same time, and each asks again and again.
+  local path first
+  for path in "$queue"/*; do
+    first="${path##*/}"
     [ "$first" = "$ticket" ] && return 0
     kill -0 "${first##*-}" 2>/dev/null && return 1
-    rm -f "$queue/$first"
+    rm -f "$path"
   done
+  return 1
 }
 
 waited=0
-until my_turn && mkdir "$lock" 2>/dev/null; do
+while :; do
+  my_turn || { [ "$waited" -eq 0 ] && echo "waiting for another build to finish" >&2; waited=1; sleep 3; continue; }
+  mkdir "$lock" 2>/dev/null && break
   owner="$(cat "$lock/pid" 2>/dev/null || true)"
   # A lock whose owner is gone was left by a stopped build.
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
