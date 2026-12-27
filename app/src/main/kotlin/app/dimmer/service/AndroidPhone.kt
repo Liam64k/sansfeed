@@ -227,12 +227,14 @@ internal class AndroidPhone(
     }
 }
 
+private val FEED_NAMES = setOf("title_text", "context_menu_item_label")
+
 private class AndroidNode(val node: AccessibilityNodeInfo) : UiNode {
     override val resourceName: String? get() = node.viewIdResourceName
     override val className: String? get() = node.className?.toString()
-    /** Text is never read, except for the title that tells Instagram's feeds apart. */
+    /** Text is never read, except for the names of Instagram's own feeds: in the title and in the menu that it opens. */
     override val label: String? get() = node.contentDescription?.toString()?.ifEmpty { null }
-        ?: if (node.viewIdResourceName?.endsWith(":id/title_text") == true && isInstagram) node.text?.toString() else null
+        ?: if (node.viewIdResourceName?.substringAfter(":id/") in FEED_NAMES && isInstagram) node.text?.toString() else null
     private val isInstagram get() = AppPackages.realName(node.packageName?.toString().orEmpty()) == "com.instagram.android"
     override val editable: Boolean get() = node.isEditable || node.isPassword
     override val bounds: Bounds get() = Rect().also(node::getBoundsInScreen).toBounds()

@@ -106,7 +106,7 @@ internal enum class Model(
                 Kind.COMMENTS -> page(under, under, tab, v) + El("bottom_sheet_container", row(794, 2337),
                     El("sheet.list", row(934, 2104), id = "sticky_header_list", scrollable = true))
                 Kind.MENU -> listOf(El("context_menu_options_list", Bounds(300, 279, 780, 519), *Array(2) {
-                    El("menu$it", Bounds(300, 279 + 120 * it, 780, 399 + 120 * it), id = "context_menu_item", cls = BUTTON, label = "row $it", clickable = true)
+                    El("menu$it", Bounds(300, 279 + 120 * it, 780, 399 + 120 * it), id = "context_menu_item", cls = BUTTON, label = if (it == 0) "Following" else "Favorites", clickable = true)
                 }))
                 Kind.FOLLOWING -> feed(El("action_bar_button_back", Bounds(0, 132, 147, 279)), El("title_text", Bounds(300, 150, 700, 260), label = "Following")) + bar(tab)
                 Kind.CAMERA -> error("no such page")
