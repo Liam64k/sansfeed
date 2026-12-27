@@ -1,5 +1,6 @@
 package app.dimmer.service
 
+import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -16,7 +17,9 @@ class SimPagesTest {
                 if (kind in model.tabs) app.tab = kind else app.stack += kind
                 app.show(); sim.pass(0)
                 val found = app.truth().filter { it.section.kind == SectionKind.PAGE }.map { it.section }
-                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), found)
+                // Snapchat's page of stories holds the tiles of Discover as well.
+                val tiles = Section.SNAPCHAT_DISCOVER_TILES.takeIf { model == Model.SNAPCHAT && kind == Kind.HOME }
+                assertEquals("$model $kind", listOfNotNull(model.sections[kind], tiles), found)
                 sim.stop()
             }
         }
