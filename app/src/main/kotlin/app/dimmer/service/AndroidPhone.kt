@@ -72,6 +72,17 @@ internal class AndroidPhone(
         Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
     }
 
+    /** Asks where something changed, later and on another thread. Gives null when it is gone already. */
+    @Suppress("DEPRECATION") // Android 12 and older use the event itself again for the next one.
+    fun placeOf(event: AccessibilityEvent): () -> Bounds? {
+        val change = AccessibilityEvent.obtain(event)
+        return {
+            // Only that element: its surroundings aren't needed.
+            val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) change.getSource(0) else change.source
+            source?.let { AndroidNode(it).bounds }
+        }
+    }
+
     /** Null when what moved is gone already. */
     fun scrolled(event: AccessibilityEvent): Scrolled? = attempt("Looking at a list", otherwise = null) {
         val moved = event.source ?: return@attempt null

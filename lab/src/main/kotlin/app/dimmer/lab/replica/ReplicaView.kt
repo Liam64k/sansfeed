@@ -70,10 +70,10 @@ internal class ReplicaView(
     private val manager = context.getSystemService(AccessibilityManager::class.java)
     private val scroller = OverScroller(context)
 
-    /** A playing video keeps reporting changes, such as its progress. */
+    /** A playing video keeps reporting changes, such as its progress. In a feed it is only a part of the page. */
     private val playing = object : Runnable {
         override fun run() {
-            pageKey("clips_viewer_view_pager")?.let(::reportChange) ?: reportChange(HOST_VIEW_ID)
+            reportChange(pageKey("clips_viewer_view_pager") ?: pageKey("media_group") ?: HOST_VIEW_ID)
             postDelayed(this, 500)
         }
     }

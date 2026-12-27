@@ -241,10 +241,10 @@ internal class Sim(
         /** In which [version] each element came. */
         private var born = emptyMap<String, Int>()
 
-        fun report(windowEvent: Boolean = false) {
+        fun report(windowEvent: Boolean = false, place: (() -> Bounds?)? = null) {
             if (!isOpen || !screenOn) return
             if (windowEvent) session.onWindows(fresh = true)
-            if (level == Listening.SCREEN) session.onContent(packageName)
+            if (level == Listening.SCREEN) session.onContent(packageName, place)
         }
 
         private var truthOf = -1
@@ -589,7 +589,7 @@ internal class Sim(
 
     private fun video() {
         val every = videoEvery
-        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report() }
+        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report { VIDEO_IN_FEED.takeIf { _ -> it.shownKind == Kind.HOME } } }
         after(every ?: 200) { video() }
     }
 
@@ -729,3 +729,5 @@ internal class Sim(
         } while (now < end)
     }
 }
+
+private val VIDEO_IN_FEED = Bounds(0, 900, 1080, 1700)

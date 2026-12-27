@@ -144,7 +144,11 @@ internal class AppSession(
         /** Reads in a row that found the same while Android reported no change. */
         var stillReads = 0
         val still: Boolean get() = stillReads >= STILL_AFTER_READS
-        /** When a still screen last started to change. */
+        /** Reads in a row that found the same page to cover, while nothing happened that could lead to another one. */
+        var calmReads = 0
+        /** Only what is under the cover changes, such as a video. That is no reason to read all of it again. */
+        val calm: Boolean get() = calmReads >= STILL_AFTER_READS
+        /** When a still or calm screen last started to change. */
         var stillUntil = 0L
 
         /** Screens read before this may still show what the last press is leaving. */
@@ -330,8 +334,11 @@ internal class AppSession(
         }
     }
 
-    /** Something inside [packageName] changed. Android doesn't always say in which app. */
-    fun onContent(packageName: String?) {
+    /**
+     * Something inside [packageName] changed. Android doesn't always say in which app. [place] asks the app where it was,
+     * and can take long. It is null when the user may have done it.
+     */
+    fun onContent(packageName: String?, place: (() -> Bounds?)? = null) {
         if (stopped) return
         val visit = visit ?: return
         if (packageName != null && packageName != visit.packageName) return
@@ -348,7 +355,30 @@ internal class AppSession(
         if (now - visit.changedAt >= PAUSE_MILLIS) visit.movedAt = now
         visit.changedAt = now
         visit.change++
+        if (visit.calmReads == 0 || place == null) return changed(visit)
+        requestRead(visit, if (visit.calm) lastReadAt + CALM_CHECK_MILLIS else now)
+        visit.scope.launch {
+            val area = withContext(readContext) { attempt("Looking at a change", null, place) }
+            if (!isUnderCover(visit, area)) changed(visit)
+        }
+    }
+
+    /** This may be another page. */
+    private fun changed(visit: Visit) {
+        endCalm(visit)
         requestRead(visit)
+    }
+
+    /** Its cover then lasts as long as if the page had been looked for as often as others. */
+    private fun endCalm(visit: Visit) {
+        if (visit.calm) visit.stillUntil = maxOf(visit.stillUntil, clock.elapsed() - COVER_CHECK_MILLIS)
+        visit.calmReads = 0
+    }
+
+    /** A part of the covered page. When another page opens, that shows in what is around all of it, or in the app's tabs. */
+    private fun isUnderCover(visit: Visit, area: Bounds?): Boolean = area != null && visit.areas.any {
+        it.section in visit.covered && it.section.kind != SectionKind.BUTTON &&
+            area.shareIn(it.region) > 0.5 && it.region.shareIn(area) < MOST_OF_PAGE
     }
 
     /**
@@ -362,6 +392,7 @@ internal class AppSession(
         // Dimmer's own presses are reported as well.
         if (stopped || packageName != visit.packageName || visit.pressing || now < visit.pressedAt + OWN_TAP_MILLIS || !needsScreenSoon(visit)) return
         visit.tappedAt = now
+        endCalm(visit)
         // What it has read so far is the page before.
         if (visit.reading && now - visit.readingSince >= QUICK_READ_MILLIS) {
             visit.overtaken = true
@@ -418,6 +449,7 @@ internal class AppSession(
         val scrolled = moved() ?: return
         if (!scrolled.upOrDown || feeds.none { it.region?.shareIn(scrolled.area).let { share -> share != null && share > 0.5 } }) return
         visit.scrolledAt = clock.elapsed()
+        endCalm(visit)
         apply(visit)
         requestRead(visit, visit.scrolledAt + SCROLL_ENDS_MILLIS)
     }
@@ -619,6 +651,7 @@ internal class AppSession(
 
     /** Something new is opening. Android can go on remembering it as it was halfway. */
     private fun readAfresh(visit: Visit) {
+        endCalm(visit)
         visit.openedAt = clock.elapsed()
         visit.openings += visit.openedAt
         if (visit.openings.size > CONSTANT_OPENINGS) visit.openings.removeFirst()
@@ -846,6 +879,7 @@ internal class AppSession(
         }
         val same = visit.read?.detections == read.detections
         visit.sameReads = if (visit.read.let { it != null && isSame(visit, it, read) }) visit.sameReads + 1 else 0
+        if (visit.sameReads > 0 && read.complete && isEmptyPage(visit, read)) visit.calmReads++ else endCalm(visit)
         visit.stillReads = if (same && seen && read.change == visit.change) visit.stillReads + 1 else 0
         when {
             !seen -> Unit
@@ -853,7 +887,7 @@ internal class AppSession(
             else -> {
                 visit.partialReads = 0
                 // Once the changes stop, a fresh read makes sure.
-                if (!read.fresh) requestRead(visit, maxOf(read.startedAt + PAGE_SETTLES_MILLIS, nextFreshAt(visit)))
+                if (!read.fresh) requestRead(visit, maxOf(read.startedAt + if (visit.calm) CALM_CHECK_MILLIS else PAGE_SETTLES_MILLIS, nextFreshAt(visit)))
             }
         }
         visit.readBefore = visit.read
@@ -890,6 +924,12 @@ internal class AppSession(
         }
         apply(visit, justRead = true)
     }
+
+    /** A page is covered, and there is nothing in it that has to stay usable or that Dimmer still wants to do. */
+    private fun isEmptyPage(visit: Visit, read: Read): Boolean =
+        visit.unproven.isEmpty() && visit.held == null && visit.menu == null &&
+            visit.covered.any { it.kind != SectionKind.BUTTON } &&
+            read.detections.none { it.around != null || visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, it) }
 
     /** The same sections. Where they are only matters for what lies over them. */
     private fun isSame(visit: Visit, one: Read, other: Read): Boolean {
@@ -1058,6 +1098,8 @@ internal class AppSession(
         bringBackCover(visit, scene)
         val decision = graph.engine.decide(EngineInput(visit.app, appSettings, detections(visit)))
         val wanted = wanted(visit, decision.action)
+        // Something is about to be pressed, or nothing is covered.
+        if (wanted !is Wanted.Cover) endCalm(visit)
         visit.buttons = decision.buttons
 
         // Until the changed window has been read, short videos are neither there nor gone.
@@ -1245,7 +1287,8 @@ internal class AppSession(
         val now = clock.elapsed()
         val visible = (areas + visit.buttons).flatMap { area ->
             val stay = visit.sections[area.section] ?: return@flatMap emptyList()
-            requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
+            // A slow read is still looking for it, and what it finds asks for the next one.
+            if (!visit.calm || !visit.reading) requestRead(visit, stay.regionAt + checkEvery(visit))
             if (now >= coverEnds(visit, stay)) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
                 if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
@@ -1303,7 +1346,13 @@ internal class AppSession(
     private fun Read?.lacks(section: Section): Boolean =
         this != null && provesAbsence && detections.none { it.section == section }
 
-    /** When a cover goes unless its area is found again. Over a still screen it is looked for less often. */
+    private fun checkEvery(visit: Visit): Long = when {
+        visit.still -> STILL_CHECK_MILLIS
+        visit.calm -> CALM_CHECK_MILLIS
+        else -> COVER_CHECK_MILLIS
+    }
+
+    /** When a cover goes unless its area is found again. Over a still or calm screen it is looked for less often. */
     private fun coverEnds(visit: Visit, stay: SectionVisit): Long {
         val section = stay.detection.section
         // However slow the app is: it can have opened on messages.
@@ -1313,8 +1362,8 @@ internal class AppSession(
             return maxOf(since + COVER_LASTS_MILLIS, readSince?.let { it + READ_LASTS_MILLIS } ?: 0L)
         }
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
-        val ends = if (visit.still && there) stay.regionAt + STILL_CHECK_MILLIS + COVER_LASTS_MILLIS - COVER_CHECK_MILLIS
-        else maxOf(stay.regionAt, visit.stillUntil) + COVER_LASTS_MILLIS
+        val foundLast = if (there) stay.regionAt + checkEvery(visit) - COVER_CHECK_MILLIS else stay.regionAt
+        val ends = maxOf(foundLast, visit.stillUntil) + COVER_LASTS_MILLIS
         return when {
             // Whatever is being read or waited for now, two reads have said that it is gone.
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
@@ -1997,6 +2046,9 @@ internal class AppSession(
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L
+        const val CALM_CHECK_MILLIS = 2_000L
+        /** What changes in this much of a page may be the page itself. */
+        const val MOST_OF_PAGE = 0.8
         const val UNSURE_CHECK_MILLIS = 1_000L
         const val GREY_AGAIN_MILLIS = 5_000L
     }
