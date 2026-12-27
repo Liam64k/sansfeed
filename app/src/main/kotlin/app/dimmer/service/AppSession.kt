@@ -107,6 +107,8 @@ internal class AppSession(
         var scrolledAt = 0L
         /** The most that was seen of that row, and how often the feed was scrolled back to get it back. */
         var rowHeight = 0
+        /** The empty space at the bottom of that row. */
+        var rowMargin = 0
         var rowTries = 0
         /** While Dimmer scrolls a feed back, its cover waits for the read after that. */
         var scrollsUntil = 0L
@@ -406,7 +408,9 @@ internal class AppSession(
     private fun withRow(visit: Visit, found: Detection): Detection {
         val whole = found.whole ?: return found
         val rests = visit.read.let { it != null && it.startedAt >= visit.scrolledAt + SCROLL_ENDS_MILLIS } || visit.scrolledAt == 0L
-        return if (rests && !(visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found))) found else found.copy(region = whole)
+        if (!rests || visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found)) return found.copy(region = whole)
+        // A little higher than the feed begins, so that the first bit of a scroll shows nothing of it.
+        return found.copy(region = found.region?.let { it.copy(top = maxOf(whole.top, it.top - visit.rowMargin)) })
     }
 
     /** The feed was scrolled, so the row at its top is gone or cut off. */
@@ -780,6 +784,7 @@ internal class AppSession(
         visit.read = read
         read.detections.firstOrNull { it.whole != null }?.let {
             visit.rowHeight = maxOf(visit.rowHeight, rowHeight(it))
+            if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
         // With gaps it could be any page.

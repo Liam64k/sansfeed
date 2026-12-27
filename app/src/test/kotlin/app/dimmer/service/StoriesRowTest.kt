@@ -52,6 +52,21 @@ class StoriesRowTest {
         assertEquals("nothing to scroll back", 0, h.phone.scrolls.size)
     }
 
+    @Test fun `the first bit of a scroll shows nothing of the feed`() {
+        val h = Harness(blocked(Section.INSTAGRAM_FEED)).start()
+        h.phone.sections = listOf(feed(451).copy(rowMargin = 24))
+        h.open(); h.pass(5_000)
+        assertEquals(427, h.top())
+        // A read with something missing knows nothing about it.
+        h.phone.sections = listOf(feed(451)); h.phone.hasGaps = true
+        h.session.onContent(INSTAGRAM); h.pass(3_000)
+        assertEquals(427, h.top())
+        assertEquals("nothing to scroll back", 0, h.phone.scrolls.size)
+        h.phone.hasGaps = false; h.phone.sections = listOf(feed(125).copy(rowMargin = 24)); h.phone.hasList = false
+        h.scroll(); h.pass(5_000)
+        assertEquals("the row is gone", 125, h.top())
+    }
+
     @Test fun `swiping through the stories or to another tab changes nothing`() {
         val h = covered()
         assertEquals("the row", listOf(451), h.scroll(row))
