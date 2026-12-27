@@ -2,6 +2,7 @@ package app.dimmer.service
 
 import app.dimmer.core.model.Section
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,9 +13,13 @@ class StoriesRowTest {
     private val row = Bounds(0, 125, 1080, 451)
     private fun feed(rowEnds: Int) = FEED.copy(region = list.copy(top = rowEnds), whole = list, spares = Section.INSTAGRAM_STORIES)
 
+    private val reels = REELS_BUTTON.region!!
+    private fun tab(bounds: Bounds, isOpen: Boolean) = ScreenNode(bounds = bounds, clickable = true, children = listOf(ScreenNode(bounds = bounds, selected = isOpen)))
+
     private fun covered(): Harness {
         val h = Harness(blocked(Section.INSTAGRAM_FEED)).start()
         h.phone.sections = listOf(feed(451))
+        h.phone.screen = ScreenNode(children = List(40) { ScreenNode() } + tab(HOME_TAB.bounds, isOpen = true) + tab(reels, isOpen = false))
         h.open(); h.pass(5_000)
         assertEquals(451, h.top())
         return h
@@ -66,6 +71,54 @@ class StoriesRowTest {
         assertEquals(125, h.top())
         h.pass(2_000)
         assertEquals("The tab did nothing", 451, h.top())
+    }
+
+    @Test fun `it makes no difference whether the app selects a tab before or after it reports the tap`() {
+        for (selectedFirst in listOf(false, true)) {
+            val h = covered()
+            h.session.onTap(INSTAGRAM) { Tapped(reels, isOpen = selectedFirst) }
+            h.pass(0)
+            assertEquals("another tab, $selectedFirst", 125, h.top())
+            // The open tab can have been reported while the app draws it again.
+            val same = covered()
+            same.session.onTap(INSTAGRAM) { Tapped(HOME_TAB.bounds, isOpen = selectedFirst) }
+            same.pass(0)
+            assertEquals("the open tab, $selectedFirst", 451, same.top())
+        }
+    }
+
+    @Test fun `a tab that the last read lacks covers the place of the row, but the feed stays covered`() {
+        for (selectedFirst in listOf(false, true)) for (takes in listOf(0L, 700)) {
+            val h = covered()
+            h.phone.readTakes = takes
+            h.session.onContent(INSTAGRAM); h.pass(3_000)
+            assertEquals(451, h.top())
+            h.session.onTap(INSTAGRAM) { Tapped(Bounds(860, 2200, 1080, 2340), isOpen = selectedFirst) }
+            h.pass(0)
+            assertEquals("$selectedFirst $takes", 125, h.top())
+            // It was the open one after all.
+            if (selectedFirst) repeat(300) { h.pass(10); assertTrue("$takes", h.cover.areas.isNotEmpty()) }
+            h.pass(3_000)
+            assertEquals("$selectedFirst $takes", 451, h.top())
+        }
+    }
+
+    @Test fun `messages are free as soon as before, in either order`() {
+        for (takes in listOf(0L, 300, 700)) {
+            val times = listOf(false, true).map { selectedFirst ->
+                val h = covered()
+                h.phone.readTakes = takes
+                h.session.onContent(INSTAGRAM); h.pass(3_000)
+                h.phone.sections = emptyList()
+                h.session.onTap(INSTAGRAM) { Tapped(reels, isOpen = selectedFirst) }
+                h.session.onContent(INSTAGRAM)
+                var millis = 0
+                while (h.cover.areas.isNotEmpty() && millis < 10_000) { h.pass(10); millis += 10 }
+                millis
+            }
+            println("SIM tab, reads $takes: messages free after ${times[0]} ms, selected first ${times[1]} ms")
+            assertTrue("$takes: $times", times[1] <= times[0])
+        }
     }
 
     @Test fun `a row that is gone or cut off is brought back`() {

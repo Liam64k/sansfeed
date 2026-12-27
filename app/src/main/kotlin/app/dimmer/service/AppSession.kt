@@ -334,7 +334,7 @@ internal class AppSession(
     /**
      * The user pressed something in [packageName], so another page may open, which Android's copy can miss. A cover
      * takes no touches, so it was beside it, mostly a tab. One read is then enough to end the cover. A slow one would
-     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] is open already.
+     * keep it over the next page for too long, so then it goes by itself, unless what was [pressed] was open already.
      */
     fun onTap(packageName: String?, pressed: () -> Tapped?) {
         val visit = visit ?: return
@@ -350,7 +350,8 @@ internal class AppSession(
         requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
         if (visit.covered.isEmpty()) return
         val tapped = pressed()
-        if (tapped?.isOpen == true) return
+        val wasOpen = tapped?.let { wasOpen(visit, it.area) }
+        if (wasOpen == true) return
         // The page that a tab leads to has no free row where this feed has one.
         val rows = visit.covered.mapNotNull { visit.sections[it] }.filter { it.detection.spares != null }
         if (tapped != null && rows.any { tapped.area.top >= (it.region?.bottom ?: Int.MAX_VALUE) }) {
@@ -358,6 +359,8 @@ internal class AppSession(
             visit.scrolledAt = now + TAP_TAKES_MILLIS - SCROLL_ENDS_MILLIS
             apply(visit)
         }
+        // It may have been open all the time, and then the feed is still there.
+        if (wasOpen == null && tapped?.isOpen == true) return
         if (visit.freshTook > NORMAL_READ_MILLIS) visit.scope.launch {
             // Not before the page has gone, which would show what is covered.
             delay(TAP_TAKES_MILLIS)
@@ -368,6 +371,19 @@ internal class AppSession(
             visit.unproven.clear()
             apply(visit)
         }
+    }
+
+    /** Whether the last read showed the tab in [area] as the open one, or null when it had nothing there. */
+    private fun wasOpen(visit: Visit, area: Bounds): Boolean? {
+        var found: Boolean? = null
+        fun ScreenNode.hasSelected(): Boolean = visible && (selected || children.any { it.hasSelected() })
+        fun ScreenNode.visit() {
+            if (!visible) return
+            if (bounds == area) found = found == true || hasSelected()
+            children.forEach { it.visit() }
+        }
+        visit.read?.snapshot?.root?.visit()
+        return found
     }
 
     /**
