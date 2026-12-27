@@ -32,7 +32,7 @@ class TikTokAndXWalkTest {
     private val linear = "android.widget.LinearLayout"
     private val image = "android.widget.ImageView"
     private val text = "android.widget.TextView"
-    private val player = box("view_pager_layout_wrapper", row(0, 2208), box("view_rootview", row(0, 2208), box("player_view", row(96, 2208))))
+    private val player = box("view_pager_layout_wrapper", row(0, 2208), box("view_rootview", row(0, 2208), box("player_view", row(96, 2208), box("wpc", row(96, 2016), type = "android.view.View"))))
     private fun tabs(on: Int) = box("ok6", row(2208, 2337), *Array(5) { box(null, Bounds(it * 216, 2208, it * 216 + 216, 2337), clickable = true, selected = it == on) }, type = linear)
     private val feed = box(null, SCREEN, box("onj", row(0, 2337), player, box(null, Bounds(147, 132, 933, 284), type = "android.widget.HorizontalScrollView"), tabs(0), type = "android.widget.TabHost"))
     private val inbox = box(null, SCREEN, box("onj", row(0, 2337), box("l7b", row(248, 2208), type = "androidx.recyclerview.widget.RecyclerView", scrollable = true), tabs(3), type = "android.widget.TabHost"))
