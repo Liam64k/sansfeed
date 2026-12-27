@@ -14,6 +14,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.PopupWindow
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.rules.RuleSet
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -38,6 +40,8 @@ class ReplicaActivity : Activity(), ReplicaHost {
     private val stack = ArrayDeque<String>()
     private lateinit var view: ReplicaView
     private var popup: PopupWindow? = null
+    private val detector by lazy { RuleDetector(RuleSet.bundled()) }
+    private var lastFound: String? = null
     private var popupView: ReplicaView? = null
 
     @Suppress("DEPRECATION")
@@ -77,6 +81,7 @@ class ReplicaActivity : Activity(), ReplicaHost {
     }
 
     private fun opened(name: String) {
+        lastFound = null
         shown++
         note("page $shown $name")
     }
@@ -133,6 +138,9 @@ class ReplicaActivity : Activity(), ReplicaHost {
         val number = shown
         val name = popupView?.page?.name ?: stack.last()
         val views = listOfNotNull(view, popupView)
+        val found = views.joinToString("; ") { it.sections(detector) }
+        if (found != lastFound) note("the rules find $found")
+        lastFound = found
         val pictures = views.map { shown -> Picture().also { shown.paintPage(it.beginRecording(shown.window.width(), shown.window.height())); it.endRecording() } }
         val places = views.map { it.window.left.toFloat() to it.window.top.toFloat() }
         val targets = JSONObject()

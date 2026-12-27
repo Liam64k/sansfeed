@@ -10,6 +10,9 @@ import android.view.accessibility.*
 import android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID
 import android.view.inputmethod.*
 import android.widget.OverScroller
+import app.dimmer.core.model.*
+import app.dimmer.core.rules.RuleDetector
+import app.dimmer.core.screen.*
 import app.dimmer.lab.replica.Painter.Companion.isBar
 import kotlin.math.abs
 
@@ -423,6 +426,25 @@ internal class ReplicaView(
                 (parent.id ?: parent.parent?.id)?.let { putIfAbsent("$it#${parent.children.indexOf(item.shape)}", at) }
             }
         }
+    }
+
+    /** What the rules find on the page as it is now, before Android and Dimmer's service come into it. */
+    fun sections(detector: RuleDetector): String {
+        fun node(item: Placed): ScreenNode = ScreenNode(
+            viewId = item.shape.id?.substringAfter(":id/"),
+            className = item.shape.type,
+            label = item.shape.label,
+            bounds = (if (item.shape.visible) item.shown else item.full).run {
+                Bounds(left + window.left, top + window.top, right + window.left, bottom + window.top)
+            },
+            visible = item.visible,
+            selected = item.shape.selected,
+            scrollable = item.shape.scrollable,
+            clickable = item.shape.clickable,
+            children = item.children.map(::node),
+        )
+        val bounds = Bounds(window.left, window.top, window.right, window.bottom)
+        return detector.detect(ScreenSnapshot(journey.packageName, window = bounds, root = node(placed.first()))).joinToString { it.section.name }.ifEmpty { "nothing" }
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(window.width(), window.height())
