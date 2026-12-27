@@ -5,9 +5,9 @@ An Android app that changes how social media apps work for you. Block Reels, Sho
 You set each app on its own, or all of them at once:
 
 - **Allow or Block** each section.
-  - A blocked page, such as Reels, can't be opened: its button does nothing. If you reach it another way, Dimmer goes straight back to the app's home.
-  - A blocked feed is empty, stories row included, in the app's own background colour. No message appears.
-- **Following only.** When the app opens on its suggested feed, Dimmer switches to the feed of people you follow.
+  - A blocked page, such as Reels, can't be opened: its button does nothing. If you reach it another way, Dimmer goes straight back to the app's home. A Reel or other short video sent to you in one of these apps leads back to the chat. The chat itself is never touched.
+  - A blocked feed is empty, in the app's own background colour. On Instagram and Facebook the stories row stays, unless you block Stories too. No message appears.
+- **Following only.** When the app opens on its suggested feed, Dimmer switches to the feed of people you follow. The suggested feed stays empty meanwhile.
 - **Hide buttons**, such as Reels in Instagram's bar.
 - **Greyscale** while an app is open, or only in its short videos.
 
@@ -22,7 +22,7 @@ Nothing is locked. You can change or turn off everything at any time, and "Pause
 
 | App | Block | Following only | Hide |
 |---|---|---|---|
-| Instagram | Home feed, Reels, Explore, Stories | yes | Reels button |
+| Instagram | Home feed, Reels, Explore, Stories | yes, in about 17 languages | Reels button |
 | TikTok | Video feed, Live | yes, in seven languages | |
 | YouTube | Home feed, Shorts | yes, in English | Shorts button |
 | Snapchat | Spotlight, Stories, Discover, Map | | Spotlight and Map buttons |
@@ -34,7 +34,7 @@ Nothing is locked. You can change or turn off everything at any time, and "Pause
 
 Greyscale, schedules and usage work for all nine. Instagram's Live and Shop, TikTok's Shop and Explore, and the Trending page on X can't be recognised yet, so they have no switch. Hiding the Explore button on X hides the way to Trending, and to search.
 
-**No section is proven on the real apps yet.** The rules that recognise them come from published screen layouts and were tested with practice apps made for this project. On the real apps a section may be missed. An update of a social media app can also break a rule until it is fixed.
+**No section is proven on the real apps yet.** The rules that recognise them come from published screen layouts. They were tested with practice apps and, for all but Threads and Pinterest, with pages rebuilt from such layouts. On the real apps a section may be missed. An update of a social media app can also break a rule until it is fixed.
 
 ## Install
 
@@ -113,7 +113,7 @@ Afterwards turn USB debugging off, and Auto Blocker on again if you use it. The 
 
 - Dimmer has no internet permission, so it can't send anything. There is no account, no server, no ads and no tracking.
 - With Accessibility access it sees which app is in front, and the layout of the screen in the apps you added. That is how it tells Reels from your messages. It doesn't save messages, names or anything you type.
-- If you agree, Dimmer takes a picture of an app's window to match its background, and at once reduces it to one colour in memory. The picture is never kept, saved or sent. On Android 11 to 13 the picture is of the whole screen, on Android 10 there is none. You can turn this off in Settings under Accessibility. The colour may then not match.
+- If you agree, Dimmer takes a picture of an app's window to match its background, and at once reduces it to its background colours in memory. The picture is never kept, saved or sent. On Android 11 to 13 the picture is of the whole screen, on Android 10 there is none. You can turn this off in Settings under Accessibility. The colour may then not match.
 - It saves your settings and the time used per app and section each day. This stays on the phone and is left out of backups. "Remove all data" in Settings deletes it.
 
 ## Build
@@ -135,8 +135,12 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - Greyscale on Samsung and on Android 10 to 14 is untested on a real phone.
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
-- Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages open for a moment before Dimmer leaves them.
+- Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages, and short videos sent to you, open for a moment before Dimmer leaves them.
+- A blocked page is left wherever it was opened: a Reel on a profile, or a full-screen video in a Reddit post, closes too.
+- Snapchat's Discover tiles stay on the Stories page. Blocking Discover closes a public story when you open it. Blocking Stories empties the whole page, but a friend's story opened elsewhere still plays.
+- Following only on Reddit works only while its top bar is in view.
 - If the app's Home button isn't on screen, Dimmer uses Back, and as a last resort goes to the phone's home screen.
+- Not finished: a blocked Explore on Instagram can still show pictures around a floating tab bar.
 - An empty feed can have a slightly different colour for a moment, and in apps with a strongly coloured background it stays different.
 - Sound can keep playing behind an empty feed.
 - While comments are open, Dimmer doesn't recognise the section under them.
