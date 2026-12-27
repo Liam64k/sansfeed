@@ -41,6 +41,7 @@ class RuleDetectorTest {
             """{"ids":["main_list"],"has":[{"selected":true},{"ids":["first"]}]}""", """{"ids":["second"],"any":[{"index":5},{"selected":true}]}""",
             """{"ids":["first"],"over":{"ids":["main_list"]}}""", """{"ids":["bar"],"over":{"ids":["main_list"]}}""",
             """{"ids":["bar"],"outside":{"ids":["main_list"]}}""",
+            """{"ids":["bar"],"after":{"ids":["main_list"]}}""", """{"ids":["second"],"after":{"ids":["first"]}}""",
         )
         val no = listOf(
             """{"ids":["main"]}""", """{"idContains":"nope"}""", """{"className":"RecyclerView"}""", """{"labelPrefixes":["tab"]}""",
@@ -52,6 +53,8 @@ class RuleDetectorTest {
             """{"ids":["main_list"],"over":{"ids":["first"]}}""", """{"ids":["bar"],"over":{"ids":["bar"]}}""",
             """{"ids":["second"],"any":[{"index":5},{"scrollable":true}]}""",
             """{"ids":["first"],"outside":{"ids":["main_list"]}}""",
+            """{"ids":["main_list"],"after":{"ids":["bar"]}}""", """{"ids":["first"],"after":{"ids":["main_list"]}}""",
+            """{"ids":["bar"],"after":{"ids":["bar"]}}""", """{"ids":["bar"],"after":{"ids":["gone"]}}""",
         )
         yes.forEach { assertTrue(it, matches(it, sample)) }
         no.forEach { assertTrue(it, !matches(it, sample)) }
@@ -198,7 +201,7 @@ class RuleDetectorTest {
         assertNothing("another app", sample.copy(packageName = "com.example"))
         var deep: ScreenNode = node("clips_viewer_view_pager", PHONE)
         repeat(20_000) { deep = node(null, PHONE, deep) }
-        assertNothing("deep", ScreenSnapshot(INSTAGRAM, null, PHONE, root = deep))
+        assertEquals("deep", listOf(Section.INSTAGRAM_REELS), ScreenSnapshot(INSTAGRAM, null, PHONE, root = deep).sections())
         for (app in listOf(INSTAGRAM, YOUTUBE, TIKTOK, FACEBOOK)) {
             assertNothing("empty", screen(app))
             assertNothing("no elements", ScreenSnapshot(app, null, PHONE, root = ScreenNode()))

@@ -2,6 +2,7 @@ package app.dimmer.core.rules
 
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
@@ -11,6 +12,8 @@ import app.dimmer.core.screen.SectionDetector
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Finds sections by comparing the screen with [rules]. Each section is reported at most once. */
 class RuleDetector(private val rules: RuleSet) : SectionDetector {
@@ -24,17 +27,23 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
             val unless = if (entry.section.kind == SectionKind.BUTTON) emptyList() else app.unless
             entry.rules.firstOrNull { screen.matches(it, unless) }
                 ?.let { rule ->
-                    val region = when {
+                    val whole = when {
                         rule.region != null -> screen.region(rule.region, button = entry.section.kind == SectionKind.BUTTON)
                         // Pages that fill the screen. When Back is no way out, all of it is covered.
                         rule.escape == Escape.GO_BACK -> snapshot.window
                         else -> null
                     }
+                    val spares = rule.region?.spares
+                    val region = if (spares == null || whole == null) whole else screen.under(spares.row, whole)
                     // Much larger than a button, so whatever it is, hiding it would hide something else.
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
                     val tap = rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep)
                     val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
-                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows))
+                    val behindBar = region?.let { covered -> rule.region?.let { screen.behindBar(it, covered) } }
+                    val grid = region?.copy(bottom = behindBar?.area?.bottom ?: region.bottom)
+                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows),
+                        tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
+                        spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar)
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -83,8 +92,10 @@ private class Screen(private val snapshot: ScreenSnapshot) {
 
     fun shows(match: NodeMatch): Boolean = find(match).any()
 
+    private fun page(rule: RegionRule): Element? = find(rule.of).maxByOrNull { it.area.width.toLong() * it.area.height }
+
     fun region(rule: RegionRule, button: Boolean): Bounds? {
-        val largest = find(rule.of).maxByOrNull { it.area.width.toLong() * it.area.height } ?: return null
+        val largest = page(rule) ?: return null
         val area = if (button) pressable(largest) else largest.area
         var top = area.top
         var bottom = area.bottom
@@ -97,6 +108,39 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             bottom = minOf(bottom, find(match).minOfOrNull { it.area.top } ?: if (snapshot.complete) continue else return null)
         }
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
+    }
+
+    /** What is left of [area] below the row. All of it when the row isn't there. */
+    fun under(row: NodeMatch, area: Bounds): Bounds =
+        find(row).maxOfOrNull { it.area.bottom }?.let { area.copy(top = maxOf(area.top, it)) }?.takeUnless { it.isEmpty } ?: area
+
+    /** What shows of the page below [covered], around the buttons of a bar that stands off both sides of it. With a button missing at one
+     * side the two distances differ, and it would be painted over. */
+    fun behindBar(rule: RegionRule, covered: Bounds): BehindBar? {
+        val buttons = rule.floats?.let { find(it).map { found -> found.area }.toList() }.orEmpty()
+        val area = page(rule)?.area?.copy(top = covered.bottom)
+        if (buttons.isEmpty() || area == null || area.isEmpty) return null
+        val all = Bounds(buttons.minOf { it.left }, buttons.minOf { it.top }, buttons.maxOf { it.right }, buttons.maxOf { it.bottom })
+        val left = all.left - area.left
+        val right = area.right - all.right
+        return BehindBar(area, all).takeIf { left > 0 && right > 0 && abs(left - right) < all.width / buttons.size / 2 && all.within(area) == all }
+    }
+
+    /** The pictures of a grid inside [area]. Where some aren't loaded yet, the grid goes on in the same columns down to the end of the area. */
+    fun tiles(match: NodeMatch, area: Bounds): List<Bounds> {
+        val shown = find(match).map { it.area }.toList()
+        val width = shown.minOfOrNull { it.width } ?: return emptyList()
+        val columns = (area.width.toFloat() / width).roundToInt()
+        if (columns < 2) return shown.map { it.within(area) }.filterNot { it.isEmpty }
+        val gap = (area.width - columns * width) / (columns - 1)
+        val height = shown.filter { it.width < width + width / 2 }.maxOf { it.height }
+        val more = (0 until columns).flatMap { column ->
+            val left = area.left + column * (area.width - width) / (columns - 1)
+            val above = shown.filter { it.left < left + width / 2 && it.right > left + width / 2 }
+            val top = above.maxOfOrNull { it.bottom + gap } ?: shown.minOf { it.top }
+            generateSequence(top) { it + height + gap }.takeWhile { it < area.bottom }.map { Bounds(left, it, left + width, it + height) }
+        }
+        return (shown + more).map { it.within(area) }.filterNot { it.isEmpty }
     }
 
     /** The rule names bars to keep free, and none of them is there. */
@@ -160,7 +204,8 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
             (match.outside == null || generateSequence(parent) { it.parent }.none { it.fits(match.outside) }) &&
             match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
-            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area })
+            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area }) &&
+            (match.after == null || find(match.after).any { it.last < position })
 
     private companion object {
         /** Share of the window. */

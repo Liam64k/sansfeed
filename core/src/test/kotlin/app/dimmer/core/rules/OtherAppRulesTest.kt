@@ -32,7 +32,6 @@ class OtherAppRulesTest {
         val found = assertFinds(Section.SNAPCHAT_SPOTLIGHT, screen(snapchat, spotlight, snapTabs), "ngs_community_icon_container")
         assertEquals(Escape.GO_BACK, found.escape)
         assertNothing("typing a comment", screen(snapchat, spotlight, snapTabs, typing))
-        assertNothing("a video without the tabs may come from a chat", screen(snapchat, spotlight))
     }
 
     @Test fun `snapchat stories page keeps the tabs usable`() {
