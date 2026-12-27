@@ -1,6 +1,7 @@
 package app.dimmer.overlay
 
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.within
 
 /** The window over a row that stays free, such as Stories. See-through and without touches until it is needed. */
 internal interface RowWindow {
@@ -24,8 +25,8 @@ internal class RowCover(private val later: Later, private val open: (Bounds) -> 
         TOUCH(100),
         /** Only a part of the row's place is to be covered, and this window can't take the touches of a part. */
         GROW(700),
-        /** After the cover was drawn in its new size. */
-        CLOSE(700),
+        /** After the cover was drawn in its new size, which took over a second while the page was moving. */
+        CLOSE(2_000),
     }
 
     private var window: RowWindow? = null
@@ -45,7 +46,8 @@ internal class RowCover(private val later: Later, private val open: (Bounds) -> 
         val fits = wanted.copy(top = cover.top) == cover && wanted.left == place.left && wanted.right == place.right &&
             wanted.top >= place.top && wanted.top < cover.top && cover.top <= place.bottom
         if (!fits) {
-            uncover()
+            // The cover has to change, and until that is drawn what is blank stays so.
+            if (hidden?.let { it.within(wanted) == it } == true) grown = true else uncover()
             return false
         }
         grown = false

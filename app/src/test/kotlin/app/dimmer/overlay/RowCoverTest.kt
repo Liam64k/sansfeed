@@ -102,6 +102,19 @@ class RowCoverTest {
         assertEquals(1, strips.size)
     }
 
+    @Test fun `when the app's header goes away too, the place stays blank until the cover has grown over it`() {
+        ready()
+        show(whole)
+        val higher = whole.copy(top = 136)
+        show(higher, whole = higher)
+        assertEquals("The cover has to grow", higher, cover)
+        assertEquals("Blank until it has", 281, strip.line)
+        show(higher, whole = higher)
+        assertEquals(281, strip.line)
+        later.pass()
+        assertFalse(strip.isOpen)
+    }
+
     @Test fun `it goes with another page, a keyboard and a pop-up`() {
         for (other in listOf(Bounds(0, 136, 1080, 2143), whole.copy(bottom = 1400), Bounds(0, 281, 500, 2143))) {
             cover = feed
