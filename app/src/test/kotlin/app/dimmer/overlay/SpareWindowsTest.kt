@@ -59,4 +59,10 @@ class SpareWindowsTest {
         assertEquals(FLAG_NOT_TOUCHABLE or FLAG_NOT_FOCUSABLE, flags and (FLAG_NOT_TOUCHABLE or FLAG_NOT_FOCUSABLE))
         assertEquals(0, OverlayWindow.flagsOf(touchable = true) and FLAG_NOT_TOUCHABLE)
     }
+
+    @Test fun `the cover that takes one over takes touches, except while a menu needs them`() {
+        assertEquals(0, OverlayWindow.flagsOf(touchable = true, menuTakesTouches = false) and FLAG_NOT_TOUCHABLE)
+        assertEquals(FLAG_NOT_TOUCHABLE, OverlayWindow.flagsOf(touchable = true, menuTakesTouches = true) and FLAG_NOT_TOUCHABLE)
+        assertEquals("Around the bar", FLAG_NOT_TOUCHABLE, OverlayWindow.flagsOf(touchable = false, menuTakesTouches = false) and FLAG_NOT_TOUCHABLE)
+    }
 }

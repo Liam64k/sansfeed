@@ -234,17 +234,21 @@ class WindowCoverOverlay(
         /** Open, or refused and about to be tried again. */
         val isWanted: Boolean get() = isOpen || retry.waiting
 
-        fun open() = retry.open(
-            open = {
-                opensNew = true
-                if (takeSpare()) return@open true
-                val new = OverlayWindow(service, onGone = ::drop)
-                window = new
-                paint()
-                new.open(params).also { matchSound() }
-            },
-            refused = ::drop,
-        )
+        fun open() {
+            // First, because a window that was only ready takes no touches until it gets these params.
+            letThrough()
+            retry.open(
+                open = {
+                    opensNew = true
+                    if (takeSpare()) return@open true
+                    val new = OverlayWindow(service, onGone = ::drop)
+                    window = new
+                    paint()
+                    new.open(params).also { matchSound() }
+                },
+                refused = ::drop,
+            )
+        }
 
         private fun takeSpare(): Boolean {
             val spare = spares.take() ?: return false
@@ -274,6 +278,7 @@ class WindowCoverOverlay(
 
         fun change(area: CoverArea, gently: Boolean) {
             this.area = area
+            letThrough()
             moveTo(if (gently) occupied.around(area.region) else area.region)
             paint()
         }
@@ -281,6 +286,13 @@ class WindowCoverOverlay(
         fun settle() {
             moveTo(area.region)
             paint()
+        }
+
+        private fun letThrough() {
+            val flags = OverlayWindow.flagsOf(touchable, over?.menuTakesTouches == true)
+            if (flags == params.flags) return
+            params.flags = flags
+            window?.update(params)
         }
 
         private fun moveTo(region: Bounds) {
