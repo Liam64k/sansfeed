@@ -2,6 +2,7 @@
 
   replica.py bundle <app>                 converts every capture that the app's journeys name, into lab's assets
   replica.py convert <capture> <file>     converts one, such as Hush/explore_grid
+  replica.py check <alone> <mask> <with Dimmer> page button    whether everything is blank that has to be, in the right colour
   replica.py film <video>                 when the page and its top bar changed, in milliseconds since the first change
   replica.py join <out.png> <title> <what went wrong, or nothing> <picture and its caption>...
 
@@ -172,6 +173,36 @@ def join(out, title, fault, *parts):
     sheet.save(out)
 
 
+def check(alone, mask, rest, *what):
+    """Compares what is left with Dimmer to the colour of the page or bar itself. Prints what is wrong."""
+    from PIL import Image
+    alone, mask, rest = (Image.open(path).convert("RGB") for path in (alone, mask, rest))
+    a, m, r = alone.load(), mask.load(), rest.load()
+    marks = {"page": (255, 0, 0), "button": (0, 255, 0)}
+    faults = []
+    for part in dict.fromkeys(what):
+        # Not the edges, which are drawn softly, nor Android's own line at the bottom.
+        spots = [(x, y) for y in range(4, alone.height - 4, 2) for x in range(4, alone.width - 4, 2)
+                 if all(m[x + i, y + j] == marks[part] for i, j in ((0, 0), (-4, 0), (4, 0), (0, -4), (0, 4)))
+                 and not (y > alone.height - 60 and abs(x - alone.width / 2) < 170)]
+        if not spots:
+            continue
+        # Between rows and around an icon the app's own colour is seen, also where pictures fill most of the page.
+        around = [a[x, y] for x, y in spots] if part == "button" else [a[x, round(alone.height * 0.03)] for x in range(0, alone.width, 3)]
+        own = max(set(around), key=around.count)
+        now = [r[x, y] for x, y in spots]
+        cover = max(set(now), key=now.count)
+        def apart(one, two):
+            return max(abs(p - q) for p, q in zip(one, two))
+        if apart(cover, own) > 2:
+            faults.append(f"the {part} is #{bytes(cover).hex()} instead of #{bytes(own).hex()}")
+        left = [spot for spot, colour in zip(spots, now) if apart(colour, cover) > 2]
+        if len(left) > len(spots) * 0.0005:
+            ys = [y for _, y in left]
+            faults.append(f"{100 * len(left) / len(spots):.1f} % of the {part} is not blank, from {min(ys)} to {max(ys)}")
+    print("FAIL: " + ", ".join(faults) if faults else "")
+
+
 def film(path):
     import re
     import subprocess
@@ -209,6 +240,8 @@ if __name__ == "__main__":
             bundle(app)
     elif command == "convert":
         write(pathlib.Path(rest[1]), convert(rest[0], {}))
+    elif command == "check":
+        check(*rest)
     elif command == "film":
         film(*rest)
     elif command == "join":

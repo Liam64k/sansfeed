@@ -188,6 +188,8 @@ internal class ReplicaView(
         page(video, slide * height)
     }
 
+    fun paintMask(canvas: Canvas) = list?.let { painter.mask(canvas, placed, it) } ?: canvas.drawColor(Color.BLACK)
+
     // Touches
 
     private val touches = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {

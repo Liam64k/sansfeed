@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -14,6 +16,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.widget.PopupWindow
+import app.dimmer.core.model.SectionKind
 import app.dimmer.core.rules.RuleDetector
 import app.dimmer.core.rules.RuleSet
 import org.json.JSONArray
@@ -64,6 +67,8 @@ class ReplicaActivity : Activity(), ReplicaHost {
         // Again after another window was in front of this one.
         if (seen) {
             note("back on ${stack.last()}")
+            // A number of its own, or its picture would replace the one of the page that was left.
+            opened(stack.last())
             view.postDelayed({ settled() }, 250)
         }
         seen = true
@@ -123,7 +128,7 @@ class ReplicaActivity : Activity(), ReplicaHost {
         popupView = content
         popup = PopupWindow(content, content.window.width(), content.window.height(), true).apply {
             isClippingEnabled = false
-            setOnDismissListener { popup = null; popupView = null; note("menu closed"); settled() }
+            setOnDismissListener { popup = null; popupView = null; note("menu closed"); if (!isDestroyed) { opened(stack.last()); settled() } }
             showAtLocation(view, Gravity.NO_GRAVITY, content.window.left, content.window.top)
         }
         opened(page.name)
@@ -149,11 +154,22 @@ class ReplicaActivity : Activity(), ReplicaHost {
         val name = popupView?.page?.name ?: stack.last()
         val views = listOfNotNull(view, popupView)
         val snapshots = views.map { it.snapshot() }
+        val blank = Picture().also { view.paintMask(it.beginRecording(screen.width(), screen.height())); it.endRecording() }
         // Not on the main thread: Dimmer would have to wait for it.
         files.execute {
-            val found = "$number: " + snapshots.joinToString("; ") { shown -> detector.detect(shown).joinToString { it.section.name }.ifEmpty { "nothing" } }
+            val all = snapshots.map(detector::detect)
+            val found = "$number: " + all.joinToString("; ") { shown -> shown.joinToString { it.section.name }.ifEmpty { "nothing" } }
             if (found != lastFound) note("the rules find on page $found")
             lastFound = found
+            // For tools/replica.py: red has to be blank while the page is blocked, green is a button that can be hidden.
+            val mask = Bitmap.createBitmap(screen.width(), screen.height(), Bitmap.Config.ARGB_8888)
+            Canvas(mask).apply {
+                drawPicture(blank)
+                val green = Paint().apply { color = Color.GREEN }
+                all.first().filter { it.section.kind == SectionKind.BUTTON }.mapNotNull { it.region }
+                    .forEach { drawRect(Rect(it.left, it.top, it.right, it.bottom), green) }
+            }
+            File(filesDir, "replica-mask-$number.png").outputStream().use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         val pictures = views.map { shown -> Picture().also { shown.paintPage(it.beginRecording(shown.window.width(), shown.window.height())); it.endRecording() } }
         val places = views.map { it.window.left.toFloat() to it.window.top.toFloat() }

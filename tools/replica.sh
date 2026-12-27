@@ -126,6 +126,12 @@ for each in "open:$page" "$@"; do
         fault='The touch did not reach the app'
         printf '%s\n' "$fault"
     fi
+    # The page that the touch leads to has to have been opened, also if Dimmer has left it since.
+    wanted=$(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | sed -n 's/.* touch on .*, opens //p' | tail -1 || true)
+    if [[ -z $fault && $each =~ ^(film:)?tap: && -n $wanted && $wanted != back ]] &&
+        ! inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | grep -qE " page [0-9]+ $wanted\$"; then
+        fault="FAIL: $wanted did not open"; printf '%s\n' "$fault"; failed=1
+    fi
     parts=()
     [[ $each =~ ^(film:)?(open|journey|cold) ]] && before=$((after - 1))
     # Every page that was open during the step. Without a new one, the page as it is now.
@@ -136,6 +142,20 @@ for each in "open:$page" "$@"; do
         [[ $(head -c 4 "$work/$n.png" | tail -c 3) == PNG ]] || continue
         parts+=("$work/$n.png" "without Dimmer: $(inside 'cat files/replica-log.txt' | awk -v n="$n" '$2 == "page" && $3 == n { print $4 }' | tail -1)")
     done
+    if [[ -z $fault ]]; then
+        found=$(inside 'cat files/replica-log.txt' | grep "rules find on page $after:" | tail -1 || true)
+        what=
+        # Pages that are blanked. The others are left.
+        for name in FEED EXPLORE HOME FOR_YOU; do
+            [[ $found == *"_$name"[,\;]* || $found == *"_$name" ]] || continue
+            [[ ${BLOCK:-pages} == pages || " $BLOCK " == *"_${name,,} "* ]] && what="$what page"
+        done
+        [[ ${BLOCK:-pages} == extras || ${BLOCK:-} == *_button* ]] && what="$what button"
+        if [[ -n $what ]] && picture "run-as $lab cat files/replica-mask-$after.png" "$work/mask.png" 2>/dev/null; then
+            fault=$(python tools/replica.py check "$work/$after.png" "$work/mask.png" "$work/rest.png" $what) || fault="FAIL: the pictures could not be compared"
+            [[ $fault == FAIL* ]] && { printf '%s\n' "$fault"; failed=1; }
+        fi
+    fi
     file=$out-$(printf %02d "$number")-$(tr -c 'A-Za-z0-9_\n' - <<< "$each").png
     python tools/replica.py join "$(cygpath -m "$file")" "$app  $number  $each   blocked: ${BLOCK:-pages}" "$fault" "${parts[@]}" \
         "$work/soon.png" 'with Dimmer, at once' "$work/rest.png" 'with Dimmer, 2.5 s later' || failed=1

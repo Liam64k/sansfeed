@@ -29,9 +29,11 @@ It expects overlay windows to expose a root owned by `app.dimmer.debug`. Actual 
 
 ## Replicas: pages of the real apps
 
-`tools/replica.sh instagram feed` opens a page made from a public capture of the real app, with Dimmer on, and joins the page without and with Dimmer into one picture in `D:/AndroidDev/shots-v4/<app>`. More steps walk on from there, one picture each: `tools/replica.sh instagram inbox tap:direct_inbox_action_bar tap:=Text back`. The script's first lines list the steps and settings. `DIMMER_BUILT=1` skips the build. It takes the same locks as e2e.sh.
+`tools/replica.sh instagram feed` opens a page made from a public capture of the real app, with Dimmer on, and joins the page without and with Dimmer into one picture in `D:/AndroidDev/shots-v4/<app>`. More steps walk on from there, one picture each: `tools/replica.sh instagram inbox tap:direct_inbox_action_bar tap:=Text back`. The script's first lines list the steps and settings. Among them: `film:<step>` (a video and when the page changed), `cold` (the app starts anew), `home` and `app`, `aside` (swipe to the page beside this one), `block:<sections>`, `journey:floating`, `light` and `dark`. `DIMMER_BUILT=1` skips the build. It takes the same locks as e2e.sh.
 
 What Dimmer reads is the capture: names, classes, places, flags and hidden elements, scaled to this phone. What a person sees is drawn: photos and videos are loud invented pictures, words are neutral. A blue ring shows where a finger pressed, a red one where Dimmer did. The log after each picture has every page, press and Back with the milliseconds between them.
+
+FAIL is written in red onto a picture, and the script ends with 1, when an element isn't there, the page that a touch leads to didn't open, or something that is blocked isn't blank in the page's own colour (more than 2 apart in a channel). The app draws a mask for that: red is its list without stories and bars, green a button that can be hidden. "Without Dimmer" shows every page that was open during the step, the one after a return too.
 
 - `lab/src/main/assets/replica/<app>/journey.json` says which capture each page is, where its buttons lead, which bars go away while scrolling and which rows from other captures follow in the list. After a change run `python tools/replica.py bundle <app>`.
 - The captures are in `D:/AndroidDev/captures`, never in git, because some hold names and messages. Converting keeps only labels that are the app's own words.
