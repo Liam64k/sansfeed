@@ -553,7 +553,7 @@
                 "below": [{"ids": ["toolbar_container"]}],
                 "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
                 "above": [{"ids": ["pivot_bar"]}],
-                "aboveIfShown": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
               },
               "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
             },
@@ -581,7 +581,8 @@
                 "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
                 "below": [{"ids": ["toolbar_container"]}],
                 "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
-                "aboveIfShown": [{"ids": ["pivot_bar"]}, {"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}],
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
                 "wayOut": [{"ids": ["pivot_bar"]}]
               },
               "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
