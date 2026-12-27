@@ -110,7 +110,7 @@ class DimmerAccessibilityService : AccessibilityService() {
                 running.session.onScroll(packageName) { running.phone.scrolled(event) }
                 running.session.onContent(packageName)
             }
-            else -> running.session.onContent(packageName)
+            else -> running.session.onContent(packageName, running.phone.placeOf(event))
         }
     }
 

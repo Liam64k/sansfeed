@@ -65,6 +65,62 @@ class TikTokAndXWalkTest {
         assertEquals(emptyList<String>(), h.phone.log)
     }
 
+    /** The pages someone opened, one on the other. Back closes the top one after [closesAfter]. */
+    private inner class Way(readTakes: Long) {
+        val h = start(SocialApp.TIKTOK, tiktok, inbox, Section.TIKTOK_FEED)
+        val pages = mutableListOf(inbox)
+        private var closeAt: Long? = null
+        val presses get() = h.phone.log.filter { it == "back" || it == "home" || it == "tap" }
+        init { h.phone.readTakes = readTakes }
+
+        fun open(page: ScreenNode, millis: Long, closesAfter: Long? = 0L) {
+            h.phone.onBack = { if (closesAfter != null) closeAt = h.now() + closesAfter }
+            pages += page
+            show()
+            repeat((millis / 50).toInt()) {
+                if (closeAt?.let { h.now() >= it } == true) { closeAt = null; pages.removeAt(pages.lastIndex); if (pages.isNotEmpty()) show() }
+                h.play(50, packageName = tiktok)
+            }
+        }
+        private fun show() { h.phone.shape = pages.last(); h.session.onContent(tiktok) }
+    }
+
+    /** The owner: back to the chat, never Home, never out of the app. */
+    @Test fun `TikTok, every sent video leads back to its chat with one Back, also on a slow phone`() {
+        for (readTakes in listOf(0L, 250L, 700L)) for (closesAfter in listOf(0L, 300L, 700L)) {
+            val way = Way(readTakes)
+            way.open(chat, 6_000)
+            for (video in 1..3) {
+                way.open(sentVideo, if (video == 2) 4_000 else 15_000, closesAfter)
+                val where = "video $video, reads of $readTakes ms, closed after $closesAfter ms"
+                assertEquals(where, listOf(inbox, chat), way.pages)
+                assertEquals(where, List(video) { "back" }, way.presses)
+            }
+        }
+    }
+
+    /** A photo post has the same names and the same header: taktik-bot, tt4703_fr_caption_photo_post_link. */
+    @Test fun `TikTok, a sent photo stays open and nothing is drawn over it`() {
+        val pictures = box("r9r", row(96, 2208), box("wu8", row(96, 2208), type = image), type = "android.view.ViewGroup")
+        val sentPhoto = box(null, SCREEN, box("view_pager_layout_wrapper", row(0, 2208), box("view_rootview", row(0, 2208), box("player_view", row(96, 2208), pictures))), sentVideo.children[1])
+        for (readTakes in listOf(0L, 700L)) {
+            val way = Way(readTakes)
+            way.open(chat, 6_000)
+            way.open(sentPhoto, 30_000)
+            assertEquals(listOf(inbox, chat, sentPhoto), way.pages)
+            assertEquals(emptyList<String>(), way.presses)
+            assertEquals(emptyList<Bounds>(), way.h.cover.areas.map { it.region })
+        }
+    }
+
+    @Test fun `TikTok, a sent video that Back doesn't close never leads out of the app`() {
+        val way = Way(readTakes = 0)
+        way.open(chat, 6_000)
+        way.open(sentVideo, 60_000, closesAfter = null)
+        assertEquals(listOf("back"), way.presses)
+        assertEquals("nothing of it may be seen meanwhile", 1, way.h.cover.areas.size)
+    }
+
     // X: TimeHUD, 12.33.1, and tolerance's feed without its bars.
 
     private val x = "com.twitter.android"
@@ -92,11 +148,13 @@ class TikTokAndXWalkTest {
         assertTrue("$took", took <= 400)
     }
 
-    /** A cover outlives its page by about a second, so that it doesn't flicker. The menu is hidden for as long: 1.2 seconds here. */
-    @Test fun `X, the blank feed makes way for the menu with Profile`() {
+    /** Without a tap, as when it is swiped in from the edge, a cover outlives its page by about a second so that it doesn't flicker. */
+    @Test fun `X, the blank feed makes way for the menu with Profile`() = listOf(true to 1_000, false to 1_300).forEach { (tapped, limit) ->
         val h = start(SocialApp.X, x, xHome(bars = true), Section.X_HOME, Section.X_EXPLORE_BUTTON)
+        if (tapped) h.session.onTap(x) { null }
         val took = h.goneAfter(xHome(bars = true, shade = true))
-        assertTrue("$took", took <= 1_300)
+        println("X's menu, tapped $tapped: free after $took ms")
+        assertTrue("tapped $tapped: $took", took <= limit)
         h.open(x, xHome(bars = true), 1_000)
         assertEquals(setOf(Section.X_HOME, Section.X_EXPLORE_BUTTON), h.cover.sections)
     }

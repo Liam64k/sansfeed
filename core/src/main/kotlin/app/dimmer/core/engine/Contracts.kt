@@ -26,6 +26,7 @@ enum class CoverStyle {
 /**
  * [tiles] are black on a blank cover, so that a grid of pictures stays a grid. In screen pixels, like [region].
  * [behindBar] is to be blank as well, except for the bar in it, and must let every touch through.
+ * [whole] is set while a row at the top of a feed stays free: the feed with that row, which may have to be covered at any moment.
  */
 data class CoverArea(
     val section: Section,
@@ -33,6 +34,7 @@ data class CoverArea(
     val style: CoverStyle = CoverStyle.BLANK,
     val tiles: List<Bounds> = emptyList(),
     val behindBar: BehindBar? = null,
+    val whole: Bounds? = null,
 )
 
 /** What to do about the page on screen. Whatever it doesn't mention must be hidden. */

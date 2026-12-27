@@ -438,7 +438,7 @@ class RealPagesTest {
                     val expected = when {
                         variant == Variant.CUT_OFF -> emptyList()
                         page == SPOTLIGHT -> listOf(SNAPCHAT_SPOTLIGHT)
-                        page == STORIES -> listOf(SNAPCHAT_STORIES)
+                        page == STORIES -> listOf(SNAPCHAT_STORIES, SNAPCHAT_DISCOVER_TILES)
                         page == FOR_YOU -> listOf(X_HOME, X_FOR_YOU)
                         page in listOf(FOR_YOU, FOLLOWING, SCROLLED, LABEL_IN_CONTENT) -> listOf(X_HOME)
                         app == SocialApp.REDDIT && page == HOME -> listOf(REDDIT_HOME, REDDIT_SUGGESTED)
