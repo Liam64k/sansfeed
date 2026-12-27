@@ -35,6 +35,7 @@ class TikTokAndXWaysInTest {
             assertEquals(Section.TIKTOK_FEED, found.section)
             assertEquals(Escape.GO_BACK, found.escape)
             assertEquals("the phone's Back leads to the chat", null, found.tap)
+            assertEquals(true, found.fromChat)
         }
     }
 
@@ -57,7 +58,9 @@ class TikTokAndXWaysInTest {
             node(null, Bounds(211, 316, 608, 400), type = BUTTON, clickable = true), type = GROUP))
         val feed = node("view_pager_layout_wrapper", row(0, 2208))
         val page = screen(TIKTOK, node("onj", PHONE, feed, bar(0, 1080, 2208, 2337), type = "android.widget.TabHost"), notice)
-        assertEquals(row(432, 2208), page.detect().single { it.section == Section.TIKTOK_FEED }.region)
+        val found = page.detect().single { it.section == Section.TIKTOK_FEED }
+        assertEquals(row(432, 2208), found.region)
+        assertEquals("the feed is no page from a chat", false, found.fromChat)
     }
 
     // amara, tps-home-controls, 47.0.3 on a screen of 800 by 1216: the bar floats.

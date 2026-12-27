@@ -23,7 +23,7 @@ internal const val LIVE = "com.ss.android.ugc.aweme.live.LivePlayActivity"
 /** Pages that the real app opens in an activity of its own, by the class it is recognised by. */
 internal val ownActivity = mapOf("facebook stories" to STORY, "tiktok live" to LIVE)
 internal val sections = mapOf(
-    "instagram" to listOf("feed", "following", "explore", "reels", "viewer", "stories", "next"),
+    "instagram" to listOf("feed", "following", "explore", "reels", "viewer", "stories", "next", "shared"),
     "facebook" to listOf("feed", "reels", "stories", "marketplace"),
     "youtube" to listOf("home", "subscriptions", "shorts"),
     "tiktok" to listOf("feed", "following", "live"),
@@ -41,7 +41,9 @@ internal val following = mapOf(
     "x" to ("for_you" to "home"),
     "reddit" to ("home" to "following"),
 )
-internal val safePages = listOf("messages", "conversation", "search", "profile", "comments", "draft", "shared")
+/** Pages that are never blocked. A Reel from a friend is, but not a photo or an ordinary video in a chat. */
+internal fun safePages(app: String) = listOf("messages", "conversation", "search", "profile", "comments", "draft") +
+    if (app == "instagram") listOf("photo", "video") else listOf("shared")
 
 /** The bar of the apps that switch its pages without opening a new activity. Only writing a post opens over them. */
 internal val tabPages = mapOf(
@@ -94,7 +96,7 @@ open class LabActivity : Activity() {
         return when {
             javaClass.name == STORY -> "stories"
             javaClass.name == LIVE -> "live"
-            requested != null && (requested in sections.getValue(app) || requested in safePages ||
+            requested != null && (requested in sections.getValue(app) || requested in safePages(app) ||
                 (app == "instagram" && requested == "keyboard")) -> requested
             else -> "menu"
         }
@@ -502,6 +504,11 @@ open class LabActivity : Activity() {
 
     private fun safe(): View {
         if (page == "shared") return sharedVideo()
+        if (page == "photo" || page == "video") return column().apply {
+            strip(label("Back").apply { setOnClickListener { finish() } })
+            // Names from posts. No public capture shows what Instagram opens here.
+            fill(frame(label(page, if (page == "photo") "zoomable_view_container" else "video_container"), "media_group"))
+        }
         if (app == "instagram" && page == "search") return instagram()
         if (page == "comments") when (app) {
             "instagram" -> return instagram()
@@ -527,6 +534,7 @@ open class LabActivity : Activity() {
                 "messages" -> {
                     strip(label("Open conversation", to = "conversation"))
                     strip(label("Open shared video", to = "shared"))
+                    if (app == "instagram") for (media in listOf("photo", "video")) strip(label("Open $media", to = media))
                 }
                 "conversation" -> {
                     val list = mapOf("instagram" to "message_list", "snapchat" to "chat_message_list")[app]
@@ -580,10 +588,10 @@ open class LabActivity : Activity() {
                         repeat(8) { addView(label("Post"), LinearLayout.LayoutParams(0, -1, 1f)) }
                     })
                 }
-                (sections.getValue(app) + safePages).forEach { strip(label(it, to = it)) }
+                (sections.getValue(app) + safePages(app)).forEach { strip(label(it, to = it)) }
             })
         }
-        in safePages -> safe()
+        in safePages(app) -> safe()
         else -> when (app) {
             "instagram" -> instagram()
             "facebook" -> facebook()

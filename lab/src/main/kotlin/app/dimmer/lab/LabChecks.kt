@@ -279,7 +279,7 @@ class LabChecks : Instrumentation() {
         page !in sections.getValue(app) -> emptySet()
         page == following[app]?.first -> setOf(home, Section.entries.single { it.app == social && it.kind == SectionKind.SUGGESTED })
         page == following[app]?.second -> if (app == "youtube") emptySet() else setOf(home)
-        page == "viewer" || page == "next" -> setOf(Section.INSTAGRAM_REELS)
+        page in listOf("viewer", "next", "shared") -> setOf(Section.INSTAGRAM_REELS)
         else -> setOf(Section.valueOf("${social.name}_${page.uppercase()}"))
     }
     private val home get() = social.sections.first()
@@ -406,7 +406,7 @@ class LabChecks : Instrumentation() {
         }
         checkImitation()
         launch("menu")
-        for (page in pages.filterNot { it == "next" } + safePages.filterNot { it == "shared" }) {
+        for (page in (pages + safePages(app)) - "next" - "shared") {
             if (!await { snapshot("menu") != null }) {
                 launch("menu")
                 await { snapshot("menu") != null }
@@ -604,8 +604,7 @@ class LabChecks : Instrumentation() {
 
     /** With the actual debug service on and every page blocked. */
     private fun checkService() {
-        val pages = (sections.getValue(app) + safePages + if (app == "instagram") listOf("keyboard") else emptyList())
-            .filter { only == null || it == only }
+        val pages = (sections.getValue(app) + safePages(app)).filter { only == null || it == only }
         val ways = pages.groupBy { page -> expected(page).firstOrNull { it.kind == SectionKind.PAGE }?.let(::escape) }
         leaveApp()
         for (page in ways[Escape.GO_BACK].orEmpty()) checkLeaving(page)
@@ -634,9 +633,10 @@ class LabChecks : Instrumentation() {
     /** A blocked page, opened in every way there is. */
     private fun checkLeaving(page: String) {
         val home = homeButtonOn(page)
-        if (page == "next") {
-            timed("next is left after a shared video", LEAVE_LIMIT) {
-                if (openMessage("shared")) leave(page, "messages") { navigate(page) } else null
+        // Opened in a chat. Back once leads there, a second one or the Home button would lead away from it.
+        if (page == "shared" || page == "next") {
+            for (chat in listOf("messages", "conversation")) timed("$page is left, back to $chat", LEAVE_LIMIT) {
+                if (openMessage(chat)) leave(page, chat) { navigate(page) } else null
             }
             return
         }
@@ -794,24 +794,25 @@ class LabChecks : Instrumentation() {
         }
     }
 
-    /** To a page that starts at a message, by the way there. */
-    private fun openMessage(vararg way: String): Boolean = openMenu() && (listOf("messages") + way).all { page ->
-        navigate(page)
-        await(stable = true) { snapshot(page) != null && pageCovers().isEmpty() }.also { if (!it) fault = "$page didn't open" }
+    /** The page that a message is opened from. Android can call it hidden for as long as its keyboard is open. */
+    private fun openMessage(chat: String = "messages"): Boolean = openMenu() && run {
+        navigate(chat)
+        await(stable = true) {
+            pageCovers().isEmpty() && if (chat == "conversation") current?.page == chat && ime() else snapshot(chat) != null
+        }.also { if (!it) fault = "$chat didn't open" }
     }
 
     /** Nothing covers or closes a page that isn't blocked. */
     private fun checkFree(page: String) = test("$page is left alone") {
         val ready = when (page) {
-            "shared" -> openMessage()
-            "keyboard" -> openMessage("shared")
+            "shared", "photo", "video" -> openMessage()
             else -> openMenu()
         }
         if (!ready) return@test false
         navigate(page)
         await(stable = true) {
             // Android can call a page hidden for as long as the keyboard is open, so there it needn't be readable.
-            pageCovers().isEmpty() && if (page in listOf("conversation", "keyboard")) current?.page == page && ime()
+            pageCovers().isEmpty() && if (page == "conversation") current?.page == page && ime()
                 else snapshot(page) != null
         }
     }
