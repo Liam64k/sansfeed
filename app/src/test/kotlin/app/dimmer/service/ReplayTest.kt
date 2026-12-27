@@ -1,0 +1,258 @@
+package app.dimmer.service
+
+import app.dimmer.core.model.AppSettings
+import app.dimmer.core.model.Section
+import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenNode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Walks through the apps as a person would, on hand-made pages with the names, places and flags of public captures.
+ * Everything but the phone and the overlay is real: the reader, the shipped rules, the engine, the session and the
+ * search for the button. The captures are named at each page; nothing of them is copied but names of elements and sizes.
+ */
+class ReplayTest {
+    private fun box(
+        id: String?, left: Int, top: Int, right: Int, bottom: Int, vararg children: ScreenNode, type: String = "android.widget.FrameLayout",
+        selected: Boolean = false, scrollable: Boolean = false, clickable: Boolean = false, label: String? = null,
+    ) = ScreenNode(
+        viewId = id, className = type, label = label, bounds = Bounds(left, top, right, bottom),
+        selected = selected, scrollable = scrollable, clickable = clickable, children = children.toList(),
+    )
+
+    private fun row(id: String?, top: Int, bottom: Int, vararg children: ScreenNode, type: String = "android.widget.FrameLayout", scrollable: Boolean = false) =
+        box(id, 0, top, 1080, bottom, *children, type = type, scrollable = scrollable)
+
+    private class Walk(settings: AppSettings, val app: SocialApp, val packageName: String, val home: ScreenNode) {
+        val h = Harness(
+            if (app == SocialApp.INSTAGRAM) settings else AppSettings(),
+            if (app == SocialApp.INSTAGRAM) emptyMap() else mapOf(app to settings),
+        ).start()
+        val pressed = mutableListOf<Pair<String?, Bounds>>()
+        private var before = home
+        private var opened = 0L
+        /** How long the page was open when Dimmer pressed something. */
+        var left = -1L
+        /** What was covered while the page was open, before Dimmer left it. */
+        val seen = mutableSetOf<Map<Section, Bounds>>()
+
+        init {
+            h.phone.windowClass = null
+            h.phone.onBack = { left = h.now() - opened; show(before) }
+            h.phone.onTap = { pressed += it.viewId to it.bounds; left = h.now() - opened; show(home) }
+            h.phone.shape = home
+            h.windows(app(packageName))
+            h.play(6_000, packageName = packageName)
+        }
+
+        private fun show(page: ScreenNode) {
+            h.phone.shape = page
+            h.session.onContent(packageName)
+        }
+
+        fun covers() = h.cover.areas.associate { it.section to it.region }
+
+        /** Opens [page] from the one before and stays for four seconds. */
+        fun open(page: ScreenNode): Walk {
+            h.phone.log.clear(); pressed.clear(); seen.clear(); left = -1
+            before = h.phone.shape!!
+            opened = h.now()
+            show(page)
+            repeat(80) {
+                h.play(50, packageName = packageName)
+                if (h.phone.shape === page) seen += covers()
+            }
+            return this
+        }
+
+        fun assertStays(page: String, vararg covered: Pair<Section, Bounds>) {
+            assertEquals("$page: nothing is pressed", emptyList<String>(), h.phone.log)
+            assertEquals("$page: covered", covered.toMap(), covers())
+        }
+    }
+
+    // Instagram: names and nesting from odisej (453), SingleD (455) and screenlimit (459.1), sizes from SingleD.
+
+    private val reelsButton = Bounds(216, 2138, 432, 2270)
+    private val feedArea = Bounds(0, 245, 1080, 2138)
+
+    private fun tabs(selected: String?) = row(
+        "tab_bar", 2138, 2270,
+        *listOf("feed_tab", "clips_tab", "direct_tab", "search_tab", "profile_tab").mapIndexed { i, id ->
+            box(id, i * 216, 2138, i * 216 + 216, 2270, clickable = true, selected = id == selected, label = id)
+        }.toTypedArray(),
+        type = "android.widget.LinearLayout",
+    )
+
+    private fun instagram(vararg page: ScreenNode, tab: String? = null) =
+        row(null, 0, 2400, row("layout_container_main", 91, 2270, *page, *listOfNotNull(tab?.let(::tabs)).toTypedArray()))
+
+    private fun pager(vararg page: ScreenNode) = row("swipeable_tab_view_pager", 91, 2138, *page, type = "androidx.viewpager.widget.ViewPager")
+
+    private val feed = instagram(
+        pager(
+            row(
+                "sticky_header_list", 91, 2138,
+                row("list", 91, 2138, row("reels_tray_container", 245, 640), row("row_feed_profile_header", 640, 760), type = RECYCLER, scrollable = true),
+            ),
+            row("main_feed_action_bar", 91, 245),
+        ),
+        tab = "feed_tab",
+    )
+
+    private fun player(vararg over: ScreenNode) = row(
+        "clips_viewer_container", 91, 2138,
+        row("clips_viewer_view_pager", 91, 2138, row("clips_video_container", 91, 2138), type = "androidx.viewpager.widget.ViewPager", scrollable = true),
+        row("clips_viewer_action_bar", 91, 245, *over),
+    )
+
+    private val commentField = box("comment_composer_text_view", 40, 2160, 1040, 2255, type = "android.widget.Button", clickable = true)
+    private val reelsTab = instagram(pager(player()), tab = "clips_tab")
+    private val reelFromPage = instagram(pager(player()), commentField)
+    private val reelFromProfile = instagram(player(), commentField)
+    private val reelFromMessage = instagram(
+        player(box("sender_username_or_fullname", 250, 110, 500, 170), box("sender_timestamp", 250, 170, 360, 215)),
+        row("reply_bar_container", 2138, 2270, box("reply_bar_edittext", 80, 2150, 600, 2260, type = "android.widget.AutoCompleteTextView")),
+    )
+    private val nextReelFromMessage = instagram(player(box("suggested_title", 144, 110, 519, 220)), row("clips_footer_mask_container", 2138, 2270))
+    private val inbox = instagram(
+        row("direct_inbox_action_bar", 91, 245), row("inbox_refreshable_thread_list_recyclerview", 245, 2138, type = RECYCLER, scrollable = true),
+        tab = "direct_tab",
+    )
+    private val chat = instagram(
+        row("direct_thread_header", 91, 245), row("message_list", 245, 2110, type = RECYCLER, scrollable = true),
+        row("row_thread_composer_edittext", 2130, 2260, type = "android.widget.EditText"),
+    )
+    private val explore = instagram(
+        pager(
+            row("explore_action_bar", 91, 245),
+            row("recycler_view", 245, 2138, box("grid_card_layout_container", 0, 245, 358, 720), type = RECYCLER, scrollable = true),
+        ),
+        tab = "search_tab",
+    )
+    private val profile = instagram(
+        pager(row("profile_header_container", 245, 900), row("profile_viewpager", 900, 2138, scrollable = true)), tab = "profile_tab",
+    )
+    private val post = instagram(pager(box("action_bar_button_back", 0, 91, 154, 245, clickable = true), row("recycler_view", 245, 2138, type = RECYCLER, scrollable = true)))
+    private val comments = instagram(row("bottom_sheet_container", 800, 2270, row("sticky_header_list", 960, 2000, type = RECYCLER, scrollable = true)))
+    private val story = instagram(
+        pager(
+            row(
+                "reel_viewer_root", 91, 2270, row("reel_viewer_media_container", 137, 2060), row("reel_viewer_header_container", 137, 310),
+                box("message_composer_container", 20, 2090, 740, 2210, type = "android.widget.Button", clickable = true),
+            ),
+        ),
+    )
+
+    private fun instagramWalk() = Walk(
+        blocked(Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.INSTAGRAM_EXPLORE, Section.INSTAGRAM_FEED),
+        SocialApp.INSTAGRAM, INSTAGRAM, feed,
+    )
+
+    @Test fun `Instagram, from the feed to Reels and back by its own Home button`() {
+        val walk = instagramWalk()
+        val home = arrayOf(Section.INSTAGRAM_FEED to feedArea, Section.INSTAGRAM_REELS_BUTTON to reelsButton)
+        walk.assertStays("feed", *home)
+        walk.open(reelsTab)
+        assertEquals(listOf("feed_tab" to Bounds(0, 2138, 216, 2270)), walk.pressed)
+        assertEquals(listOf("tap"), walk.h.phone.log)
+        assertTrue("left after ${walk.left} ms", walk.left <= 300)
+        assertEquals("the feed is empty again, and only the Reels button guarded", home.toMap(), walk.covers())
+    }
+
+    @Test fun `Instagram, the inbox, a chat and a Reel in it are left alone, the Reel after it isn't`() {
+        val walk = instagramWalk()
+        walk.open(inbox).assertStays("inbox", Section.INSTAGRAM_REELS_BUTTON to reelsButton)
+        walk.open(chat).assertStays("chat")
+        walk.open(reelFromMessage).assertStays("a Reel in a message")
+        walk.open(chat).assertStays("chat again")
+        walk.open(reelFromMessage)
+        walk.open(nextReelFromMessage)
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertTrue("left after ${walk.left} ms", walk.left <= 500)
+    }
+
+    @Test fun `Instagram, a Reel opened from Explore, a profile or a post goes back there`() {
+        val walk = instagramWalk()
+        val button = Section.INSTAGRAM_REELS_BUTTON to reelsButton
+        walk.open(explore).assertStays("Explore", Section.INSTAGRAM_EXPLORE to feedArea, button)
+        walk.open(reelFromPage)
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertEquals(mapOf(Section.INSTAGRAM_EXPLORE to feedArea, button), walk.covers())
+        walk.open(profile).assertStays("profile", button)
+        walk.open(reelFromProfile)
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertEquals(mapOf(button), walk.covers())
+        walk.open(post).assertStays("post")
+        walk.open(comments).assertStays("comments")
+    }
+
+    @Test fun `Instagram, a story goes back to the empty feed and is never covered itself`() {
+        val walk = instagramWalk().open(story)
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertTrue("left after ${walk.left} ms", walk.left <= 500)
+        assertTrue("no area of the story's own: ${walk.seen}", walk.seen.none { Section.INSTAGRAM_STORIES in it })
+        assertEquals(feedArea, walk.covers()[Section.INSTAGRAM_FEED])
+    }
+
+    // YouTube: tolerance (21.44). The buttons of the bar have a label and no name.
+
+    private fun youtube(top: ScreenNode, vararg page: ScreenNode) = row(
+        null, 0, 2400, top, *page,
+        row(
+            "pivot_bar", 2082, 2214,
+            row(
+                null, 2082, 2214,
+                *listOf("Home", "Shorts", "Subscriptions", "You").mapIndexed { i, label ->
+                    box(null, i * 270, 2082, i * 270 + 270, 2214, type = "android.widget.Button", clickable = true, selected = i == 0, label = label)
+                }.toTypedArray(),
+                type = "android.widget.LinearLayout",
+            ),
+            type = "android.widget.HorizontalScrollView",
+        ),
+    )
+
+    @Test fun `YouTube, from Home to a Short and back by its own Home button, although that is still selected`() {
+        val home = youtube(row("toolbar_container", 0, 347, box("youtube_logo", 0, 80, 360, 215)), row("results", 215, 2214, type = RECYCLER, scrollable = true))
+        val short = youtube(row("toolbar_container", 0, 215), row("reel_recycler", 0, 2082, row("reel_player_page_container", 0, 2082), type = RECYCLER, scrollable = true))
+        val walk = Walk(blocked(Section.YOUTUBE_HOME, Section.YOUTUBE_SHORTS), SocialApp.YOUTUBE, YOUTUBE, home)
+        val covers = arrayOf(Section.YOUTUBE_HOME to Bounds(0, 347, 1080, 2082), Section.YOUTUBE_SHORTS_BUTTON to Bounds(270, 2082, 540, 2214))
+        walk.assertStays("Home", *covers)
+        walk.open(short)
+        assertEquals(listOf<Pair<String?, Bounds>>(null to Bounds(0, 2082, 270, 2214)), walk.pressed)
+        assertTrue("left after ${walk.left} ms", walk.left <= 300)
+        assertEquals(covers.toMap(), walk.covers())
+    }
+
+    // TikTok: enkaku, com.ss.android.ugc.trill on a Samsung SM-A075F, September 2026.
+
+    private fun tiktok(vararg inPlayer: ScreenNode) = row(
+        null, 0, 2400,
+        row(
+            "okr", 0, 2337,
+            row("view_pager_layout_wrapper", 0, 2208, row("view_rootview", 0, 2208, row("player_view", 96, 2208, *inPlayer))),
+            box(null, 147, 132, 933, 284, type = "android.widget.HorizontalScrollView"),
+            row(
+                "ok6", 2208, 2337, *Array(5) { box(null, it * 216, 2208, it * 216 + 216, 2337, clickable = true, selected = it == 0) },
+                type = "android.widget.LinearLayout",
+            ),
+            type = "android.widget.TabHost",
+        ),
+    )
+
+    @Test fun `TikTok, a video with text fields in the player stays covered`() {
+        val feed = Section.TIKTOK_FEED to Bounds(0, 284, 1080, 2208)
+        val walk = Walk(blocked(Section.TIKTOK_FEED), SocialApp.TIKTOK, TIKTOK, tiktok())
+        walk.assertStays("feed", feed)
+        walk.open(tiktok(box(null, 514, 570, 570, 620, type = "android.widget.EditText", clickable = true)))
+        walk.assertStays("a video with a text field in it", feed)
+    }
+
+    private companion object {
+        const val RECYCLER = "androidx.recyclerview.widget.RecyclerView"
+        const val TIKTOK = "com.zhiliaoapp.musically"
+    }
+}

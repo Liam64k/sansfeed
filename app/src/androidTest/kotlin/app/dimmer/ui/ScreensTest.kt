@@ -64,6 +64,7 @@ import app.dimmer.ui.screens.RulesScreen
 import app.dimmer.ui.screens.ScheduleScreen
 import app.dimmer.ui.screens.SchedulesScreen
 import app.dimmer.ui.screens.SettingsScreen
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.Edit
@@ -245,7 +246,7 @@ class ScreensTest {
     @Test fun settingsShowTheCommandForAComputer() {
         show {
             SettingsScreen(
-                SettingsState(false, true, GreyStatus.NEEDS_COMPUTER, ThemeMode.SYSTEM, "1"),
+                SettingsState(false, Access.ON, GreyStatus.NEEDS_COMPUTER, ThemeMode.SYSTEM, "1"), {},
                 {}, {}, { calls += "open access" }, {}, {}, {}, {},
             )
         }
@@ -310,9 +311,23 @@ class ScreensTest {
         assertEquals(listOf<Any?>(false), calls)
     }
 
+    @Test fun onlySamsungHasAListOfAppsThatNeverSleep() {
+        var samsung by mutableStateOf(false)
+        show {
+            SettingsScreen(
+                SettingsState(false, Access.ON, GreyStatus.READY, ThemeMode.SYSTEM, "1", samsung),
+                {}, {}, { calls += "never sleeping" }, {}, {}, {}, {}, {},
+            )
+        }
+        rule.onNodeWithText("Never sleeping apps").assertDoesNotExist()
+        samsung = true
+        rule.onNodeWithText("Never sleeping apps").performScrollTo().performClick()
+        assertEquals(listOf<Any?>("never sleeping"), calls)
+    }
+
     @Test fun homeLeadsBackToAccess() {
         show {
-            HomeScreen(samples.home(facts = samples.phone.copy(accessOn = false)), {}, {}, {}, {}, {}, { calls += "access" }, {})
+            HomeScreen(samples.home(facts = samples.phone.copy(access = Access.OFF)), {}, {}, {}, {}, {}, { calls += "access" }, {})
         }
         rule.onNodeWithText("Access is off").assertExists()
         rule.onNodeWithText("Turn on").performClick()
@@ -378,7 +393,7 @@ class ScreensTest {
     @Test fun removingDataAsksFirst() {
         show {
             SettingsScreen(
-                SettingsState(false, true, GreyStatus.READY, ThemeMode.SYSTEM, "1"),
+                SettingsState(false, Access.ON, GreyStatus.READY, ThemeMode.SYSTEM, "1"), {},
                 {}, {}, {}, {}, { calls += "remove" }, {}, {},
             )
         }
@@ -394,7 +409,7 @@ class ScreensTest {
             val assets = LocalContext.current.assets
             if (open) LicencesScreen(remember { readLicences(assets) }) { open = false }
             else SettingsScreen(
-                SettingsState(false, true, GreyStatus.READY, ThemeMode.SYSTEM, "1"),
+                SettingsState(false, Access.ON, GreyStatus.READY, ThemeMode.SYSTEM, "1"), {},
                 {}, {}, {}, {}, {}, { open = true }, {},
             )
         }

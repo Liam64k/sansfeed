@@ -87,6 +87,33 @@ class TapSearchTest {
         assertNull("The page wasn't kept", find(tab()))
     }
 
+    @Test fun `the list to scroll is the innermost one that fills the area, never a row of pages`() {
+        val area = Bounds(0, 200, 1080, 2300)
+        class Scrolls(bounds: Bounds, name: String, visible: Boolean = true, vararg inside: Node) :
+            Node(bounds = bounds, children = inside.toList(), className = name, visible = visible) { override val scrollable = true }
+        val list = Scrolls(area, "androidx.recyclerview.widget.RecyclerView", true, Scrolls(Bounds(0, 500, 1080, 900), "android.widget.HorizontalScrollView"))
+        fun find(vararg nodes: Node) = TapSearch { 0L }.findList(page(*nodes), area)
+        assertSame(list, find(Scrolls(area, "androidx.viewpager.widget.ViewPager", true, list)))
+        assertNull(find(Scrolls(area, "androidx.viewpager.widget.ViewPager")))
+        assertNull(find(Scrolls(area, "androidx.recyclerview.widget.RecyclerView", false)))
+        assertNull(find(Scrolls(Bounds(0, 200, 1080, 600), "androidx.recyclerview.widget.RecyclerView")))
+        assertNull(find())
+    }
+
+    @Test fun `one that has become another control isn't the same any more`() {
+        class Reused(val newName: String, val newPlace: Bounds = place, val answers: Boolean = true) : Node("$INSTAGRAM:id/following_tab", place) {
+            var asked = false
+            override val resourceName get() = if (asked) "$INSTAGRAM:id/$newName" else super.resourceName
+            override val bounds get() = if (asked) newPlace else super.bounds
+            override fun refresh() = answers.also { asked = true }
+        }
+        fun isStill(node: Node) = TapSearch { 0L }.isStill(node, target)
+        assertTrue(isStill(Reused("following_tab")))
+        assertFalse(isStill(Reused("send_button")))
+        assertFalse(isStill(Reused("following_tab", place.copy(top = 101))))
+        assertFalse(isStill(Reused("following_tab", answers = false)))
+    }
+
     @Test fun `what is inside something invisible can't be pressed`() {
         assertNull(find(page(tab(), visible = false)))
     }

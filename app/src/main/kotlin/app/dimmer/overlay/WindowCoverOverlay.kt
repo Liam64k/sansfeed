@@ -31,6 +31,10 @@ class WindowCoverOverlay(
     private val colours: AppColours,
 ) : CoverOverlay {
     private var covers = emptyList<Cover>()
+    /** Pieces that are no longer needed, until the others have taken their place. */
+    private var leaving = emptyList<Cover>()
+    private val settling: Later = HandlerLater()
+    private var settles = false
     private var over: CoveredApp? = null
     private var dark = false
     private val media = MediaPause(service)
@@ -42,17 +46,22 @@ class WindowCoverOverlay(
         if (areas.isEmpty() || screen == null) return hide()
         val visible = areas.map { it.copy(region = it.region.within(screen)) }.filterNot { it.region.isEmpty }
         noteChanges(visible, over)
-        val spare = covers.toMutableList()
-        val kept = visible.map { area ->
-            spare.firstOrNull { it.section == area.section }?.also { spare -= it }
-        }
-        // A window left over from another section is used again. A new one takes a moment to draw,
-        // and the app underneath would show in between.
+        val before = covers
+        val reused = reuse(before.map { it.area }, visible)
+        val pieces = inPieces(before.map { it.area }, visible)
+        val spare = before.filterIndexed { i, _ -> i !in reused }
         covers = visible.mapIndexed { i, area ->
-            (kept[i] ?: spare.removeFirstOrNull())?.also { it.change(area) } ?: Cover(area).also { it.open() }
+            reused[i]?.let { before[it] }?.also { it.change(area, gently = area.isBlank && area.section in pieces) }
+                ?: Cover(area).also { it.open() }
         }.filter { it.isWanted }
         // One that turned out to be gone is dropped, and comes back with the next decision.
-        spare.forEach { it.close() }
+        val (staying, going) = spare.partition { old -> old.section in pieces && covers.any { it.section == old.section } }
+        going.forEach { it.close() }
+        leaving = leaving + staying
+        if (!settles && (leaving.isNotEmpty() || covers.any { it.isSpread })) {
+            settles = true
+            settling.run(SETTLE_MILLIS, ::settle)
+        }
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
         lookAtColours()
@@ -66,8 +75,22 @@ class WindowCoverOverlay(
         covers = emptyList()
         over = null
         old.forEach { it.close() }
+        settling.cancel()
+        settle()
         colours.stopLooking()
         media.stop()
+    }
+
+    /**
+     * The windows of one section can't change at the same moment. So each first covers its old and new place, and only
+     * goes to its new place once the others are drawn.
+     */
+    private fun settle() {
+        settles = false
+        val old = leaving
+        leaving = emptyList()
+        old.forEach { it.close() }
+        covers.forEach { it.settle() }
     }
 
     // Colours
@@ -95,7 +118,7 @@ class WindowCoverOverlay(
         }
         val dark = dark
         colours.look(
-            over.app, dark, Look(over.windowId, over.bounds, areas, blank.map { it.region }),
+            over.app, dark, Look(over.windowId, over.bounds, areas, (covers + leaving).filter { it.area.isBlank }.map { it.occupied }),
             now = SystemClock::elapsedRealtime,
             take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
@@ -125,6 +148,11 @@ class WindowCoverOverlay(
             private set
         val section: Section get() = area.section
 
+        /** Where the window is now. */
+        var occupied = area.region
+            private set
+        val isSpread: Boolean get() = occupied != area.region
+
         private val params = OverlayWindow.params().apply { place(area.region) }
         private val retry = WindowRetry()
         private var window: OverlayWindow? = null
@@ -146,6 +174,7 @@ class WindowCoverOverlay(
 
         private fun drop() {
             covers = covers - this
+            leaving = leaving - this
             matchSound()
         }
 
@@ -153,12 +182,18 @@ class WindowCoverOverlay(
             window?.paint(colourOf(area), OverlayText.of(area))
         }
 
-        fun change(area: CoverArea) {
-            val moved = area.region != this.area.region
+        fun change(area: CoverArea, gently: Boolean) {
             this.area = area
             paint()
-            if (!moved) return
-            params.place(area.region)
+            moveTo(if (gently) occupied.around(area.region) else area.region)
+        }
+
+        fun settle() = moveTo(area.region)
+
+        private fun moveTo(region: Bounds) {
+            if (region == occupied) return
+            occupied = region
+            params.place(region)
             window?.update(params)
         }
 
@@ -169,7 +204,10 @@ class WindowCoverOverlay(
     }
 }
 
-private val CoverArea.isBlank get() = style == CoverStyle.BLANK
+/** Time for a new window to be drawn. */
+private const val SETTLE_MILLIS = 150L
+
+internal val CoverArea.isBlank get() = style == CoverStyle.BLANK
 private val CoverArea.place get() = if (section.kind == SectionKind.BUTTON) Place.BAR else Place.PAGE
 
 @SuppressLint("RtlHardcoded") // Screen pixels count from the left in every language.

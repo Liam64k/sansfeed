@@ -53,11 +53,13 @@ import app.dimmer.ui.screens.SchedulesScreen
 import app.dimmer.ui.screens.SettingsScreen
 import app.dimmer.ui.screens.UsageScreen
 import app.dimmer.ui.screens.WelcomeScreen
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
 import app.dimmer.ui.state.ScheduleFacts
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.UsagePeriod
+import app.dimmer.ui.state.Words
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
@@ -217,7 +219,8 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             val cameFromSetup = remember { nav.previousBackStackEntry?.destination?.route == Route.CHOOSE }
             val onlyHome = cameFromSetup && s.onboardingDone && s.accessibilityConsent
             BackHandler(onlyHome) { if (isOn(entry.id)) home() }
-            LaunchedEffect(onlyHome, facts.accessOn) { if (onlyHome && facts.accessOn && isOn(entry.id)) home() }
+            val works = facts.access == Access.ON || facts.access == Access.STARTING
+            LaunchedEffect(onlyHome, works) { if (onlyHome && works && isOn(entry.id)) home() }
             // The question stays while its page slides away.
             var answered by remember { mutableStateOf(false) }
             val answerPictures = { allowed: Boolean ->
@@ -227,7 +230,8 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             }
             val step = when {
                 !s.accessibilityConsent -> AccessStep.ASK
-                !facts.accessOn -> AccessStep.TURN_ON
+                facts.access == Access.OFF -> AccessStep.TURN_ON
+                facts.access == Access.STUCK -> AccessStep.RESTART
                 facts.takesPictures && s.pictureConsent == null || answered -> AccessStep.PICTURES
                 else -> AccessStep.ON
             }
@@ -237,7 +241,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                     state = AccessState(
                         step = step,
                         mayBeRestricted = remember { phone.mayBeRestricted() },
-                        accessOn = facts.accessOn,
+                        accessOn = works,
                         pictures = if (facts.takesPictures) s.pictureConsent == true else null,
                     ),
                     onAgree = {
@@ -323,13 +327,15 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             SettingsScreen(
                 state = SettingsState(
                     paused = !s.enabled,
-                    accessOn = facts.accessOn && s.accessibilityConsent,
+                    access = if (s.accessibilityConsent) facts.access else Access.OFF,
                     greyscaleStatus = facts.greyscale,
                     theme = s.theme,
                     version = version,
+                    sleepsApps = Words.isSamsung(),
                 ),
                 onPause = model::setPaused,
                 onAccess = { nav.go(Route.ACCESS) },
+                onNeverSleeping = phone::openNeverSleepingApps,
                 onGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onTheme = model::setTheme,
                 onRemoveData = { model.removeData(entry.id) },

@@ -98,14 +98,20 @@ internal class AppSession(
         /** When the last change was reported, and when the changes began after a quiet time. */
         var changedAt = 0L
         var stirredAt = 0L
+        /** When the changes began after a short pause, as they do when a tab is pressed. */
+        var movedAt = 0L
         /** Counts the windows, pages and keyboards that opened. */
         var page = 0
+        /** When the last of those opened. */
+        val openings = ArrayDeque<Long>()
         /** Counts how often the phone was turned or resized. */
         var turn = 0
         var reading = false
         /** Something is being looked for to press it. A slow read must not get in before that. */
         var pressing = false
         var pressingHome = false
+        /** How often a feed was scrolled back to get the app's own bars back. */
+        var barTries = 0
         /** Before this Back and the phone's Home would come on top of a press that is still at work. */
         var backFrom = 0L
         /** The app's Home button, when finding it took so long that the page has to be read again before it is pressed. */
@@ -162,6 +168,8 @@ internal class AppSession(
         val putAway = mutableMapOf<AppWindow, Set<Section>>()
         /** Shown again before the page has been read, and since when. The first read that lacks them takes them away. */
         val unproven = mutableMapOf<Section, Long>()
+        /** The landmarks of pages without the section. */
+        val landmarksElsewhere = mutableMapOf<Section, MutableSet<String>>()
         /** What has been covered before, and in which window. */
         val known = mutableSetOf<Pair<Int, Section>>()
         /** Whether the next read has to be fresh or may not be, because it decides if something is pressed. Null when it doesn't. */
@@ -178,10 +186,13 @@ internal class AppSession(
         val leftByMenu = mutableSetOf<Section>()
     }
 
-    private class FoundHome(val window: AppWindow, val target: TapTarget, val button: Found.Button)
+    /** Only good for the read that follows, on the same page. */
+    private class FoundHome(val window: AppWindow, val target: TapTarget, val button: Found.Button, val page: Int, val turn: Int)
 
     /** A menu that Dimmer opened from the window [from]. */
-    private class OwnMenu(val openedAt: Long, val from: Int) {
+    private class OwnMenu(val openedAt: Long, val from: Int, val page: Int) {
+        /** The first other window that came after the press. A later one is the user's. */
+        var next: Int? = null
         /** The window it turned out to be in. */
         var window: Int? = null
         /** Another window than [from] has been read since. */
@@ -278,6 +289,7 @@ internal class AppSession(
                 visit.outdated = true
             }
         }
+        if (now - visit.changedAt >= PAUSE_MILLIS) visit.movedAt = now
         visit.changedAt = now
         visit.change++
         requestRead(visit)
@@ -373,6 +385,7 @@ internal class AppSession(
             moved(visit)
             visit.read = null
             visit.outdated = true
+            followMenuWindow(visit, scene)
             putAwayCover(visit, before)
         }
         if (visit.captured && (scene !is Scene.Here || scene.standing == Standing.UNDER_SYSTEM)) {
@@ -392,6 +405,8 @@ internal class AppSession(
     /** Something new is opening. Android can go on remembering it as it was halfway. */
     private fun readAfresh(visit: Visit) {
         visit.openedAt = clock.elapsed()
+        visit.openings += visit.openedAt
+        if (visit.openings.size > CONSTANT_OPENINGS) visit.openings.removeFirst()
         visit.page++
         // Some apps report new windows all the time. The Home button is checked together with its page.
         if (!visit.pressingHome) visit.tapStands = false
@@ -417,7 +432,11 @@ internal class AppSession(
         visit.confirming?.let { return it }
         if (visit.freshAt < visit.openedAt || now < visit.openedAt + FRESH_AFTER_OPENING_MILLIS) return true
         if (now < visit.settledAt + FRESH_AFTER_BACK_MILLIS) return true
-        return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + FRESH_EVERY_MILLIS)
+        // An empty area must not stay because Android still remembers what was under it.
+        val hides = visit.covered.isNotEmpty() && visit.freshTook <= QUICK_READ_MILLIS
+        if (hides && visit.movedAt >= visit.freshAt) return true
+        val every = if (hides) FRESH_EVERY_COVERED_MILLIS else FRESH_EVERY_MILLIS
+        return now >= nextFreshAt(visit) && (visit.read?.change == visit.change || now >= visit.freshAt + every)
     }
 
     private fun nextFreshAt(visit: Visit): Long {
@@ -504,6 +523,12 @@ internal class AppSession(
     }
 
     private suspend fun read(visit: Visit) {
+        val found = visit.foundHome
+        readNow(visit)
+        if (visit.foundHome === found) visit.foundHome = null
+    }
+
+    private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
@@ -605,6 +630,7 @@ internal class AppSession(
                 ),
             ) { section -> arrival(visit, section, read.startedAt) }
             check(visit, read)
+            learnLandmarks(visit, read)
             if (isRealScreen(visit, read)) {
                 val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
@@ -641,23 +667,41 @@ internal class AppSession(
         visit.unproven -= gone
         visit.shown -= gone
         visit.covered -= gone
-        if (visit.freshTook <= QUICK_READ_MILLIS && lost.any { it !in gone && !isSamePage(visit, read, it) }) {
-            visit.confirming = true
+        val isQuick = visit.freshTook <= QUICK_READ_MILLIS
+        // One of the two has to be fresh, and a slow page needn't be asked twice.
+        if ((isQuick || read.fresh) && lost.any { it !in gone && !isSamePage(visit, read, it) }) {
+            visit.confirming = isQuick
             requestRead(visit, clock.elapsed() + READ_EVERY_MILLIS, atOnce = true)
         }
     }
 
-    /** The area of [section] isn't only lost for a moment: there is another page now, or a second, fresh read lacks it too. */
+    /** The area of [section] isn't only lost for a moment: there is another page now, or two reads lack it, one of them fresh. */
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
         val pages = visit.sections[section]?.pages.orEmpty()
         if (read.detections.any { it.section.kind == SectionKind.PAGE && it.section !in pages }) return true
-        return read.fresh && visit.readBefore.lacks(section) && !isSamePage(visit, read, section)
+        val before = visit.readBefore ?: return false
+        if (!before.lacks(section)) return false
+        // The page has come to rest without it.
+        if (read.fresh && before.fresh && isUnchanged(visit, before) && isUnchanged(visit, read)) return true
+        return (read.fresh || before.fresh) && !isSamePage(visit, read, section)
     }
 
     /** A feed can look like something unknown while it scrolls, although it is still there. */
     private fun isSamePage(visit: Visit, read: Read, section: Section): Boolean {
-        val landmarks = visit.sections[section]?.landmarks.orEmpty()
-        return section.kind != SectionKind.BUTTON && landmarks.isNotEmpty() && read.landmarks.containsAll(landmarks)
+        val stay = visit.sections[section] ?: return false
+        val own = stay.landmarks - visit.landmarksElsewhere[section].orEmpty()
+        return section.kind != SectionKind.BUTTON && own.isNotEmpty() && read.landmarks.containsAll(own) &&
+            stay.everyLandmark.containsAll(read.landmarks)
+    }
+
+    /** What is there without a section, such as the frame around all tabs, says nothing about being on its page. */
+    private fun learnLandmarks(visit: Visit, read: Read) {
+        if (!read.provesAbsence) return
+        for (section in visit.app.sections) {
+            if (read.detections.any { it.section == section }) continue
+            val isAway = visit.sections[section]?.isOver(read.startedAt) != false || section !in visit.shown
+            if (isAway) visit.landmarksElsewhere.getOrPut(section, ::mutableSetOf) += read.landmarks
+        }
     }
 
     /** Something to go back to, not a start screen, an app that is still loading, or the section on its way. */
@@ -707,6 +751,21 @@ internal class AppSession(
         return found.values.toList()
     }
 
+    private fun followMenuWindow(visit: Visit, scene: Scene) {
+        val menu = visit.menu?.takeIf { it.window == null } ?: return
+        val window = scene.window()?.id ?: return
+        if (menu.next == null && window != menu.from) menu.next = window
+        else if (menu.next != null && window != menu.next) visit.menu = null
+    }
+
+    /** It can be told no longer that a menu which opens now is the one that Dimmer asked for. */
+    private fun isMenuOverdue(visit: Visit, menu: OwnMenu, read: Read, windowId: Int, isMenu: Boolean): Boolean {
+        val waited = read.startedAt - menu.openedAt
+        if (waited >= MENU_OPENS_MILLIS) return true
+        if (windowId != menu.from) return windowId != menu.next
+        return menu.otherSeen || visit.page > menu.page + 1 || !isMenu && read.provesAbsence && waited >= MENU_COMES_MILLIS
+    }
+
     /** Only the menu that Dimmer opened may be used, not one that the user opens after it. */
     private fun followMenu(visit: Visit, read: Read, windowId: Int) {
         val menu = visit.menu ?: return
@@ -714,10 +773,15 @@ internal class AppSession(
         val offers = read.detections.any { it.tap?.step == TapStep.IN_MENU }
         // The rule for the menu names no area, unlike the one for the feed.
         val isMenu = offers || windowId != menu.from && read.detections.any { it.escape == Escape.TAP && it.region == null }
-        if (menu.window == null && isMenu) menu.window = windowId
+        if (menu.window == null) {
+            if (isMenuOverdue(visit, menu, read, windowId, isMenu)) {
+                visit.menu = null
+                return
+            }
+            if (isMenu) menu.window = windowId
+        }
         val gone = when (menu.window) {
-            // Whatever came over the page has been closed again, or nothing came.
-            null -> menu.otherSeen && windowId == menu.from || read.startedAt - menu.openedAt >= MENU_OPENS_MILLIS
+            null -> false
             windowId -> !isMenu && read.provesAbsence
             else -> true
         }
@@ -835,7 +899,7 @@ internal class AppSession(
 
     private fun carryOut(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
         Wanted.Nothing -> showCover(visit, emptyList(), scene)
-        is Wanted.Cover -> showCover(visit, wanted.areas, scene)
+        is Wanted.Cover -> cover(visit, wanted.areas, scene, justRead)
         is Wanted.Leave -> leave(visit, wanted, scene, justRead)
         is Wanted.Tap -> tap(visit, wanted, scene, justRead)
         Wanted.CloseMenu -> closeMenu(visit, scene, justRead)
@@ -847,12 +911,39 @@ internal class AppSession(
      */
     private fun besideAnotherApp(visit: Visit, wanted: Wanted, scene: Scene.Here, justRead: Boolean) = when (wanted) {
         Wanted.Nothing, Wanted.CloseMenu -> showCover(visit, emptyList(), scene)
-        is Wanted.Cover -> showCover(visit, wanted.areas, scene)
+        is Wanted.Cover -> showCover(visit, wanted.areas.map { withWayOut(visit, it) }, scene)
         is Wanted.Leave ->
             if (wanted.home != null && visit.sections[wanted.section]?.homeTried == false) leave(visit, wanted, scene, justRead)
             else showCover(visit, emptyList(), scene)
         is Wanted.Tap -> showCover(visit, areaOf(wanted.section, wanted.fallback), scene)
     }
+
+    /**
+     * A feed that was scrolled before it was blocked has no bars, and a cover would leave no way out. It is scrolled
+     * back first, which mostly brings them. That is tried twice in a visit.
+     */
+    private fun cover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here, justRead: Boolean) {
+        val open = areas.map { withWayOut(visit, it) }
+        val area = open.firstOrNull { hidesBars(visit, it) }
+        if (area == null || visit.barTries >= MOST_BAR_TRIES || area.section in visit.covered || !scene.focused || scene.keyboard != null) {
+            return showCover(visit, open, scene)
+        }
+        surelyIn(visit, area.section, area.region, scene, justRead) ?: return
+        visit.barTries++
+        act(visit, area.section, scene, isHome = false, { phone.findList(scene.window, area.region) }) { result, _ ->
+            val settles = if (result == Press.DONE) SETTLE_IN_APP_MILLIS else 0L
+            visit.settledAt = clock.elapsed() + settles
+            readWhenSettled(visit, settles)
+        }
+    }
+
+    private fun hidesBars(visit: Visit, area: CoverArea): Boolean =
+        area.style == CoverStyle.BLANK && visit.sections[area.section]?.detection?.barsHidden == true
+
+    /** Leaves the place of the lower bar free while the bars are hidden, where the user can scroll until they are back. */
+    private fun withWayOut(visit: Visit, area: CoverArea): CoverArea =
+        if (!hidesBars(visit, area)) area
+        else area.copy(region = area.region.run { copy(bottom = maxOf(top, bottom - BAR_PIXELS)) })
 
     private fun areaOf(section: Section, region: Bounds?): List<CoverArea> =
         listOfNotNull(region?.takeUnless { it.isEmpty }?.let { CoverArea(section, it) })
@@ -1143,9 +1234,19 @@ internal class AppSession(
         visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, landmarks: Set<String>, then: (Press) -> Unit,
     ) {
         val isHome = target.step == TapStep.ONLY && visit.sections[section]?.detection?.escape == Escape.GO_BACK
-        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target }
+        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target && it.page == visit.page && it.turn == visit.turn }
         visit.foundHome = null
         if (found != null) return then(if (attempt("Pressing a tab", false) { found.button.press() }) Press.DONE else Press.FAILED)
+        act(visit, section, scene, isHome, { phone.find(scene.window, target, landmarks) }) { result, button ->
+            if (result == Press.LATER) visit.foundHome = FoundHome(scene.window, target, button as Found.Button, visit.page, visit.turn)
+            then(result)
+        }
+    }
+
+    /** Presses what [find] finds, unless something has happened by then. */
+    private fun act(
+        visit: Visit, section: Section, scene: Scene.Here, isHome: Boolean, find: () -> Found, then: (Press, Found) -> Unit,
+    ) {
         val since = clock.elapsed()
         val change = visit.read?.change
         visit.settledAt = clock.elapsed() + SETTLE_MILLIS
@@ -1154,7 +1255,7 @@ internal class AppSession(
         visit.pressingHome = isHome
         visit.scope.launch {
             val found = withContext(readContext) {
-                attempt("Finding a tab", Found.Nothing) { if (visit.tapStands) phone.find(scene.window, target, landmarks) else Found.Nothing }
+                attempt("Finding a tab", Found.Nothing) { if (visit.tapStands) find() else Found.Nothing }
             }
             visit.pressing = false
             // Looking for it takes a moment, in which anything can have happened.
@@ -1165,13 +1266,11 @@ internal class AppSession(
                     !same -> Press.DROPPED
                     found == Found.OtherPage -> Press.OTHER_PAGE
                     // Another page can have the same button in the same place.
-                    isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> {
-                        visit.foundHome = FoundHome(scene.window, target, found)
-                        Press.LATER
-                    }
+                    isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> Press.LATER
                     found is Found.Button && attempt("Pressing a tab", false) { found.press() } -> Press.DONE
                     else -> Press.FAILED
                 },
+                found,
             )
             visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
         }
@@ -1180,7 +1279,9 @@ internal class AppSession(
     private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
         TapStep.ONLY -> Unit
         TapStep.OPENS_MENU -> {
-            visit.menu = OwnMenu(clock.elapsed(), windowId)
+            visit.menu = OwnMenu(clock.elapsed(), windowId, visit.page)
+            // It can have opened during the press.
+            followMenuWindow(visit, visit.scene)
             visit.menusOpened++
         }
         TapStep.IN_MENU -> {
@@ -1234,7 +1335,7 @@ internal class AppSession(
                 (read.page == visit.page || proof == Proof.SURE_DESPITE_GAPS) && read.detections.any { it.section == section } -> {
                     val quick = visit.freshTook <= QUICK_READ_MILLIS && clock.elapsed() - read.startedAt <= NORMAL_READ_MILLIS
                     visit.confirming = quick
-                    val second = if (proof == Proof.SURE_DESPITE_GAPS) secondReadFrom(visit, section) else null
+                    val second = if (proof == Proof.SURE_DESPITE_GAPS) secondReadFrom(visit, section, hasStayed(visit, read, section, !quick)) else null
                     requestRead(visit, maxOf(second ?: 0L, clock.elapsed() + if (quick) 0L else READ_EVERY_MILLIS), atOnce = true)
                 }
                 else -> requestRead(visit)
@@ -1266,10 +1367,8 @@ internal class AppSession(
         if (read.detections.none { it.section == section }) return false
         // On another page, or a while ago, it says nothing about what Back would leave.
         if (clock.elapsed() - read.endedAt >= COVER_LASTS_MILLIS) return false
-        // Some apps report new windows all the time, so that ends when every read goes on finding it.
-        val foundSince = maxOf(visit.sections[section]?.foundSince ?: read.startedAt, visit.settledAt)
         val isSlow = clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS
-        val stayed = proof != Proof.SURE && read.startedAt - foundSince >= if (isSlow) SURELY_STAYED_MILLIS else STAYED_MILLIS
+        val stayed = proof != Proof.SURE && hasStayed(visit, read, section, isSlow)
         if (read.page != visit.page && !stayed) return false
         // A gap can hide what makes it something else, such as a video from a message. That has no Home button in sight.
         if (read.hasGaps) when (proof) {
@@ -1282,7 +1381,7 @@ internal class AppSession(
             }
         }
         // For a moment a page can look like a blocked one, and Back would leave it.
-        if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section).let { it == null || read.startedAt < it }) return false
+        if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section, stayed).let { it == null || read.startedAt < it }) return false
         if (read.change == visit.change) return true
         if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
@@ -1295,8 +1394,19 @@ internal class AppSession(
     }
 
     /** A read from then on makes it certain that a page is there, after the one that found it first. */
-    private fun secondReadFrom(visit: Visit, section: Section): Long? =
-        visit.sections[section]?.firstFind(after = visit.settledAt)?.let { it + SECOND_READ_MILLIS }
+    private fun secondReadFrom(visit: Visit, section: Section, stayed: Boolean): Long? =
+        visit.sections[section]?.firstFind(after = if (stayed) visit.settledAt else lastPageStart(visit))?.let { it + SECOND_READ_MILLIS }
+
+    /**
+     * An app that reports new windows all the time would keep every page open. That ends when all reads have gone on
+     * finding the section for a while. Someone who goes to another page causes one or two of those reports.
+     */
+    private fun hasStayed(visit: Visit, read: Read, section: Section, isSlow: Boolean): Boolean {
+        val since = maxOf(visit.sections[section]?.foundSince ?: return false, visit.settledAt)
+        val isConstant = visit.openings.size == CONSTANT_OPENINGS &&
+            clock.elapsed() - visit.openings.first() <= if (isSlow) 2 * SURELY_STAYED_MILLIS else 2 * STAYED_MILLIS
+        return isConstant && read.startedAt - since >= if (isSlow) SURELY_STAYED_MILLIS else STAYED_MILLIS
+    }
 
     /** What was read before this may have been another page. */
     private fun lastPageStart(visit: Visit) = maxOf(visit.settledAt, visit.openedAt)
@@ -1364,6 +1474,8 @@ internal class AppSession(
         const val CONFIRM_WITHIN_MILLIS = 1_500L
         /** From pressing what opens a menu until that menu has been read. */
         const val MENU_OPENS_MILLIS = 5_000L
+        /** When the page is still there without a menu after this, none is coming. */
+        const val MENU_COMES_MILLIS = 1_500L
         /** For one visit to an app. */
         const val MOST_MENUS = 2
         /** Longer than the slowest read, and one more. */
@@ -1381,6 +1493,7 @@ internal class AppSession(
         const val SETTLE_IN_APP_MILLIS = 400L
         const val SECOND_READ_MILLIS = 150L
         const val STAYED_MILLIS = 1_000L
+        const val CONSTANT_OPENINGS = 5
         /** When a slow page that never stops changing has shown the section for this long, they are surely still there. */
         const val SURELY_STAYED_MILLIS = 2_400L
         /** Two reads with gaps this far apart rarely miss the same thing by chance. */
@@ -1393,6 +1506,8 @@ internal class AppSession(
         const val PAGE_SETTLES_MILLIS = 600L
         const val FRESH_AFTER_OPENING_MILLIS = 1_000L
         const val FRESH_EVERY_MILLIS = 5_000L
+        const val FRESH_EVERY_COVERED_MILLIS = 1_500L
+        const val PAUSE_MILLIS = 500L
         /** Reading afresh may take up about a tenth of the time. */
         const val FRESH_REST = 10
         const val LONGEST_FRESH_REST_MILLIS = 30_000L
@@ -1407,6 +1522,9 @@ internal class AppSession(
         const val MOST_PAGE_GONE = 2
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24
+        const val MOST_BAR_TRIES = 2
+        /** About 56 to 64 dp on most phones. */
+        const val BAR_PIXELS = 168
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L

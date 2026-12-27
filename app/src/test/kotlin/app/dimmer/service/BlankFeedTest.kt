@@ -4,6 +4,7 @@ import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section.INSTAGRAM_FEED
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.ScreenNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,6 +160,52 @@ class BlankFeedTest {
             times += unknown.now() - from
             assertTrue("still: $still: $times", times.max() <= 360)
         }
+    }
+
+    // From the feed to another tab
+
+    /** How long the empty area stays over a page that isn't known, at worst. */
+    private fun goesAfter(feedScreen: ScreenNode, otherScreen: ScreenNode, elsewhereFirst: Boolean = false, prepare: Harness.() -> Unit = {}): Long =
+        (0L..1_000L step 90).flatMap { offset -> listOf(100L, 400L, 3_000L).map { offset to it } }.maxOf { (offset, busyFor) ->
+            val h = Harness(blocked(INSTAGRAM_FEED))
+            h.phone.screen = otherScreen
+            h.start(); h.open()
+            if (elsewhereFirst) h.play(6_000)
+            h.phone.screen = feedScreen
+            h.show(FEED); h.play(2_500); h.pass(1_000 + offset)
+            assertEquals(feed, h.cover.sections)
+            h.prepare()
+            h.phone.screen = otherScreen
+            h.show()
+            val from = h.now()
+            while (h.cover.areas.isNotEmpty() && h.now() < from + 5_000) if (h.now() < from + busyFor) h.play(20, step = 20) else h.pass(20)
+            h.now() - from
+        }
+
+    /** Until a fresh read replaces the old copy. */
+    private fun Harness.rememberFeed() {
+        phone.sectionsRemembered = listOf(FEED)
+        phone.duringRead = { if (phone.sections.isEmpty() && phone.freshReads.last() == phone.reads.last()) phone.sectionsRemembered = null }
+    }
+
+    @Test fun `it goes from another tab within two reads, whatever makes that hard`() {
+        val feedPage = pageWith("layout", "feed_list")
+        val chats = pageWith("layout", "chat_list")
+        val times = mapOf(
+            "nothing" to (goesAfter(feedPage, chats) to 400L),
+            "reads of 250 ms" to (goesAfter(feedPage, chats) { phone.readTakes = 250 } to 650L),
+            "reads of 400 ms" to (goesAfter(feedPage, chats) { phone.readTakes = 400 } to 800L),
+            "only shared landmarks, another one here" to (goesAfter(pageWith("layout"), chats) to 400L),
+            "only shared landmarks, seen elsewhere before" to (goesAfter(pageWith("layout"), pageWith("layout"), elsewhereFirst = true) to 400L),
+            "only the frame that Android puts around every page" to (goesAfter(pageWith("content"), pageWith("content")) to 400L),
+            "Android remembers the feed" to (goesAfter(feedPage, chats) { rememberFeed() } to 600L),
+        )
+        println("TAB " + times.map { (what, time) -> "$what: ${time.first}" })
+        for ((what, time) in times) assertTrue("$what: ${time.first} ms", time.first <= time.second)
+        val playing = Harness(blocked(INSTAGRAM_FEED)).apply { phone.sections = listOf(FEED); start(); open(); play(9_000) }
+        playing.rememberFeed()
+        playing.show(); playing.play(1_900)
+        assertTrue("An old copy, and a video that never stops", playing.cover.areas.isEmpty())
     }
 
     // Reels stands for a slow page that is covered.

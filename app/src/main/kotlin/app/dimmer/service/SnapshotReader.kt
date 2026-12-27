@@ -125,7 +125,7 @@ internal class SnapshotReader(
             level = next
             depth++
         }
-        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass), hasGaps, fresh, kept)
+        return Reading(ScreenSnapshot(packageName, appVersion, window, complete, top.build(), windowClass, hasGaps), hasGaps, fresh, kept)
     }
 
     private class Copy(val source: UiNode) {

@@ -39,8 +39,10 @@ interface PhoneInfo {
     fun installed(): Set<SocialApp>
     /** The real icons of installed apps. One that can't be loaded is missing, and its app gets its logo instead. */
     fun installedIcons(): Map<SocialApp, ImageBitmap>
-    /** True when Dimmer's switch in Android's Accessibility settings is on. */
+    /** True while Android has Dimmer's service running. */
     fun accessOn(): Boolean
+    /** True when Dimmer's switch in Android's Accessibility settings is on, whether the service runs or not. */
+    fun accessSwitchedOn(): Boolean
     /** True when Dimmer may change Android's modes, which is how it turns the screen grey. */
     fun greyscaleAllowed(): Boolean
     /** How long a message with a button stays: [millis], or longer for people who told Android they need more time. */
@@ -51,6 +53,9 @@ interface PhoneInfo {
     /** The local time. Sends the new one every minute, and when the clock or time zone is changed. */
     val now: Flow<ZonedDateTime>
 }
+
+/** [enabled] is Android's list of services that are switched on, separated by colons. */
+internal fun isListed(enabled: String?, vararg names: String): Boolean = enabled.orEmpty().split(':').any { it in names }
 
 /** Questions to, and doors into, the phone itself. */
 class Phone(private val context: Context) : PhoneInfo {
@@ -89,6 +94,11 @@ class Phone(private val context: Context) : PhoneInfo {
         ?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
         .orEmpty()
         .any { info -> info.resolveInfo?.serviceInfo?.let { ComponentName(it.packageName, it.name) } == service }
+
+    override fun accessSwitchedOn(): Boolean = isListed(
+        Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+        service.flattenToString(), service.flattenToShortString(),
+    )
 
     override fun greyscaleAllowed(): Boolean =
         context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
@@ -135,8 +145,20 @@ class Phone(private val context: Context) : PhoneInfo {
         )
     }
 
-    fun openAppInfo() =
-        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    fun openAppInfo() = open(appInfo())
+
+    private fun appInfo() =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+
+    /** Samsung's list of apps that it never puts to sleep. Whether Dimmer is on it can't be read. */
+    fun openNeverSleepingApps() = open(
+        // Documented at developer.samsung.com/mobile/app-management.html. 2 is the list of never sleeping apps.
+        Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY")
+            .setPackage("com.samsung.android.lool").putExtra("activity_type", 2),
+        // Dimmer's battery page. Not a documented constant, so App info comes after it.
+        Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", Uri.fromParts("package", context.packageName, null)),
+        appInfo(),
+    )
 
     /** Color correction where greyscale has to be set up. Otherwise Dimmer's own access page, or its mode if that was turned off. */
     fun openGreyscaleAccess(status: GreyStatus) =

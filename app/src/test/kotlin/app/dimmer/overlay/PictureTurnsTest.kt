@@ -14,9 +14,12 @@ class PictureTurnsTest {
         assertTrue(turns.take(0))
     }
 
-    @Test fun `not again once the colours are known`() {
+    @Test fun `once more to check the colours, then not again`() {
         turns.coverAppeared()
         turns.take(0)
+        turns.succeeded()
+        assertFalse(turns.take(1400))
+        assertTrue(turns.take(1500))
         turns.succeeded()
         assertFalse(turns.take(100_000))
         turns.coverAppeared()
@@ -36,13 +39,15 @@ class PictureTurnsTest {
         assertEquals(listOf(0L, 1000L, 2000L, 3000L), (0L until 100_000L step 100).filter { turns.take(it) })
     }
 
-    @Test fun `a cover that appears while a picture is being read gets its own`() {
+    @Test fun `a check that shows nothing isn't repeated, and one that is refused is`() {
         turns.coverAppeared()
         turns.take(0)
-        turns.coverAppeared()
         turns.succeeded()
-        assertFalse(turns.take(1000))
-        assertTrue(turns.take(4000))
+        turns.take(1500)
+        turns.refused()
+        assertTrue(turns.take(2500))
+        turns.unclear()
+        assertFalse(turns.take(100_000))
     }
 
     @Test fun `after a switch to dark the app gets time to redraw`() {
@@ -67,7 +72,7 @@ class PictureTurnsTest {
         turns.take(0)
         assertEquals(700L, turns.nextIn(300))
         turns.succeeded()
-        assertEquals(null, turns.nextIn(300))
+        assertEquals(1200L, turns.nextIn(300))
         turns.coverAppeared()
         assertEquals(3700L, turns.nextIn(300))
     }

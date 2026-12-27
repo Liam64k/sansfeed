@@ -10,6 +10,7 @@ import org.junit.Test
 
 class AppColoursTest {
     private val white = 0xFFFFFFFF.toInt()
+    private val black = 0xFF000000.toInt()
     private val dim = 0xFF15202B.toInt()
     private val page = Surroundings(SocialApp.X, dark = false, Place.PAGE)
     private val window = Bounds(0, 0, 1000, 2000)
@@ -122,7 +123,7 @@ class AppColoursTest {
     @Test fun `a refused picture is tried again a second later without any change on screen`() {
         answer(true)
         look(0)
-        assertEquals(listOf(0L, 1000L), stayStill { if (it == 1) null else mapOf(Place.PAGE to dim) })
+        assertEquals("The third one checks", listOf(0L, 1000L, 2500L), stayStill { if (it == 1) null else mapOf(Place.PAGE to dim) })
         assertEquals(dim, colours.of(page))
         assertEquals("Known now", null, later.due)
     }
@@ -166,5 +167,35 @@ class AppColoursTest {
         shown = false
         pictures.single().found(null)
         assertEquals(null, later.due)
+    }
+
+    @Test fun `a colour seen while the page was still opening is corrected`() {
+        answer(true)
+        look(0)
+        assertEquals(listOf(0L, 1500L), stayStill { mapOf(Place.PAGE to if (it == 1) black else dim) })
+        assertEquals(dim, colours.of(page))
+    }
+
+    @Test fun `an older picture that comes in late doesn't replace a newer one`() {
+        answer(true)
+        look(0)
+        look(1000)
+        pictures[1].found(mapOf(Place.PAGE to dim))
+        val due = later.due
+        pictures[0].found(mapOf(Place.PAGE to black))
+        assertEquals(dim, colours.of(page))
+        assertEquals(due, later.due)
+    }
+
+    @Test fun `a picture asked for before another cover appeared doesn't count`() {
+        answer(true)
+        look(0)
+        colours.coverAppeared()
+        assertFalse(pictures.single().stillWanted())
+        pictures.single().found(mapOf(Place.PAGE to black))
+        assertEquals(white, colours.of(page))
+        look(1000)
+        pictures.last().found(mapOf(Place.PAGE to dim))
+        assertEquals(dim, colours.of(page))
     }
 }

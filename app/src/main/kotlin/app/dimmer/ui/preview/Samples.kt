@@ -13,6 +13,7 @@ import app.dimmer.core.rules.RuleSet
 import app.dimmer.data.Use
 import app.dimmer.ui.SectionSupport
 import app.dimmer.ui.asSupport
+import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.GreyStatus
 import app.dimmer.ui.state.PhoneFacts
 import app.dimmer.ui.state.allAppsState
@@ -32,7 +33,7 @@ class Samples(icons: Map<SocialApp, ImageBitmap> = emptyMap()) {
     }
 
     val phone = PhoneFacts(
-        icons = icons, installed = SocialApp.entries.toSet(), accessOn = true,
+        icons = icons, installed = SocialApp.entries.toSet(), access = Access.ON,
         now = ZonedDateTime.of(2027, 1, 4, 11, 30, 0, 0, ZoneOffset.UTC), // A Monday.
     )
 
