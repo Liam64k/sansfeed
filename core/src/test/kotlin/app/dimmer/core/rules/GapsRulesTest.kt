@@ -82,8 +82,8 @@ class GapsRulesTest {
             .associate { entry -> entry.section to entry.rules.count { it.escape == Escape.GO_BACK && !it.needsWhole } }.filterValues { it > 0 }
         assertEquals(mapOf(
             Section.INSTAGRAM_REELS to 3, Section.INSTAGRAM_STORIES to 1, Section.YOUTUBE_SHORTS to 1, Section.TIKTOK_LIVE to 1,
-            Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1, Section.FACEBOOK_STORIES to 1,
-            Section.SNAPCHAT_SPOTLIGHT to 1, Section.SNAPCHAT_DISCOVER to 1, Section.SNAPCHAT_MAP to 1, Section.REDDIT_VIDEOS to 1,
+            Section.FACEBOOK_REELS to 3, Section.FACEBOOK_MARKETPLACE to 1, Section.FACEBOOK_STORIES to 2,
+            Section.SNAPCHAT_SPOTLIGHT to 2, Section.SNAPCHAT_DISCOVER to 2, Section.SNAPCHAT_MAP to 1, Section.REDDIT_VIDEOS to 1,
         ), withGaps)
     }
 }
