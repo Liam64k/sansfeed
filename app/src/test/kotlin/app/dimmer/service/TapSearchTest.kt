@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.TapTarget
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -58,6 +59,23 @@ class TapSearchTest {
         )
         for ((what, other) in others) assertNull(what, find(page(other)))
         assertNull(find(page()))
+    }
+
+    @Test fun `only the elements that tell a page say whether it has gone`() {
+        val before = Node(bounds = SCREEN)
+        val player = Node("player", SCREEN)
+        val button = Node("favorite", place)
+        fun Node.mark() = Mark(resourceName, className, bounds)
+        val marks = listOf(player.mark(), button.mark())
+        val hasGone = TapSearch { now }.watch(listOf(before, player, button), marks, SCREEN)!!
+        before.gone = true
+        assertFalse("What lay under it went", hasGone())
+        button.gone = true
+        assertTrue("Another page in the same frame", hasGone())
+        assertFalse("The button wasn't read", TapSearch { now }.watch(listOf(player), marks, SCREEN)!!())
+        player.gone = true
+        assertTrue(TapSearch { now }.watch(listOf(player), marks, SCREEN)!!())
+        assertNull("The page wasn't read", TapSearch { now }.watch(listOf(before, button), marks, SCREEN))
     }
 
     @Test fun `a press has worked when the tab opens or a landmark goes`() {

@@ -43,6 +43,7 @@ class SnapchatFacebookTest {
         assertEquals(Escape.GO_BACK, found.escape)
         assertTrue(found.fromChat)
         assertNull(found.tap)
+        assertEquals("The same player shows a friend's snap", listOf(video, like).map { it.bounds }, found.marks.map { it.bounds })
     }
 
     @Test fun `a friend's snap, a chat and a chat over Spotlight are never touched`() {

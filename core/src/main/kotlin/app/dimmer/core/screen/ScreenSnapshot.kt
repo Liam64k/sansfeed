@@ -94,6 +94,8 @@ enum class TapStep {
  * [rowMargin] is the empty space at the bottom of that row, under its names.
  * [tiles] are the pictures of a grid inside [region] and [behindBar], on screen like it. All of [region] is covered, with or without them.
  * [behindBar] is set when the page goes on below [region], behind a bar that floats over it.
+ * [marks] are the element that a page to go back from was recognised by, and the button in it if that is needed to tell it. To ask whether they
+ * are still there.
  * [around] floats over [region] and stays usable, so only what is around it is covered.
  */
 data class Detection(
@@ -109,7 +111,11 @@ data class Detection(
     val behindBar: BehindBar? = null,
     val around: Bounds? = null,
     val rowMargin: Int = 0,
+    val marks: List<Mark> = emptyList(),
 )
+
+/** Tells an element from the others of the same read. */
+data class Mark(val viewId: String?, val className: String?, val bounds: Bounds)
 
 /** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable.
  * [apart] has each of them where the page also shows between them. It is empty when they lie on one bar. */

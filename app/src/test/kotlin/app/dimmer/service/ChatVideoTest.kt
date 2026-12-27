@@ -72,6 +72,75 @@ class ChatVideoTest {
         }
     }
 
+    @Test fun `also when the check whether the video has gone is wrong or gives no answer`() {
+        for (answer in listOf({ true }, null)) for (late in listOf(300L, 700L, 1_100L, 1_550L, 3_100L, 6_000L)) for (read in listOf(0L, 300, 700)) {
+            val h = inChat()
+            h.phone.hasGone = answer
+            h.phone.readTakes = read
+            h.show(video)
+            while (h.phone.backs == 0) h.play(50)
+            h.play(late); h.show(); h.play(30_000)
+            assertEquals("$late, reads $read, ${answer?.invoke()}", listOf(1, 0), listOf(h.phone.backs, h.phone.homes))
+            assertTrue(h.cover.areas.isEmpty())
+        }
+    }
+
+    /** How long after the video opened it was empty, with something that happens [during] its first read. */
+    private fun emptyAfter(read: Long, during: Harness.() -> Unit): Long? {
+        val h = inChat()
+        h.phone.readTakes = read
+        val openedAt = h.now()
+        h.show(video)
+        while (h.phone.freshReads.none { it >= openedAt }) h.pass(10)
+        h.pass(read / 2); h.during()
+        while (h.cover.blank.isEmpty() && h.now() < openedAt + 5_000) h.pass(10)
+        return h.now() - h.phone.freshReads.first { it >= openedAt }
+    }
+
+    @Test fun `the first read that finds it is enough, though the app changes or reports a window meanwhile`() {
+        for (read in listOf(150L, 390, 700)) for (during in listOf<Harness.() -> Unit>({ session.onContent(INSTAGRAM) }, { session.onWindows(fresh = true) }, { mainBusyUntil = now() + read / 2 + 50 })) {
+            val after = emptyAfter(read, during)!!
+            assertTrue("$after ms, reads $read", after <= read + 80)
+        }
+    }
+
+    @Test fun `who is back in the chat before the read ends never sees it empty`() {
+        for (read in listOf(150L, 390, 700, 1_500)) {
+            val h = inChat()
+            h.phone.readTakes = read
+            h.show(video)
+            val reads = h.phone.freshReads.size
+            while (h.phone.freshReads.size == reads) h.pass(10)
+            // The read has the video already, and the check after it asks the video itself.
+            h.pass(read / 2)
+            var ended = false
+            h.phone.duringRead = { ended = true; h.phone.hasGone = { true }; h.phone.sections = emptyList() }
+            h.session.onContent(INSTAGRAM)
+            while (!ended) h.pass(5)
+            h.pass(30)
+            repeat(200) { assertEquals("reads $read", emptySet<Section>(), h.cover.blank); h.play(50) }
+        }
+    }
+
+    @Test fun `the chat is free when the video has gone, before a read has seen that`() {
+        for (read in listOf(60L, 700, 1_500)) {
+            val h = inChat()
+            var hasGone = false
+            h.phone.hasGone = { hasGone }
+            h.phone.hasGaps = true
+            h.phone.readTakes = read
+            h.show(video)
+            while (h.phone.backs == 0) h.play(50)
+            h.play(300)
+            h.show(); hasGone = true
+            val gone = h.now()
+            while (h.cover.blank.isNotEmpty() && h.now() < gone + 5_000) h.play(25)
+            assertTrue("${h.now() - gone} ms, reads $read", h.now() - gone <= 100)
+            h.play(10_000)
+            assertTrue(h.cover.areas.isEmpty())
+        }
+    }
+
     @Test fun `opening it again and again leads back to the chat, never out of the app`() {
         val h = inChat()
         h.phone.onBack = { h.show() }

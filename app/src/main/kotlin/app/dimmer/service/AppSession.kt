@@ -78,7 +78,7 @@ internal class AppSession(
         val cost: Long = 0,
         val landmarks: Set<String> = emptySet(),
         /** A video from a chat that was found is still open now that the read is over. */
-        val stillOpen: Boolean = false,
+        val stillOpen: Boolean? = null,
     ) {
         /** It got to the end of the page. */
         val complete: Boolean get() = snapshot?.complete == true
@@ -205,6 +205,8 @@ internal class AppSession(
         var leaving: LeftBehind? = null
         /** The landmarks of pages without the section. */
         val landmarksElsewhere = mutableMapOf<Section, MutableSet<String>>()
+        /** The window of a page that Back was pressed on, which isn't read while it is asked whether that page has gone. */
+        var closing: Int? = null
         /** What has been covered before, and in which window. */
         val known = mutableSetOf<Pair<Int, Section>>()
         /** Whether the next read has to be fresh or may not be, because it decides if something is pressed. Null when it doesn't. */
@@ -814,6 +816,7 @@ internal class AppSession(
 
     private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
+        if (visit.closing.let { it != null && it == visit.scene.window()?.id }) return requestRead(visit, clock.elapsed() + HOME_CHECK_MILLIS)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
         lookFor(visit, since = lastReadAt)
@@ -827,7 +830,6 @@ internal class AppSession(
         val fresh = mustBeFresh(visit)
         visit.confirming = null
         val freshBefore = visit.freshAt
-        val elsewhere = visit.landmarksElsewhere.mapValues { it.value.toSet() }
         if (fresh) visit.freshAt = startedAt
         // Android copied the first part a moment ago, when the last read ran out of time.
         val goesOn = visit.read.let { it != null && it.fresh && !it.complete && it.change == change }
@@ -848,9 +850,8 @@ internal class AppSession(
                         ?: return@withContext nothing
                     val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
                     val landmarks = snapshot.landmarks()
-                    val video = found.firstOrNull { it.fromChat }?.takeIf { clock.elapsed() - began > NORMAL_READ_MILLIS }
-                    val own = if (video == null) emptySet() else landmarks - elsewhere[video.section].orEmpty()
-                    val stillOpen = own.isNotEmpty() && phone.watch(here.window, own)?.invoke() == false
+                    val video = found.firstOrNull { it.fromChat }
+                    val stillOpen = video?.let { phone.watch(here.window, it.marks) }?.invoke()?.not()
                     nothing.copy(
                         snapshot = snapshot, detections = found, fresh = reading.fresh || goesOn, hasGaps = reading.hasGaps,
                         landmarks = landmarks, stillOpen = stillOpen,
@@ -1370,7 +1371,7 @@ internal class AppSession(
             val stay = visit.sections[area.section] ?: return@flatMap emptyList()
             // A slow read is still looking for it, and what it finds asks for the next one.
             if (!visit.calm || !visit.reading) requestRead(visit, stay.regionAt + checkEvery(visit))
-            if (now >= coverEnds(visit, stay)) return@flatMap emptyList()
+            if (now >= coverEnds(visit, stay) || visit.read.let { it != null && hasClosed(it, stay) }) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
                 if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
                 visit.unproven[area.section] = now
@@ -1413,16 +1414,20 @@ internal class AppSession(
     /**
      * One slow read is enough for what was covered in this window before. Otherwise two in a row are, because some
      * windows are reported as new all the time, and a slow read never sees the end of that. The next one [check]s it.
-     * A video from a chat was looked for once more right after the read, so that it can't be watched until the next.
+     * A video from a chat was asked for once more right after the read, so that it can't be watched until the next.
      */
     private fun mayReturn(visit: Visit, stay: SectionVisit, scene: Scene.Here): Boolean {
         val read = visit.read ?: return false
         val section = stay.detection.section
         fun Read?.found() = this != null && detections.any { it.section == section }
         val known = scene.window.id to section in visit.known && read.page == visit.page
-        val isThere = read.stillOpen && stay.detection.fromChat
+        val isThere = read.stillOpen == true && stay.detection.fromChat
         return (known || isThere || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
     }
+
+    /** What [read] found is gone since: after Back, or a video from a chat at the end of the read already. */
+    private fun hasClosed(read: Read, stay: SectionVisit): Boolean =
+        stay.wentAfter(read.startedAt) || read.stillOpen == false && stay.detection.fromChat
 
     private fun Read?.lacks(section: Section): Boolean =
         this != null && provesAbsence && detections.none { it.section == section }
@@ -1444,7 +1449,9 @@ internal class AppSession(
         }
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
         val foundLast = if (there) stay.regionAt + checkEvery(visit) - COVER_CHECK_MILLIS else stay.regionAt
-        val ends = maxOf(foundLast, visit.stillUntil) + COVER_LASTS_MILLIS
+        // No read looks for it while it is asked whether Back has worked.
+        val closes = if (visit.closing != null && stay.wasPressed) visit.backFrom else 0L
+        val ends = maxOf(foundLast, visit.stillUntil, closes) + COVER_LASTS_MILLIS
         return when {
             // Whatever is being read or waited for now, two reads have said that it is gone.
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
@@ -1542,18 +1549,15 @@ internal class AppSession(
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
             Exit.BACK -> {
-                // What is there without the page as well shows nothing.
-                val landmarks = visit.read?.landmarks.orEmpty() - visit.landmarksElsewhere[leave.section].orEmpty()
-                val hasGone = attempt("Watching a page", null) { phone.watch(scene.window, landmarks) }
+                val hasGone = watch(visit, stay, scene.window)
                 val pressed = attempt("Pressing Back", false) { phone.back() }
                 if (pressed) pressed(visit, stay, exit) else stay.backRefusals++
                 val settles = if (pressed) settles(visit, SETTLE_AFTER_BACK_MILLIS) else SETTLE_MILLIS
                 visit.settledAt = clock.elapsed() + settles
                 if (pressed) {
                     visit.backFrom = visit.settledAt
-                    if (hasGone != null) watchPage(visit, stay, leave.section, hasGone)
-                    // Shows whether the app is frozen, and then the wait gets longer.
-                    requestRead(visit)
+                    // Either shows whether the app is frozen, and then the wait gets longer.
+                    if (hasGone != null) watchPage(visit, stay, scene.window, hasGone) else requestRead(visit)
                 }
                 readWhenSettled(visit, settles)
             }
@@ -1673,25 +1677,57 @@ internal class AppSession(
     }
 
     /** The user can also open the next video before a read has seen that Back worked. The phone's Home would then throw them out. */
-    private fun watchPage(visit: Visit, stay: SectionVisit, section: Section, hasGone: () -> Boolean) {
+    private fun watchPage(visit: Visit, stay: SectionVisit, window: AppWindow, first: () -> Boolean) {
         val pressedAt = clock.elapsed()
+        // A slow read would hold up the check, and the chat would stay empty until both are over.
+        if (stay.detection.fromChat && (visit.read?.cost ?: 0L) > QUICK_READ_MILLIS) visit.closing = window.id
+        fun isOver() = visit.sections[stay.detection.section] !== stay || !stay.awaits(Exit.BACK, pressedAt)
         visit.scope.launch {
-            var stayed = false
-            while (!stayed) {
+            var hasGone = first
+            while (true) {
                 delay(HOME_CHECK_MILLIS)
                 val startedAt = clock.elapsed()
                 val (gone, took) = withContext(readContext) {
                     val began = clock.elapsed()
                     attempt("Checking a page", null) { hasGone() } to clock.elapsed() - began
                 }
-                if (visit.sections[section] !== stay || !stay.awaits(Exit.BACK, pressedAt)) return@launch
+                heldUp(visit, took, usual = 0L)
+                if (isOver()) {
+                    visit.closing = null
+                    return@launch
+                }
                 // A frozen app gives no answer, which looks the same as an element that is gone.
                 if (gone == null || took >= FROZEN_MILLIS) continue
-                if (gone) stay.backWorked() else if (startedAt >= pressedAt + SETTLED_AFTER_BACK_MILLIS) stay.stayed() else continue
-                stayed = true
+                if (!gone) {
+                    if (startedAt < pressedAt + SETTLED_AFTER_BACK_MILLIS) continue
+                    visit.closing = null
+                    stay.stayed()
+                    return@launch requestRead(visit)
+                }
+                visit.closing = null
+                // What it covered is most likely the chat now.
+                stay.wentAt(clock.elapsed())
+                if (visit.reading) {
+                    visit.overtaken = true
+                    visit.outdated = true
+                }
+                requestRead(visit, atOnce = true)
+                apply(visit)
+                while (stay.seemsGone) {
+                    delay(HOME_CHECK_MILLIS)
+                    if (isOver()) return@launch
+                }
+                // The app only made another element of the same page.
+                hasGone = watch(visit, stay, window) ?: return@launch
             }
-            requestRead(visit)
         }
+    }
+
+    /** An element that is there without the page as well shows nothing. A chat may have the player of its video ready, though. */
+    private fun watch(visit: Visit, stay: SectionVisit, window: AppWindow): (() -> Boolean)? {
+        val page = stay.detection.marks
+        if (!stay.detection.fromChat && page.firstOrNull()?.viewId in visit.landmarksElsewhere[stay.detection.section].orEmpty()) return null
+        return attempt("Watching a page", null) { phone.watch(window, page) }
     }
 
     // Following only

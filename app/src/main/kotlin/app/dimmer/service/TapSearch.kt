@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
@@ -97,8 +98,15 @@ internal class TapSearch(private val now: () -> Long) {
         return { !wasOpen && isOpen(tab) || there.any { !it.isThere() } }
     }
 
-    /** Whether one of a page's [landmarks] is gone. A page that opens again has new ones. */
-    fun hasGone(landmarks: List<UiNode>, window: Bounds): Boolean = landmarks.any { !(it.refresh() && it.visible && it.bounds.fillsMostOf(window)) }
+    /**
+     * Asks whether the page with these [marks] has gone, the first of which fills it. Only those same elements are asked,
+     * so a page that opens again is another one. What else was read may go while the page stays, such as the one before it.
+     */
+    fun watch(kept: List<UiNode>, marks: List<Mark>, window: Bounds): (() -> Boolean)? {
+        val nodes = marks.map { mark -> kept.firstOrNull { it.bounds == mark.bounds && it.className == mark.className && it.resourceName?.substringAfter(":id/") == mark.viewId } }
+        val page = nodes.firstOrNull()?.takeIf { it.bounds.fillsMostOf(window) } ?: return null
+        return { nodes.filterNotNull().any { !(it.refresh() && it.visible && (it !== page || it.bounds.fillsMostOf(window))) } }
+    }
 
     private fun isOpen(tab: UiNode): Boolean {
         var left = MOST_IN_BUTTON

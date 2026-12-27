@@ -400,7 +400,7 @@ class InstagramRulesTest {
 
     @Test fun `stories are still found when one part has another name`() {
         for (id in listOf("reel_viewer_root", "reel_viewer_media_container", "reel_viewer_media_layout", "reel_viewer_progress_bar"))
-            assertEquals(id, fullStory().detect(), fullStory().renamed(id).detect())
+            assertEquals(id, fullStory().detect().map { it.copy(marks = emptyList()) }, fullStory().renamed(id).detect().map { it.copy(marks = emptyList()) })
         assertNothing("only the media", app(node("reel_viewer_media_layout", row(150, 2070), node("reel_viewer_media_container", row(150, 2070)))))
     }
 
