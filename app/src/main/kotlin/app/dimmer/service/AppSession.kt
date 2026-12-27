@@ -86,7 +86,8 @@ internal class AppSession(
         val provesAbsence: Boolean get() = complete && !hasGaps
     }
 
-    private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene) {
+    /** @param fromApp another app was in front before, and this one wasn't left on a Short. */
+    private inner class Visit(val app: SocialApp, val packageName: String, var scene: Scene, val fromApp: Boolean) {
         val scope = CoroutineScope(this@AppSession.scope.coroutineContext + SupervisorJob(this@AppSession.scope.coroutineContext.job))
         val sections = SectionVisits()
         val startedAt = clock.elapsed()
@@ -209,6 +210,8 @@ internal class AppSession(
         var wake: Job? = null
         /** The time that [settings] are for. */
         var decidedAt: ZonedDateTime = clock.now()
+        /** Until then Back leads to the app with the link that opened a Short, once the app's Home is there. */
+        var returnUntil: Long? = null
         /** The menu that Dimmer opened to get to another feed, until it is used or gone. */
         var menu: OwnMenu? = null
         /** What was given to the overlay last, and stays there while a menu is open over the suggested feed. */
@@ -286,6 +289,10 @@ internal class AppSession(
     /** Android couldn't say what is in front, and no controlled app was known to be there. */
     private var lost = false
     private var stopped = false
+    /** The app that was in front before the one that is visited, or null when that isn't known. */
+    private var cameFrom: String? = null
+    /** Apps that were left while a Short was open. It is still there when the user comes back. */
+    private val leftOnShort = mutableSetOf<SocialApp>()
 
     fun start() {
         listen(Listening.NOTHING)
@@ -532,8 +539,12 @@ internal class AppSession(
         val scene = scene(look)
         val current = visit
         when {
-            scene is Scene.Away -> endVisit()
+            scene is Scene.Away -> {
+                endVisit()
+                cameFrom = scene.front
+            }
             scene is Scene.Here && scene.window.packageName != current?.packageName -> {
+                if (current != null) cameFrom = current.packageName
                 endVisit()
                 startVisit(scene)
             }
@@ -548,7 +559,7 @@ internal class AppSession(
     private fun startVisit(scene: Scene.Here) {
         val packageName = scene.window.packageName
         val app = AppPackages.appOf(packageName) ?: return
-        val visit = Visit(app, packageName, scene)
+        val visit = Visit(app, packageName, scene, fromApp = app !in leftOnShort && cameFrom?.let(phone::isOrdinaryApp) == true)
         this.visit = visit
         visit.following.opened(clock.elapsed())
         count(visit)
@@ -607,6 +618,8 @@ internal class AppSession(
             it.systemWindows = systemWindows
             leftBehind[ended.app] = it
         }
+        val onShort = ended.read?.detections.orEmpty().any { it.section == Section.YOUTUBE_SHORTS }
+        if (onShort) leftOnShort += ended.app else leftOnShort -= ended.app
         ended.following.left(clock.elapsed())
         ended.scope.cancel()
         attempt("Hiding the cover") { overlays.cover.hide() }
@@ -923,6 +936,37 @@ internal class AppSession(
             captures.onCapture(snapshot, read.detections)
         }
         apply(visit, justRead = true)
+        returnToLink(visit, read)
+    }
+
+    /**
+     * YouTube doesn't show that a Short was opened by a link, and after Back alone it can go on in a small window. So its
+     * Home is pressed first, and one Back from there leads to the app with the link. When in doubt the user stays on Home.
+     */
+    private fun returnToLink(visit: Visit, read: Read) {
+        val until = visit.returnUntil ?: return
+        if (visit !== this.visit || read.startedAt < visit.settledAt) return
+        val scene = visit.scene as? Scene.Here
+        val mayPress = scene != null && scene.standing == Standing.IN_FRONT && scene.focused && scene.keyboard == null && !scene.hasNeighbour
+        val found = read.detections.map { it.section }
+        when {
+            !mayPress || visit.tappedAt > 0 || clock.elapsed() > until -> visit.returnUntil = null
+            // Home hasn't taken the press yet, or a part of the page is missing.
+            Section.YOUTUBE_SHORTS in found || !read.provesAbsence -> Unit
+            // The user has gone on.
+            Section.YOUTUBE_HOME !in found -> visit.returnUntil = null
+            // Back could open the video in the small player again.
+            read.detections.any { it.around != null } -> visit.returnUntil = null
+            !read.fresh || read.page != visit.page -> {
+                visit.confirming = true
+                requestRead(visit, atOnce = true)
+            }
+            else -> {
+                visit.returnUntil = null
+                visit.sections.presses.add(clock.elapsed())
+                attempt("Going back to a link", false) { phone.back() }
+            }
+        }
     }
 
     /** A page is covered, and there is nothing in it that has to stay usable or that Dimmer still wants to do. */
@@ -1237,9 +1281,12 @@ internal class AppSession(
         area.style == CoverStyle.BLANK && visit.sections[area.section]?.detection?.barsHidden == true
 
     /** Leaves the place of the lower bar free while the bars are hidden, where the user can scroll until they are back. */
-    private fun withWayOut(visit: Visit, area: CoverArea): CoverArea =
-        if (!hidesBars(visit, area)) area
-        else area.copy(region = area.region.run { copy(bottom = maxOf(top, bottom - BAR_PIXELS)) })
+    private fun withWayOut(visit: Visit, area: CoverArea): CoverArea {
+        if (!hidesBars(visit, area)) return area
+        // Around a small player there are several areas, and only the end of the page is where the bar goes.
+        val end = (visit.sections[area.section]?.detection?.region ?: area.region).bottom - BAR_PIXELS
+        return area.copy(region = area.region.run { copy(bottom = bottom.coerceAtMost(end).coerceAtLeast(top)) })
+    }
 
     /** What is left of this area beside [window]. A hidden button isn't cut into pieces. */
     private fun CoverArea.around(window: Bounds): List<CoverArea> = when {
@@ -1544,6 +1591,8 @@ internal class AppSession(
             when (result) {
                 // What opens is read at once, but the page that is left can take a while to go.
                 Press.DONE -> {
+                    val isFirst = visit.returnUntil == null && leave.section !in visit.seenWithout && !stay.wasPressed
+                    if (leave.section == Section.YOUTUBE_SHORTS && visit.fromApp && visit.tappedAt == 0L && isFirst) visit.returnUntil = clock.elapsed() + RETURN_MILLIS
                     pressed(visit, stay, Exit.HOME_BUTTON)
                     visit.settledAt = clock.elapsed() + SETTLE_IN_APP_MILLIS
                     visit.homeAgainFrom = clock.elapsed() + settles(visit, HOME_AGAIN_MILLIS)
@@ -2043,6 +2092,8 @@ internal class AppSession(
         const val SCROLL_ENDS_MILLIS = 300L
         /** About 56 to 64 dp on most phones. */
         const val BAR_PIXELS = 168
+        /** After this the user may have gone on by themselves. */
+        const val RETURN_MILLIS = 3_000L
         const val COVER_CHECK_MILLIS = 500L
         const val STILL_AFTER_READS = 4
         const val STILL_CHECK_MILLIS = 5_000L

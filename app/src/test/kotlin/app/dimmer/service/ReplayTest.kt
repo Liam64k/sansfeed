@@ -229,6 +229,26 @@ class ReplayTest {
         assertEquals(covers.toMap(), walk.covers())
     }
 
+    // The player: Break, subscriptions.xml, on the page of the capture above.
+    @Test fun `YouTube, the feed stays empty beside a small player, also after that is moved to the top`() {
+        fun home(player: ScreenNode?) = youtube(
+            row("toolbar_container", 0, 215, box("youtube_logo", 0, 80, 360, 215)),
+            *listOfNotNull(row("results", 215, 2214, type = RECYCLER, scrollable = true), player).toTypedArray(),
+        )
+        fun player(top: Int) = box("watch_player", 540, top, 1060, top + 292, box("modern_miniplayer_close", 940, top, 1060, top + 120, clickable = true))
+        val walk = Walk(blocked(Section.YOUTUBE_HOME), SocialApp.YOUTUBE, YOUTUBE, home(null))
+        for (top in listOf(1770, 300)) {
+            walk.open(home(player(top)))
+            assertEquals("nothing is pressed", emptyList<String>(), walk.h.phone.log)
+            assertEquals(
+                setOf(
+                    Bounds(0, 215, 1080, top), Bounds(0, top, 540, top + 292), Bounds(1060, top, 1080, top + 292), Bounds(0, top + 292, 1080, 2082),
+                ),
+                walk.h.cover.areas.map { it.region }.toSet(),
+            )
+        }
+    }
+
     // TikTok: enkaku, com.ss.android.ugc.trill on a Samsung SM-A075F, September 2026.
 
     private fun tiktok(vararg inPlayer: ScreenNode) = row(

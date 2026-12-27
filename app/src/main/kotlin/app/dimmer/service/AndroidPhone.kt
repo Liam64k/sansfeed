@@ -234,6 +234,12 @@ internal class AndroidPhone(
         }
     }
 
+    override fun isOrdinaryApp(packageName: String): Boolean = attempt("Looking for the home screen", otherwise = false) {
+        val homes = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }
+        homes.isNotEmpty() && packageName !in homes && packageName !in setOf("android", "com.android.systemui")
+    }
+
     /**
      * Without a list of packages, because Android then stops reporting windows opening and closing. Changes inside
      * apps are only asked for while a controlled app is in front.

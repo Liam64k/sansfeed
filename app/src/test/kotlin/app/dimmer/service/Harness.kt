@@ -315,6 +315,7 @@ internal class Harness(
         var onScroll: () -> Unit = {}
         override fun findList(window: AppWindow, region: Bounds): Found =
             if (!hasList) Found.Nothing else Found.Button { scrolls += now(); onScroll(); true }
+        override fun isOrdinaryApp(packageName: String) = packageName != LAUNCHER
         var refusesToListen = false
         override fun listen(level: Listening): Boolean {
             if (!refusesToListen) this.level = level

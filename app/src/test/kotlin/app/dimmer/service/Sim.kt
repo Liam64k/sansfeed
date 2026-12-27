@@ -545,6 +545,7 @@ internal class Sim(
             goHome()
             return true
         }
+        override fun isOrdinaryApp(packageName: String) = packageName != LAUNCHER
         override fun listen(level: Listening): Boolean { this@Sim.level = level; if (level != Listening.SCREEN) apps.forEach { it.forget() }; return true }
     }
 

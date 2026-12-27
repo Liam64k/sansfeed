@@ -172,6 +172,8 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
             hasStayed = false
         }
     }
+    /** Something was pressed to leave, and it isn't known yet whether that worked. */
+    val wasPressed: Boolean get() = pressed != null
     /** It wasn't there, or the app wouldn't take the press. It may have moved while the page was drawn. */
     fun homeFailed() { homeFails++ }
     /** The Home button had time to work, and the page was still there. */

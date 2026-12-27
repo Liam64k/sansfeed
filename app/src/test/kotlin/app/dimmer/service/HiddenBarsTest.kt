@@ -3,6 +3,8 @@ package app.dimmer.service
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section.INSTAGRAM_FEED
 import app.dimmer.core.model.SectionMode
+import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.without
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,6 +62,18 @@ class HiddenBarsTest {
         h.open(); h.play(2_000)
         assertEquals(3, h.phone.scrolls.size)
         assertEquals(listOf(FEED.region), h.regions())
+    }
+
+    @Test fun `around a small player only the end of the page stays free, not a strip above the player`() {
+        val end = FEED.region!!.bottom
+        for (player in listOf(Bounds(540, end - 900, 1060, end - 600), Bounds(540, end - 300, 1060, end - 8))) {
+            val h = Harness(AppSettings()).start()
+            h.phone.sections = listOf(hidden.copy(around = player))
+            h.open(); h.pass(5_200)
+            h.change { AppSettings(mapOf(INSTAGRAM_FEED to SectionMode.BLOCK)) }
+            h.play(3_000)
+            assertEquals("$player", withStrip.without(player).toSet(), h.regions().filterNot { it.isEmpty }.toSet())
+        }
     }
 
     @Test fun `nothing is scrolled in a feed that is allowed, that has gone, while typing, or beside another app in use`() {
