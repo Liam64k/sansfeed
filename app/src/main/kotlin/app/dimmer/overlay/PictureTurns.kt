@@ -15,6 +15,9 @@ internal class PictureTurns {
     private var recheckAfter = RECHECK_MILLIS
     /** When the pictures of the last minute were taken. */
     private val taken = ArrayDeque<Long>()
+    /** Pictures kept for a page that was never seen, although a minute has had its share. */
+    private var kept = 0
+    private var knownSince: Long? = null
 
     /** The long pause is for covers that come and go in one app. What was learned there says nothing about a [newApp]. */
     fun coverAppeared(newApp: Boolean = false) {
@@ -30,13 +33,24 @@ internal class PictureTurns {
     val areFirst: Boolean get() = triesLeft > SLOW_TRIES
 
     /** What was hidden before shows until the next picture, so that one can't wait. It may be too early, so the check follows soon. */
-    fun pageChanged() {
-        recheckAfter = RECHECK_MILLIS
+    fun pageChanged(isNew: Boolean = false) {
+        kept = if (isNew) KEPT_FOR_NEW else 0
+        // The app may draw the page later than that.
+        recheckAfter = FIRST_RECHECK_MILLIS
         triesLeft = MAX_TRIES
         refusedInARow = 0
         checked = false
         checkAfter = SOON_MILLIS
         pause = minOf(pause, SOON_MILLIS)
+    }
+
+    /** All colours of this page are known, so it is only looked at if it stays open. */
+    fun knownPage(now: Long) {
+        knownSince = now
+        kept = 0
+        triesLeft = 0
+        checked = true
+        recheckAfter = RECHECK_MILLIS
     }
 
     /** The app is about to redraw itself in other colours, so a picture taken now would show the old ones. */
@@ -48,8 +62,9 @@ internal class PictureTurns {
 
     /** Looks at a bar once more after a while. Less and less often on the same page: each picture costs some battery. */
     fun lookAgain(now: Long) {
-        val before = lastAt
+        val before = listOfNotNull(lastAt, knownSince).maxOrNull()
         if (triesLeft > 0 || before != null && now - before < recheckAfter) return
+        pause = minOf(pause, recheckAfter)
         recheckAfter = minOf(recheckAfter * 2, RAREST_RECHECK_MILLIS)
         triesLeft = RECHECK_TRIES
         refusedInARow = 0
@@ -61,14 +76,20 @@ internal class PictureTurns {
         if (triesLeft == 0) return null
         while (taken.isNotEmpty() && now - taken.first() >= MINUTE) taken.removeFirst()
         // Pages can take turns without end.
-        val room = if (taken.size < MOST_IN_A_MINUTE) now else taken.first() + MINUTE
-        return (maxOf(room, lastAt?.plus(pause) ?: now) - now).coerceAtLeast(0)
+        val last = lastAt ?: return 0
+        val room = when {
+            taken.size < MOST_IN_A_MINUTE -> now
+            kept > 0 -> last + KEPT_PAUSE_MILLIS
+            else -> taken.first() + MINUTE
+        }
+        return (maxOf(room, last + pause) - now).coerceAtLeast(0)
     }
 
     /** True if a picture must be taken now. Counts as taken. */
     fun take(now: Long): Boolean {
         if (nextIn(now) != 0L) return false
         triesLeft--
+        if (kept > 0) kept--
         lastAt = now
         taken += now
         pause = if (!checked && triesLeft <= SLOW_TRIES) SLOW_MILLIS else RETRY_MILLIS
@@ -104,10 +125,13 @@ internal class PictureTurns {
         const val PAUSE_MILLIS = 4000L
         /** Android refuses pictures that follow within a third of a second. */
         const val SOON_MILLIS = 400L
+        const val FIRST_RECHECK_MILLIS = 1200L
         const val RECHECK_MILLIS = 4000L
         const val RAREST_RECHECK_MILLIS = 64_000L
         const val MINUTE = 60_000L
         const val MOST_IN_A_MINUTE = 20
+        const val KEPT_FOR_NEW = 2
+        const val KEPT_PAUSE_MILLIS = 2000L
         const val RECHECK_TRIES = 2
     }
 }

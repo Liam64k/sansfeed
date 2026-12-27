@@ -328,7 +328,8 @@ class ReplayTest {
 
     @Test fun `Snapchat's camera and chats are two pages, and going back is the first again`() {
         val camera = snapchat(row("camera_page", 0, 2138)); val chats = snapchat(*snapchatChat)
-        val numbers = listOf(camera, chats, camera).map { ScreenSnapshot("com.snapchat.android", window = SCREEN, root = it).pageNumber() }
+        val pages = PageNumbers()
+        val numbers = listOf(camera, chats, camera).map { pages.of(ScreenSnapshot("com.snapchat.android", window = SCREEN, root = it), emptyList(), isWhole = true) }
         assertEquals(numbers.first(), numbers.last())
         assertEquals(2, numbers.toSet().size)
     }

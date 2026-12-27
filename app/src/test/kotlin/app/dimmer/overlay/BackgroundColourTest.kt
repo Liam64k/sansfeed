@@ -4,6 +4,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -137,9 +138,17 @@ class BackgroundColourTest {
         assertEquals("Its video feed is always black", black, usualBackground(SocialApp.TIKTOK, dark = false))
     }
 
-    @Test fun `in the dark Instagram's bar isn't guessed, because one that floats is lighter`() {
+    @Test fun `in the dark Instagram's bar is guessed only when it doesn't float`() {
         val dark = Place(SocialApp.INSTAGRAM, dark = true)
         assertNull(firstBar(dark, usualBackground(dark.app, dark = true), height = 100))
+        assertEquals(List(3) { 0 } + List(97) { 0xFF17191C.toInt() }, firstBar(dark, usualBackground(dark.app, dark = true), height = 100, fills = true))
         assertEquals(List(3) { 0 } + List(97) { white }, firstBar(dark.copy(dark = false), white, height = 100))
+    }
+
+    @Test fun `the width of Instagram's button tells a floating bar from the other`() {
+        fun fills(left: Int, right: Int, width: Int) = fillsWidth(Bounds(left, 2200, right, 2330), Bounds(0, 0, width, 2400))
+        // From captures of 410 to 459.1.
+        for ((left, right, width) in listOf(Triple(115, 230, 576), Triple(214, 427, 1066), Triple(216, 432, 1080), Triple(288, 576, 1440))) assertTrue(fills(left, right, width))
+        for ((left, right, width) in listOf(Triple(253, 444, 1080), Triple(338, 592, 1440))) assertFalse(fills(left, right, width))
     }
 }

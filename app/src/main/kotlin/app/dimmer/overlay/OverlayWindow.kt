@@ -33,10 +33,15 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
         }
     }
 
-    /** Changes what is seen and read out, in the open window. */
-    fun paint(face: Face, description: String, fades: Boolean) {
-        view.show(face, fades)
+    /** Changes what is seen and read out, in the open window. [drawn] runs once it is on its way to the screen. */
+    fun paint(face: Face, description: String, fades: Boolean, drawn: (() -> Unit)? = null) {
+        val changes = view.show(face, fades)
         view.contentDescription = description
+        when {
+            drawn == null -> Unit
+            changes -> view.viewTreeObserver.registerFrameCommitCallback { view.post(drawn) }
+            else -> drawn()
+        }
     }
 
     /** False if the system refused the window, such as when the service has just been turned off. */

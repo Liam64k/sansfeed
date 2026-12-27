@@ -210,7 +210,7 @@ class AppColoursTest {
 
     private fun open(place: Place) {
         at = place
-        colours.pageChanged()
+        colours.pageChanged(at, buttons.mapValues { it.value.height }, now)
         look(now + 1000)
     }
 
@@ -255,7 +255,7 @@ class AppColoursTest {
     @Test fun `the first picture of a new page follows within 400 ms`() {
         startOnCamera()
         at = chats
-        colours.pageChanged()
+        colours.pageChanged(at, buttons.mapValues { it.value.height }, now)
         look(now)
         assertEquals(400L, later.due)
     }
@@ -321,7 +321,7 @@ class AppColoursTest {
         assertEquals(listOf(white, white), bar())
         look(4000)
         pictures.last().found(Found(white, dimmed = mapOf(button to listOf(grey, grey))))
-        colours.pageChanged()
+        colours.pageChanged(at, buttons.mapValues { it.value.height }, now)
         assertEquals("At once when the menu closes", listOf(white, white), bar())
     }
 

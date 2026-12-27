@@ -19,19 +19,40 @@ internal class KnownColours {
     private val bars = mutableMapOf<Pair<Place, Section>, List<Int>>()
     /** The newest of [bars] for each button, with page 0. */
     private val lastBars = mutableMapOf<Pair<Place, Section>, List<Int>>()
+    /** Those of [bars] that two pictures in a row showed alike. */
+    private val sure = mutableSetOf<Pair<Place, Section>>()
+    /** Pages that a picture was asked for. */
+    private val lookedAt = mutableSetOf<Place>()
 
     fun forget() {
         pages.clear()
         bars.clear()
         lastBars.clear()
+        sure.clear()
+        lookedAt.clear()
+    }
+
+    /** Whether nothing has to be learned about the bar on this page. */
+    fun isSure(at: Place, buttons: Map<Section, Int>): Boolean =
+        at.page != 0 && buttons.all { (button, height) -> at to button in sure && bars[at to button]?.size == height }
+
+    fun isNew(at: Place): Boolean = at.page != 0 && at !in lookedAt
+
+    fun looksAt(at: Place) {
+        if (lookedAt.size >= MOST_BARS) lookedAt.clear()
+        lookedAt += at
     }
 
     fun learnPage(at: Place, colour: Int) { pages[at.app to at.dark] = colour }
 
     /** [rows] as [barBeside] gives them. */
     fun learnBar(at: Place, button: Section, rows: List<Int>) {
-        if (bars.size >= MOST_BARS) bars.clear()
-        bars[at to button] = rows
+        if (bars.size >= MOST_BARS) {
+            bars.clear()
+            sure.clear()
+        }
+        val before = bars.put(at to button, rows)
+        if (before?.size == rows.size && before.zip(rows).all { (a, b) -> a.isLike(b) }) sure += at to button else sure -= at to button
         lastBars[at.copy(page = 0) to button] = rows
     }
 
@@ -39,7 +60,7 @@ internal class KnownColours {
 
     /** As seen on this page, or else as seen last in this app and theme. Null when it never was for a button of this height. */
     fun bar(at: Place, button: Section, height: Int): List<Int>? =
-        listOf(bars[at to button], lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
+        listOf(bars[at to button].takeIf { at.page != 0 }, lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
 
     /** The app may be dark while the phone is light. */
     fun isDark(at: Place): Boolean {
@@ -68,17 +89,23 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
 
 /**
  * What a button gets before any picture came: the shade of the page, in the apps whose bar mostly has it. The rows at the very top
- * stay see-through, so that a line over the bar isn't broken. Not for Instagram in the dark: its floating bar is lighter than the page,
- * and a button alone doesn't tell which kind of bar it is on.
+ * stay see-through, so that a line over the bar isn't broken. In the dark Instagram's bar is lighter than the page: #17191C
+ * was measured in 456.1, whose bar [fills] the width. The shade of the floating one isn't known.
  */
-internal fun firstBar(at: Place, page: Int, height: Int): List<Int>? {
-    val isLikely = when (at.app) {
-        SocialApp.INSTAGRAM -> !page.isDark()
-        SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS -> true
-        else -> false
+internal fun firstBar(at: Place, page: Int, height: Int, fills: Boolean = false): List<Int>? {
+    val shade = when (at.app) {
+        SocialApp.INSTAGRAM -> if (!page.isDark()) page else INSTAGRAM_DARK_BAR.takeIf { fills }
+        SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS -> page
+        else -> null
     }
-    return if (isLikely) List(height) { row -> if (row < height / LINE_SHARE) 0 else page } else null
+    return shade?.let { List(height) { row -> if (row < height / LINE_SHARE) 0 else it } }
 }
+
+/** Instagram's five buttons share the whole width of a bar that doesn't float. On a floating one each is a ninth narrower. */
+internal fun fillsWidth(button: Bounds, window: Bounds): Boolean = abs(button.width * INSTAGRAM_BUTTONS - window.width) <= window.width / 50
+
+private const val INSTAGRAM_BUTTONS = 5
+private const val INSTAGRAM_DARK_BAR = 0xFF17191C.toInt()
 
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
 internal fun barsOf(window: Bounds): List<Bounds> {

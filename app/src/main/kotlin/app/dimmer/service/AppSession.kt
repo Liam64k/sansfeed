@@ -199,6 +199,8 @@ internal class AppSession(
         val unproven = mutableMapOf<Section, Long>()
         /** Those of them that are only expected, because they were there when the user left the app. */
         var guessed = emptySet<Section>()
+        /** The page that they are expected on. */
+        var expected: LeftBehind? = null
         /** What was covered when the app went out of sight, until it is back in front. */
         var leaving: LeftBehind? = null
         /** The landmarks of pages without the section. */
@@ -224,7 +226,7 @@ internal class AppSession(
     }
 
     /** What was covered in an app when it went out of sight at [at], and where its window was. */
-    private class LeftBehind(val covered: List<Detection>, val window: Bounds, val at: Long) {
+    private class LeftBehind(val covered: List<Detection>, val window: Bounds, val at: Long, val pages: Set<Section>, val landmarks: Set<String>, val tabs: List<ScreenNode>) {
         /** With another app or the home screen in front. */
         var systemWindows = emptySet<Pair<Int, Bounds>>()
     }
@@ -279,10 +281,11 @@ internal class AppSession(
     private var visit: Visit? = null
     private val followingFeeds = mutableMapOf<SocialApp, FollowingFeed>()
     private val Visit.following get() = followingFeeds.getOrPut(app) { FollowingFeed() }
+    private val pageNumbers = mutableMapOf<SocialApp, PageNumbers>()
     private var listening: Listening? = null
     /** By app. */
     private val leftBehind = mutableMapOf<SocialApp, LeftBehind>()
-    /** What is in front while that isn't a controlled app, if known. */
+    /** What is in front while that isn't a controlled app, and during a visit what was before it, if known. */
     private var otherFront: String? = null
     /** The bars, and now and then the notification shade, a banner or the lock screen. */
     private var systemWindows = emptySet<Pair<Int, Bounds>>()
@@ -293,8 +296,6 @@ internal class AppSession(
     /** Android couldn't say what is in front, and no controlled app was known to be there. */
     private var lost = false
     private var stopped = false
-    /** The app that was in front before the one that is visited, or null when that isn't known. */
-    private var cameFrom: String? = null
     /** Apps that were left while a Short was open. It is still there when the user comes back. */
     private val leftOnShort = mutableSetOf<SocialApp>()
 
@@ -546,11 +547,12 @@ internal class AppSession(
         val current = visit
         when {
             scene is Scene.Away -> {
+                // Where they went is only known if the line below says so.
+                if (current != null) otherFront = null
                 endVisit()
-                cameFrom = scene.front
             }
             scene is Scene.Here && scene.window.packageName != current?.packageName -> {
-                if (current != null) cameFrom = current.packageName
+                if (current != null) otherFront = current.packageName
                 endVisit()
                 startVisit(scene)
             }
@@ -565,7 +567,7 @@ internal class AppSession(
     private fun startVisit(scene: Scene.Here) {
         val packageName = scene.window.packageName
         val app = AppPackages.appOf(packageName) ?: return
-        val visit = Visit(app, packageName, scene, fromApp = app !in leftOnShort && cameFrom?.let(phone::isOrdinaryApp) == true)
+        val visit = Visit(app, packageName, scene, fromApp = app !in leftOnShort && otherFront?.let(phone::isOrdinaryApp) == true)
         this.visit = visit
         visit.following.opened(clock.elapsed())
         count(visit)
@@ -593,6 +595,7 @@ internal class AppSession(
         if (!before.window.isAbout(scene.window.bounds)) return
         visit.sections.recall(before.covered, scene.window.id, now)
         visit.guessed = before.covered.mapTo(mutableSetOf()) { it.section }
+        visit.expected = before
         visit.putAway[scene.window.id] = visit.guessed
     }
 
@@ -614,7 +617,9 @@ internal class AppSession(
         // The free row above a feed isn't where it was.
         if (visit.scrolledAt > 0 && read.startedAt < visit.scrolledAt + SCROLL_ENDS_MILLIS) return null
         val covered = read.detections.filter { it.section in visit.shown && it.region?.isEmpty == false && it.escape != Escape.GO_BACK }
-        return read.snapshot?.window?.takeIf { covered.isNotEmpty() }?.let { LeftBehind(covered, it, now) }
+        val snapshot = read.snapshot?.takeIf { covered.isNotEmpty() } ?: return null
+        val landmarks = covered.flatMapTo(mutableSetOf()) { visit.sections[it.section]?.everyLandmark.orEmpty() }
+        return LeftBehind(covered, snapshot.window, now, pagesIn(read), landmarks, snapshot.root.all { it.selected })
     }
 
     private fun endVisit() {
@@ -916,8 +921,9 @@ internal class AppSession(
             if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
-        // With gaps it could be any page.
-        if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
+        if (snapshot != null && seen) {
+            visit.pageNumber = pageNumbers.getOrPut(visit.app) { PageNumbers() }.of(snapshot, read.detections.map { it.section }, read.provesAbsence)
+        }
         if (snapshot != null) {
             visit.sections.update(
                 Sighting(
@@ -1000,8 +1006,12 @@ internal class AppSession(
         val (found, missing) = checked.partition { section -> read.detections.any { it.section == section && it.region?.isEmpty == false } }
         visit.unproven -= found.toSet()
         if (!read.provesAbsence) return
-        val lost = visit.shown.filter { section -> read.detections.none { it.section == section } }
-        val gone = missing.toSet() + lost.filter { isGone(visit, read, it) }
+        // An app can show its page in pieces when it comes back.
+        val mayLoad = clock.elapsed() < visit.startedAt + GUESS_LASTS_MILLIS && visit.expected?.let { isElsewhere(read, it) } == false
+        val loading = if (mayLoad) visit.guessed else emptySet()
+        if (loading.isNotEmpty()) requestRead(visit, clock.elapsed() + READ_STEADY_EVERY_MILLIS)
+        val lost = visit.shown.filter { section -> section !in loading && read.detections.none { it.section == section } }
+        val gone = missing.toSet() - loading + lost.filter { isGone(visit, read, it) }
         visit.unproven -= gone
         visit.shown -= gone
         visit.covered -= gone
@@ -1012,6 +1022,25 @@ internal class AppSession(
             requestRead(visit, clock.elapsed() + READ_EVERY_MILLIS, atOnce = true)
         }
     }
+
+    /**
+     * [read] shows something that wasn't on the page that was [left], such as a chat. Otherwise it can be that page with
+     * a part still missing. A page without any large element of its own counts as another one once there is much on it.
+     */
+    private fun isElsewhere(read: Read, left: LeftBehind): Boolean {
+        val root = read.snapshot?.root ?: return false
+        fun ScreenNode.isSameTab(other: ScreenNode) = viewId == other.viewId && abs(bounds.left - other.bounds.left) <= left.window.width / 20
+        return !left.pages.containsAll(pagesIn(read)) || !left.landmarks.containsAll(read.landmarks) ||
+            root.all { it.selected }.any { tab -> left.tabs.none { tab.isSameTab(it) } } ||
+            root.all { it.className == "android.widget.EditText" }.isNotEmpty() ||
+            read.landmarks.isEmpty() && root.hasAtLeast(REAL_SCREEN_NODES)
+    }
+
+    private fun pagesIn(read: Read): Set<Section> = read.detections.map { it.section }.filterTo(mutableSetOf()) { it.kind == SectionKind.PAGE }
+
+    /** Everything on screen that is [wanted]. */
+    private fun ScreenNode.all(wanted: (ScreenNode) -> Boolean): List<ScreenNode> =
+        if (!visible) emptyList() else listOf(this).filter(wanted) + children.flatMap { it.all(wanted) }
 
     /** The area of [section] isn't only lost for a moment: there is another page now, or two reads lack it, one of them fresh. */
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
@@ -1967,7 +1996,7 @@ internal class AppSession(
         // For a moment a page can look like a blocked one, and Back would leave it.
         if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section, stayed).let { it == null || read.startedAt < it }) return false
         if (read.change == visit.change) return true
-        if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section)
+        if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section) || isCheckedByPress(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
         if (isSlow) {
             return stayed || visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, lastPageStart(visit)) >= SURELY_STAYED_MILLIS }
@@ -1975,6 +2004,20 @@ internal class AppSession(
         val before = visit.readBefore ?: return false
         return (before.page == visit.page || stayed) && before.startedAt >= visit.settledAt && read.startedAt - before.endedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
+    }
+
+    /**
+     * One slow read is enough for a page that was opened inside the app, such as the tab with Shorts: the Home button is
+     * only pressed while everything that makes it this page is still there. Not when a link or a message may have led to
+     * it, and only until that has failed once, because the button is pressed without that check after a few times.
+     */
+    private fun isCheckedByPress(visit: Visit, read: Read, section: Section): Boolean {
+        val stay = visit.sections[section] ?: return false
+        val noLink = visit.tappedAt > 0 || otherFront?.let(phone::isLauncher) == true
+        val openedInside = section in visit.seenWithout && !stay.detection.fromChat && noLink &&
+            clock.elapsed() - systemChangedAt >= MESSAGE_OPENS_MILLIS
+        return openedInside && stay.pageGone == 0 && read.provesAbsence && read.startedAt >= visit.tappedAt &&
+            (read.landmarks - visit.landmarksElsewhere[section].orEmpty()).isNotEmpty()
     }
 
     /** A read from then on makes it certain that a page is there, after the one that found it first. */

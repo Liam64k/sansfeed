@@ -47,11 +47,11 @@ class AppColours internal constructor(private val later: Later) {
 
     /**
      * The rows of the bar beside [button]. If they were never seen in this app and theme, the likely ones, but only while the first
-     * pictures may still come: a guess that nothing corrects would stay as a square in the bar. Null then.
+     * pictures may still come: a guess that nothing corrects would stay as a square in the bar. Null then. [fills] is as in [firstBar].
      */
-    internal fun bar(at: Place, button: Section, height: Int): List<Int>? = dimmed[button]?.takeIf { it.size == height }
+    internal fun bar(at: Place, button: Section, height: Int, fills: Boolean = false): List<Int>? = dimmed[button]?.takeIf { it.size == height }
         ?: known.bar(at, button, height)
-        ?: if (picturesAllowed && turns.areFirst) firstBar(at, known.page(at), height) else null
+        ?: if (picturesAllowed && turns.areFirst) firstBar(at, known.page(at), height, fills) else null
 
     /** Without a guess, and as it is when no menu is open. */
     internal fun knownBar(at: Place, button: Section, height: Int): List<Int>? = known.bar(at, button, height)
@@ -67,11 +67,17 @@ class AppColours internal constructor(private val later: Later) {
         turns.coloursChange(now)
     }
 
-    /** The bar can have another colour now, so a picture of the page before says nothing. */
-    internal fun pageChanged() {
+    /**
+     * The bar can have another colour now, so a picture of the page before says nothing. [buttons] are the hidden ones with their heights.
+     * With [coverAppeared] a page was covered at the same time, and its colour is looked for in any case.
+     */
+    internal fun pageChanged(at: Place, buttons: Map<Section, Int>, now: Long, coverAppeared: Boolean = false) {
         round++
         dimmed = emptyMap()
-        turns.pageChanged()
+        when {
+            !known.isSure(at, buttons) -> turns.pageChanged(known.isNew(at))
+            !coverAppeared -> turns.knownPage(now)
+        }
     }
 
     /** Now and then: a bar can also change its colour on the same page. */
@@ -95,6 +101,7 @@ class AppColours internal constructor(private val later: Later) {
         if (turns.take(now())) {
             val asked = round
             val picture = ++pictures
+            known.looksAt(at)
             take(look, { round == asked }) { found ->
                 if (round != asked || picture < newestSeen || !stillShown()) return@take
                 when {
