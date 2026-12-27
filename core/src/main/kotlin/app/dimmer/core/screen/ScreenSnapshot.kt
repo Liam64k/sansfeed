@@ -77,6 +77,7 @@ enum class TapStep {
  * [tap] is what to press when [escape] is TAP, or the app's own Home button when it is GO_BACK. Null when that isn't on screen.
  * [barsHidden] is true when a page to cover has scrolled all of the app's bars away. Covering it then leaves no way out,
  * as the cover takes the scrolling that brings them back.
+ * [fromChat] is true when a page to go back from shows that it was opened in a chat. Back leads to that chat, so [tap] is null.
  */
 data class Detection(
     val section: Section,
@@ -84,6 +85,7 @@ data class Detection(
     val region: Bounds? = null,
     val tap: TapTarget? = null,
     val barsHidden: Boolean = false,
+    val fromChat: Boolean = false,
 )
 
 /**

@@ -34,7 +34,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     if (entry.section.kind == SectionKind.BUTTON && (region == null || !screen.isSmall(region))) return@let null
                     val tap = rule.tap?.let { screen.tapTarget(it, anySize = rule.tapStep == TapStep.IN_MENU) }?.copy(step = rule.tapStep)
                     val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
-                    Detection(entry.section, rule.escape, region, tap, barsHidden)
+                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows))
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -42,7 +42,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
         if (found.any { it.section.kind == SectionKind.BUTTON && it.region?.meets(home.bounds) == true }) return found
         return found.map {
             // A region leaves the bar of the app free, so a button within it lies under the page.
-            if (it.escape == Escape.GO_BACK && it.region?.meets(home.bounds) != true) it.copy(tap = home) else it
+            if (it.escape == Escape.GO_BACK && !it.fromChat && it.region?.meets(home.bounds) != true) it.copy(tap = home) else it
         }
     }
 
@@ -80,6 +80,8 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         if (unless.isNotEmpty() && !snapshot.complete) return false
         return rule.all.all { find(it).any() } && unless.none { find(it).any() }
     }
+
+    fun shows(match: NodeMatch): Boolean = find(match).any()
 
     fun region(rule: RegionRule, button: Boolean): Bounds? {
         val largest = find(rule.of).maxByOrNull { it.area.width.toLong() * it.area.height } ?: return null

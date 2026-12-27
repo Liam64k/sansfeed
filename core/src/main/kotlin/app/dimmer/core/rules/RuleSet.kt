@@ -63,6 +63,8 @@ internal data class AppRules(
             require(entry.rules.isNotEmpty()) { "${entry.section} has no rules" }
             require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
             entry.rules.forEach { it.validate() }
+            entry.fromChat.forEach { it.validate() }
+            require(entry.fromChat.isEmpty() || entry.rules.all { it.escape == Escape.GO_BACK }) { "${entry.section} is not a page to go back from, so there is no chat to go back to" }
             if (entry.rules.any { it.escape == Escape.TAP }) {
                 require(entry.section.kind == SectionKind.SUGGESTED) { "${entry.section} is not a suggested feed, so nothing is pressed to leave it" }
             }
@@ -79,6 +81,8 @@ internal data class SectionRules(
     val proven: Boolean = false,
     /** Where the element names come from. */
     val evidence: List<String>,
+    /** Any of these on screen means that the page was opened in a chat. Only for pages with [Escape.GO_BACK]. */
+    val fromChat: List<NodeMatch> = emptyList(),
     /** The section is on screen when any of these matches. */
     val rules: List<Rule>,
 )

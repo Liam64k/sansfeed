@@ -65,6 +65,15 @@ class RuleSetTest {
         rejects(app("{\"ids\":[\"b\"]}", "{\"escape\":\"COVER\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]}}}"))
     }
 
+    @Test fun `only a page to go back from can come from a chat`() {
+        val back = "{\"escape\":\"GO_BACK\",\"all\":[{\"ids\":[\"a\"]}]}"
+        val cover = "{\"escape\":\"COVER\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]}}}"
+        fun chat(match: String) = "\"fromChat\":[$match],"
+        assertTrue(RuleSet.parse(file(back, extra = chat("{\"ids\":[\"b\"]}"))).supports(Section.INSTAGRAM_REELS))
+        rejects(file(cover, extra = chat("{\"ids\":[\"b\"]}")))
+        rejects(file(back, extra = chat("{}")))
+    }
+
     @Test fun `a button can only be covered`() {
         fun rule(escape: String, more: String) = "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}]$more}"
         val cover = rule("COVER", ",\"region\":{\"of\":{\"ids\":[\"a\"]}}")
