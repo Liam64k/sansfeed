@@ -43,15 +43,18 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     val grid = region?.copy(bottom = behindBar?.area?.bottom ?: region.bottom)
                     Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = rule.escape == Escape.GO_BACK && entry.fromChat.any(screen::shows),
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
-                        spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar)
+                        spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar,
+                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) })
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
         // Some accounts have another button in its place.
         if (found.any { it.section.kind == SectionKind.BUTTON && it.region?.meets(home.bounds) == true }) return found
+        // With something missing the marks of a chat may be what is missing, and Home would leave the chat. Back is right in both.
+        val unsure = if (snapshot.hasGaps || !snapshot.complete) app.sections.filter { it.fromChat.isNotEmpty() }.map { it.section } else emptyList()
         return found.map {
             // A region leaves the bar of the app free, so a button within it lies under the page.
-            if (it.escape == Escape.GO_BACK && !it.fromChat && it.region?.meets(home.bounds) != true) it.copy(tap = home) else it
+            if (it.escape == Escape.GO_BACK && !it.fromChat && it.section !in unsure && it.region?.meets(home.bounds) != true) it.copy(tap = home) else it
         }
     }
 
@@ -110,9 +113,23 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         return area.copy(top = top, bottom = bottom).takeUnless { it.isEmpty }
     }
 
-    /** What is left of [area] below the row. All of it when the row isn't there. */
-    fun under(row: NodeMatch, area: Bounds): Bounds =
-        find(row).maxOfOrNull { it.area.bottom }?.let { area.copy(top = maxOf(area.top, it)) }?.takeUnless { it.isEmpty } ?: area
+    /**
+     * What is left of [area] below the row, or null if that is nothing. All of it when the row isn't there. The row keeps its size in a
+     * low window, so its height is measured by the longer side.
+     */
+    fun under(row: NodeMatch, area: Bounds): Bounds? {
+        val shown = find(row, maxOf(window.width, window.height)).maxOfOrNull { it.area.bottom }
+        val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area) ?: return null else area.top
+        return area.copy(top = maxOf(area.top, top)).takeUnless { it.isEmpty }
+    }
+
+    /** Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read. */
+    private fun firstItem(area: Bounds): Int? {
+        val list = elements.firstOrNull { it.node.scrollable && it.area.within(area).run { width * 10 >= area.width * 8 && height * 2 >= area.height } }
+        // An item without anything in it may be the row, with its contents missing.
+        return elements.filter { it.parent === list && list != null && it.last > it.position && it.area.bottom > area.top && !it.area.isEmpty }
+            .minOfOrNull { it.area.top }
+    }
 
     /** What shows of the page below [covered], around the buttons of a bar that stands off both sides of it. With a button missing at one
      * side the two distances differ, and it would be painted over. */
@@ -134,18 +151,25 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         if (columns < 2) return shown.map { it.within(area) }.filterNot { it.isEmpty }
         val gap = (area.width - columns * width) / (columns - 1)
         val height = shown.filter { it.width < width + width / 2 }.maxOf { it.height }
-        val more = (0 until columns).flatMap { column ->
+        // Pictures that don't fit beside each other are no columns to go on with.
+        if (gap < -columns || height + gap <= 0) return shown.map { it.within(area) }.filterNot { it.isEmpty }
+        val more = (0 until columns).asSequence().flatMap { column ->
             val left = area.left + column * (area.width - width) / (columns - 1)
             val above = shown.filter { it.left < left + width / 2 && it.right > left + width / 2 }
             val top = above.maxOfOrNull { it.bottom + gap } ?: shown.minOf { it.top }
             generateSequence(top) { it + height + gap }.takeWhile { it < area.bottom }.map { Bounds(left, it, left + width, it + height) }
-        }
+        }.take(MOST_TILES)
         return (shown + more).map { it.within(area) }.filterNot { it.isEmpty }
     }
 
+    /** The part of [region] that all elements matching [matches] take up together, or null. */
+    fun floatingIn(region: Bounds, matches: List<NodeMatch>): Bounds? = matches.flatMap { find(it) }.map { it.area }
+        .reduceOrNull { a, b -> Bounds(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)) }
+        ?.within(region)?.takeUnless { it.isEmpty }
+
     /** The rule names bars to keep free, and none of them is there. */
     fun barsHidden(rule: RegionRule): Boolean {
-        val bars = rule.below + rule.above + rule.belowIfShown + rule.aboveIfShown
+        val bars = rule.wayOut.ifEmpty { rule.below + rule.above + rule.belowIfShown + rule.aboveIfShown }
         return bars.isNotEmpty() && bars.none { find(it).any() }
     }
 
@@ -173,10 +197,11 @@ private class Screen(private val snapshot: ScreenSnapshot) {
         if (!whenSelected && find(match).any { found -> (found.position..found.last).any { elements[it].node.selected } }) null
         else tapTarget(match, anySize = false)
 
-    private fun find(match: NodeMatch): Sequence<Element> =
-        elements.asSequence().filter { !it.area.isEmpty && it.fits(match) }
+    /** Shares of the height are of [height]. */
+    private fun find(match: NodeMatch, height: Int = window.height): Sequence<Element> =
+        elements.asSequence().filter { !it.area.isEmpty && it.fits(match, height) }
 
-    private fun Element.fits(match: NodeMatch): Boolean =
+    private fun Element.fits(match: NodeMatch, height: Int): Boolean =
         (match.ids.isEmpty() || node.viewId in match.ids) &&
             (match.idContains == null || node.viewId?.contains(match.idContains) == true) &&
             (match.className == null || node.className == match.className) &&
@@ -193,21 +218,23 @@ private class Screen(private val snapshot: ScreenSnapshot) {
             (match.maxChildren == null || node.children.size <= match.maxChildren) &&
             (match.minWidth == null || area.width >= match.minWidth * window.width) &&
             (match.maxWidth == null || area.width <= match.maxWidth * window.width) &&
-            (match.minHeight == null || area.height >= match.minHeight * window.height) &&
-            (match.maxHeight == null || area.height <= match.maxHeight * window.height) &&
+            (match.minHeight == null || area.height >= match.minHeight * height) &&
+            (match.maxHeight == null || area.height <= match.maxHeight * height) &&
             (match.maxLeft == null || area.left - window.left <= match.maxLeft * window.width) &&
             (match.minRight == null || area.right - window.left >= match.minRight * window.width) &&
-            (match.minTop == null || area.top - window.top >= match.minTop * window.height) &&
-            (match.maxBottom == null || area.bottom - window.top <= match.maxBottom * window.height) &&
-            (match.any.isEmpty() || match.any.any { fits(it) }) &&
-            (match.parent == null || parent?.fits(match.parent) == true) &&
-            (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside) }) &&
-            (match.outside == null || generateSequence(parent) { it.parent }.none { it.fits(match.outside) }) &&
-            match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner) } } } &&
-            (match.over == null || find(match.over).any { it !== this && area.within(it.area) == area }) &&
-            (match.after == null || find(match.after).any { it.last < position })
+            (match.minTop == null || area.top - window.top >= match.minTop * height) &&
+            (match.maxBottom == null || area.bottom - window.top <= match.maxBottom * height) &&
+            (match.any.isEmpty() || match.any.any { fits(it, height) }) &&
+            (match.parent == null || parent?.fits(match.parent, height) == true) &&
+            (match.inside == null || generateSequence(parent) { it.parent }.any { it.fits(match.inside, height) }) &&
+            (match.outside == null || generateSequence(parent) { it.parent }.none { it.fits(match.outside, height) }) &&
+            match.has.all { inner -> (position + 1..last).any { elements[it].let { e -> !e.area.isEmpty && e.fits(inner, height) } } } &&
+            (match.over == null || find(match.over, height).any { it !== this && area.within(it.area) == area }) &&
+            (match.after == null || find(match.after, height).any { it.last < position })
 
     private companion object {
+        /** Far more than fit on a screen. */
+        const val MOST_TILES = 200
         /** Share of the window. */
         const val LARGEST_BUTTON = 0.1
         /** Share of the window's width. */

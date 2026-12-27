@@ -19,6 +19,7 @@ SECONDS=0
 queue="$builds.queue"; mkdir -p "$queue"
 # DIMMER_FIRST=<number> goes ahead of the line, for a run that others wait for.
 ticket="${DIMMER_FIRST:-$(date +%s%N)}-$$"; : > "$queue/$ticket"
+given=$ticket
 my_turn() {
     local path first
     for path in "$queue"/*; do
@@ -31,9 +32,11 @@ my_turn() {
 }
 # Both locks or neither, so that the phone is never held while a build goes first. Busy phone: the next build may pass.
 until my_turn && mkdir "$builds" 2>/dev/null; do
-    (( SECONDS < 1800 )) || fail 'no turn within 30 minutes'
+    (( SECONDS < 7200 )) || fail 'no turn within two hours'
     if my_turn; then sleep 0.5; else sleep 3; fi
-    if [[ -d $lock ]] && my_turn; then
+    # Aside only while a build could run, and back to its own place after that.
+    if [[ ! -d $lock && $ticket != "$given" ]]; then mv "$queue/$ticket" "$queue/$given"; ticket=$given; fi
+    if [[ -d $lock && ! -d $builds ]] && my_turn; then
         next=$(ls "$queue" | sed -n 2p)
         if [[ -n $next ]]; then mv "$queue/$ticket" "$queue/$(( ${next%%-*} + 1 ))-$$"; ticket="$(( ${next%%-*} + 1 ))-$$"; fi
     fi

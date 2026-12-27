@@ -433,8 +433,8 @@
           "rules": [
             {
               "escape": "COVER",
-              "all": [{ "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} }],
-              "region": { "of": { "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} } }
+              "all": [{ "labels": ["Shorts"], "minTop": 0.5, "maxWidth": 0.35, "maxHeight": 0.3, "inside": {"ids": ["pivot_bar"]} }],
+              "region": { "of": { "labels": ["Shorts"], "minTop": 0.5, "maxWidth": 0.35, "maxHeight": 0.3, "inside": {"ids": ["pivot_bar"]} } }
             }
           ]
         },
@@ -448,6 +448,8 @@
             "pivot_bar, youtube_logo, toolbar_container, results: seen on 19.17.42, where Home showed an update notice and no videos; Scroll-Sloth capture of 21.41.525",
             "first item of pivot_bar selected on Home: seen on 19.17.42; Unscroll capture from October 2026",
             "the Shorts shelf and playing videos are inside results: tolerance captures of 21.44",
+            "home_tabs_bar over the top of results, which goes on under it and pivot_bar; the logo and tabs shown while pivot_bar is away: Break captures, home and home_with_miniplayer",
+            "floaty_bar_controls_view, the small player as far as it can be seen, which can be moved to the top as well: ZeroOS captures",
             "scrolled down, youtube_logo and pivot_bar are gone and only results is left, as on search and channels, so nothing is covered then: the same",
             "watch_player, modern_miniplayer_close, floaty_close_button: resource names inside the installed YouTube 19.17.42"
           ],
@@ -457,7 +459,7 @@
               "all": [
                 { "selected": true, "index": 0, "minWidth": 0.1, "parent": {"minWidth": 0.9, "parent": {"ids": ["pivot_bar"]}} },
                 { "ids": ["youtube_logo"] },
-                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
               ],
               "unless": [
                 { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
@@ -475,10 +477,40 @@
                 ] }
               ],
               "region": {
-                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
                 "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
                 "above": [{"ids": ["pivot_bar"]}],
-                "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
+              }
+            },
+            {
+              "escape": "COVER",
+              "all": [
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"index": 0},
+                  {"index": 1, "parent": {"has": [{"ids": ["image"], "index": 0}]}},
+                  {"labels": ["Home"]}
+                ] },
+                { "ids": ["youtube_logo"] },
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] }
+              ],
+              "region": {
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
+                "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}],
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
+                "wayOut": [{"ids": ["pivot_bar"]}]
               }
             }
           ]
@@ -497,7 +529,7 @@
               "all": [
                 { "selected": true, "index": 0, "minWidth": 0.1, "parent": {"minWidth": 0.9, "parent": {"ids": ["pivot_bar"]}} },
                 { "ids": ["youtube_logo"] },
-                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
               ],
               "unless": [
                 { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
@@ -515,10 +547,40 @@
                 ] }
               ],
               "region": {
-                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
                 "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
                 "above": [{"ids": ["pivot_bar"]}],
-                "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
+                "aboveIfShown": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
+              },
+              "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
+            },
+            {
+              "escape": "TAP",
+              "all": [
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"index": 0},
+                  {"index": 1, "parent": {"has": [{"ids": ["image"], "index": 0}]}},
+                  {"labels": ["Home"]}
+                ] },
+                { "ids": ["youtube_logo"] },
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] }
+              ],
+              "region": {
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
+                "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}, {"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
+                "wayOut": [{"ids": ["pivot_bar"]}]
               },
               "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
             }

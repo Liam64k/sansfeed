@@ -16,6 +16,17 @@ fun Bounds.within(other: Bounds) = Bounds(
     maxOf(left, other.left), maxOf(top, other.top), minOf(right, other.right), minOf(bottom, other.bottom),
 )
 
+/** What is left of this area around [hole], in up to four parts that don't overlap, the largest first. */
+fun Bounds.without(hole: Bounds?): List<Bounds> {
+    val inside = hole?.within(this)?.takeUnless { it.isEmpty } ?: return listOf(this).filterNot { it.isEmpty }
+    return listOf(
+        copy(bottom = inside.top),
+        inside.copy(left = left, right = inside.left),
+        inside.copy(left = inside.right, right = right),
+        copy(top = inside.bottom),
+    ).filterNot { it.isEmpty }.sortedByDescending { it.width.toLong() * it.height }
+}
+
 /** One element on screen. Never holds what the user reads or types: only [label], which rules may match. */
 @Serializable
 data class ScreenNode(
@@ -82,6 +93,7 @@ enum class TapStep {
  * and [whole] includes it, for when that section is blocked too. The two are equal while the row isn't there.
  * [tiles] are the pictures of a grid inside [region] and [behindBar], on screen like it. All of [region] is covered, with or without them.
  * [behindBar] is set when the page goes on below [region], behind a bar that floats over it.
+ * [around] floats over [region] and stays usable, so only what is around it is covered.
  */
 data class Detection(
     val section: Section,
@@ -94,6 +106,7 @@ data class Detection(
     val spares: Section? = null,
     val whole: Bounds? = null,
     val behindBar: BehindBar? = null,
+    val around: Bounds? = null,
 )
 
 /** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable. */
