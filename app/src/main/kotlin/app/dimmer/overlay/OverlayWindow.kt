@@ -65,10 +65,13 @@ internal class OverlayWindow(service: AccessibilityService, var onGone: () -> Un
     }
 
     companion object {
-        /** [touchable] windows take the touches, except while a menu of the app is open that has to get them. */
-        fun flagsOf(touchable: Boolean, menuTakesTouches: Boolean = false): Int =
-            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                if (touchable && !menuTakesTouches) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
+        fun flagsOf(touchable: Boolean): Int = withTouches(
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN, touchable,
+        )
+
+        /** Every other flag stays, because Android adds some of its own when a window opens. */
+        fun withTouches(flags: Int, touchable: Boolean): Int =
+            if (touchable) flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv() else flags or LayoutParams.FLAG_NOT_TOUCHABLE
 
         /**
          * Takes the touches inside it and nothing else, or none if it isn't [touchable]. Translucent even for a flat colour: another

@@ -289,7 +289,7 @@ class WindowCoverOverlay(
         }
 
         private fun letThrough() {
-            val flags = OverlayWindow.flagsOf(touchable, over?.menuTakesTouches == true)
+            val flags = OverlayWindow.withTouches(params.flags, touchable && over?.menuTakesTouches != true)
             if (flags == params.flags) return
             params.flags = flags
             window?.update(params)
