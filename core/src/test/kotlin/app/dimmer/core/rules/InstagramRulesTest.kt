@@ -214,6 +214,29 @@ class InstagramRulesTest {
     }
 
     /** Hush: three columns of 356 with 6 between them. The list cuts off its last row. */
+    @Test fun `a search that opens while explore is still there is never covered`() {
+        val field = node("action_bar_search_edit_text", Bounds(147, 161, 1038, 253), type = EDIT_TEXT)
+        fun results(vararg rows: ScreenNode) = node("recycler_view", row(279, 2337), *rows, type = RECYCLER, scrollable = true)
+        val account = node("row_search_user_container", row(279, 450))
+        val keyword = node("row_search_keyword", row(279, 450), node("row_search_keyword_title", Bounds(150, 300, 900, 360)))
+        assertNothing("typing", explore(node("action_bar", row(132, 279), field), results()))
+        assertNothing("accounts", explore(results(account)))
+        assertNothing("words", explore(results(keyword)))
+        assertNothing("its bar", explore(node("action_bar_container", row(132, 279))))
+        assertNothing("results", explore(node("tabbed_pager", row(279, 2337))))
+    }
+
+    @Test fun `explore of 410 has a text field for its closed search box`() {
+        val box = node("action_bar_search_edit_text", Bounds(32, 132, 943, 224), type = EDIT_TEXT)
+        for (bar in listOf("explore_action_bar", "explore_action_bar_container")) {
+            val page = app(
+                node("recycler_view", row(132, 2211), node("grid_card_layout_container", Bounds(0, 280, 356, 636)), type = RECYCLER, scrollable = true),
+                node(bar, row(132, 279), box), tabBar("search_tab"),
+            )
+            assertEquals(bar, row(279, 2211), assertFinds(Section.INSTAGRAM_EXPLORE, page, "action_bar_search_edit_text", "tab_bar").region)
+        }
+    }
+
     @Test fun `explore keeps the tiles of its grid`() {
         fun tiles(vararg shown: Bounds) = app(grid(*shown), searchBar, tabBar("search_tab")).detect().single().tiles
         fun tile(column: Int, top: Int, bottom: Int = top + 480) = Bounds(362 * column, top, 362 * column + 356, bottom)
