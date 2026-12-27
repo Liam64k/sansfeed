@@ -207,8 +207,8 @@ internal class AppSession(
     private sealed interface Wanted {
         data object Nothing : Wanted
         data class Cover(val areas: List<CoverArea>) : Wanted
-        /** A page is never covered, also when nothing helps. */
-        data class Leave(val section: Section, val home: TapTarget?) : Wanted
+        /** A page is only covered while Dimmer rests from too many presses. */
+        data class Leave(val section: Section, val home: TapTarget?, val region: Bounds?) : Wanted
         data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds?) : Wanted
         /** Dimmer opened it and can't use it. */
         data object CloseMenu : Wanted
@@ -1071,7 +1071,7 @@ internal class AppSession(
         // Without its title in sight, the other feed can look just like the suggested one.
         is Action.Cover -> action.areas.filterNot { visit.sections[it.section]?.ledAway == true }
             .let { if (it.isEmpty()) Wanted.Nothing else Wanted.Cover(it) }
-        is Action.Leave -> Wanted.Leave(action.section, action.home)
+        is Action.Leave -> Wanted.Leave(action.section, action.home, action.region)
         is Action.Tap -> when {
             // A menu that the user opened.
             action.target.step == TapStep.IN_MENU && !inOwnMenu(visit) -> Wanted.Nothing
@@ -1122,15 +1122,17 @@ internal class AppSession(
     private fun leave(visit: Visit, leave: Wanted.Leave, scene: Scene.Here, justRead: Boolean) {
         val stay = visit.sections[leave.section] ?: return showCover(visit, emptyList(), scene)
         val exit = stay.nextExit(hasHomeButton = leave.home != null)
-        // It would close the other app as well. A change of windows leads here again.
-        if (exit == Exit.PHONE_HOME && scene.hasNeighbour) return showCover(visit, emptyList(), scene)
         val from = mayPressFrom(visit, stay, exit)
+        val cover = coverAtRest(visit, stay, leave, scene)
+        // It would close the other app as well. A change of windows leads here again.
+        if (exit == Exit.PHONE_HOME && scene.hasNeighbour) return showCover(visit, cover, scene)
         if (visit.read.let { it != null && it.startedAt < from }) {
-            showCover(visit, emptyList(), scene)
-            return requestRead(visit, from)
+            showCover(visit, cover, scene)
+            val coverFrom = stay.foundSince?.takeIf { cover.isEmpty() && visit.sections.presses.resting }?.let { it + REST_COVER_AFTER_MILLIS }
+            return requestRead(visit, minOf(from, coverFrom ?: from))
         }
         // At worst the Home button opens the app's Home from the page after it, so one recent read is enough. Back can leave too far.
-        if (surelyIn(visit, leave.section, null, scene, justRead, if (exit == Exit.HOME_BUTTON) Proof.ONE_READ else Proof.SURE_DESPITE_GAPS) == null) return
+        if (surelyIn(visit, leave.section, null, scene, justRead, if (exit == Exit.HOME_BUTTON) Proof.ONE_READ else Proof.SURE_DESPITE_GAPS, cover) == null) return
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
             Exit.BACK -> {
@@ -1150,6 +1152,19 @@ internal class AppSession(
                 readWhenSettled(visit)
             }
         }
+    }
+
+    /**
+     * The page is empty while Dimmer may not press, with the app's bars free, and then until it is gone. Not at once,
+     * or it would flash with a detector that finds and loses the page.
+     */
+    private fun coverAtRest(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here): List<CoverArea> {
+        val foundFor = (visit.read?.startedAt ?: 0L) - (stay.foundSince ?: Long.MAX_VALUE)
+        if (leave.section !in visit.covered && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
+        val region = leave.region ?: return emptyList()
+        val window = scene.window.bounds
+        val fills = region.top <= window.top && region.bottom >= window.bottom
+        return areaOf(leave.section, if (fills) region.copy(top = region.top + BAR_PIXELS, bottom = region.bottom - BAR_PIXELS) else region)
     }
 
     /** What [exit] is decided by has to be read after this. */
@@ -1313,13 +1328,14 @@ internal class AppSession(
      */
     private fun surelyIn(
         visit: Visit, section: Section, fallback: Bounds?, scene: Scene.Here, justRead: Boolean, proof: Proof = Proof.SURE,
+        cover: List<CoverArea> = emptyList(),
     ): SectionVisit? {
         val read = visit.read
             ?.takeIf { justRead && it.startedAt >= visit.settledAt }
         if (read == null || !stillThere(visit, read, section, proof)) {
             // On a slow page that keeps changing it can take long to be sure, or for ever.
             val slow = read != null && (read.hasGaps || clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS)
-            showCover(visit, if (slow || section in visit.covered) areaOf(section, fallback) else emptyList(), scene)
+            showCover(visit, if (slow || section in visit.covered) cover + areaOf(section, fallback) else cover, scene)
             when {
                 read == null -> requestRead(visit, visit.settledAt)
                 // Another read has already been asked for, and what is missing can stay missing.
@@ -1342,7 +1358,7 @@ internal class AppSession(
             }
             return null
         }
-        showCover(visit, emptyList(), scene)
+        showCover(visit, cover, scene)
         // Back would only close the keyboard. Closing it changes the scene, which leads here again.
         if (scene.keyboard != null) return null
         // Something else has the focus, mostly for a moment. Getting it back is reported.
@@ -1520,6 +1536,7 @@ internal class AppSession(
         const val COVER_LASTS_MILLIS = 1_200L
         const val MISSING_LASTS_MILLIS = 700L
         const val MOST_PAGE_GONE = 2
+        const val REST_COVER_AFTER_MILLIS = 500L
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24
         const val MOST_BAR_TRIES = 2
