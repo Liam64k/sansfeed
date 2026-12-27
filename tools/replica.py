@@ -2,7 +2,7 @@
 
   replica.py bundle <app>                 converts every capture that the app's journeys name, into lab's assets
   replica.py convert <capture> <file>     converts one, such as Hush/explore_grid
-  replica.py check <alone> <mask> <with Dimmer> page button    whether everything is blank that has to be, in the right colour
+  replica.py check <alone> <mask> <with Dimmer> page|grid button    whether everything is blank that has to be, in the right colour
   replica.py film <video>                 when the page and its top bar changed, in milliseconds since the first change
   replica.py join <out.png> <title> <what went wrong, or nothing> <picture and its caption>...
 
@@ -179,7 +179,8 @@ def check(alone, mask, rest, *what):
     from PIL import Image
     alone, mask, rest = (Image.open(path).convert("RGB") for path in (alone, mask, rest))
     a, m, r = alone.load(), mask.load(), rest.load()
-    marks = {"page": (255, 0, 0), "button": (0, 255, 0)}
+    # Of a grid the tiles are black and the lines between them stay.
+    marks = {"page": (255, 0, 0), "grid": (255, 0, 0), "button": (0, 255, 0)}
     faults = []
     for part in dict.fromkeys(what):
         # Not the edges, which are drawn softly, nor Android's own line at the bottom.
@@ -195,9 +196,10 @@ def check(alone, mask, rest, *what):
         cover = Counter(now).most_common(1)[0][0]
         def apart(one, two):
             return max(abs(p - q) for p, q in zip(one, two))
-        if apart(cover, own) > 2:
+        right = [own, (0, 0, 0)] if part == "grid" else [own]
+        if all(apart(cover, one) > 2 for one in right):
             faults.append(f"the {part} is #{bytes(cover).hex()} instead of #{bytes(own).hex()}")
-        left = [spot for spot, colour in zip(spots, now) if apart(colour, cover) > 2]
+        left = [spot for spot, colour in zip(spots, now) if all(apart(colour, one) > 2 for one in {cover, *right})]
         if len(left) > len(spots) * 0.0005:
             ys = [y for _, y in left]
             faults.append(f"{100 * len(left) / len(spots):.1f} % of the {part} is not blank, from {min(ys)} to {max(ys)}")

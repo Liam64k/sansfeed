@@ -5,10 +5,11 @@
 #   tools/replica.sh instagram feed tap:clips_tab back       a journey: each step gives a picture
 #   tools/replica.sh instagram odisej/explore                any capture in D:/AndroidDev/captures
 # Steps: tap:<name of an element>, tap:<x>,<y>, back, down or up (scroll), down:5,
-# drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), type:<word>, aside (swipe to the left over the page),
-# open:<page>, journey:<name>, light, dark, home, app (from the home screen back into it), wait:<seconds>, block:<pages, extras, none or sections with a + between them>,
+# drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), slow:<name> (three slow drags down and back), fast:<name> (one quick drag), twice:<x>,<y> (two quick taps that may open nothing), type:<word>, aside (swipe to the left over the page),
+# open:<page>, journey:<name>, light, dark, tabs:late (for the pages opened after it, see TABS), home, app (from the home screen back into it), wait:<seconds>, block:<pages, extras, none or sections with a + between them>,
 # cold (the app starts anew), film:<any step> (a video of it, and when the page and its top bar changed).
 # BLOCK="instagram_reels instagram_feed" chooses what is blocked, BLOCK=pages (default), extras or none. DARK=1. VIDEO=1.
+# TABS=late: a pressed tab is told as not selected yet. Without it, it is selected when Dimmer hears of the press.
 # JOURNEY=floating takes lab/src/main/assets/replica/<app>/floating.json: Instagram 459, whose tab bar floats.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -52,7 +53,7 @@ open_page() {
         python tools/replica.py convert "$name" "$work/one.json" || fail "no capture $name"
         device 10 shell "run-as $lab sh -c 'mkdir -p files/replica/$app; cat > files/replica/$app/${name//\//_}.json'" < "$work/one.json"
     fi
-    device 20 shell am start -W -f 0x10008000 -n "$lab/app.dimmer.lab.replica.ReplicaActivity" --es page "$name" --es journey "${JOURNEY:-journey}" >/dev/null
+    device 20 shell am start -W -f 0x10008000 -n "$lab/app.dimmer.lab.replica.ReplicaActivity" --es page "$name" --es journey "${JOURNEY:-journey}" --es tabs "${TABS:-now}" >/dev/null
 }
 film() {
     device 15 shell screenrecord --time-limit 9 /data/local/tmp/film.mp4 &
@@ -70,6 +71,7 @@ step() {
     case $what in
         open) open_page "$with" ;;
         journey) JOURNEY=$with; open_page feed ;;
+        tabs) TABS=$with ;;
         cold) device 10 shell am force-stop "$lab"; open_page feed ;;
         film) film "$with" ;;
         block)
@@ -98,6 +100,17 @@ step() {
                 left) device 10 shell input swipe 900 "$y" 250 "$y" 300 ;;
                 right) device 10 shell input swipe 250 "$y" 900 "$y" 300 ;;
             esac ;;
+        slow) # three times down and back with a slow finger on an element, which stays under it
+            read -r x y <<< "$(at "$with")" || true
+            [[ -n ${y:-} ]] || { fault="FAIL: no $with on this page"; printf '%s\n' "$fault"; failed=1; return; }
+            for (( i = 0; i < 3; i++ )); do
+                device 10 shell "input swipe $x $y $x $((y - 250)) 900; input swipe $x $((y - 250)) $x $y 900"
+            done ;;
+        fast)
+            read -r x y <<< "$(at "$with")" || true
+            [[ -n ${y:-} ]] || { fault="FAIL: no $with on this page"; printf '%s\n' "$fault"; failed=1; return; }
+            device 10 shell input swipe "$x" "$y" "$x" 60 100 ;;
+        twice) device 10 shell "input tap ${with/,/ }; input tap ${with/,/ }" ;;
         type) device 10 shell input text "$with" ;;
         wait) sleep "$with" ;;
         *) fail "unknown step $1" ;;
@@ -126,6 +139,9 @@ for each in "open:$page" "$@"; do
         fault='The touch did not reach the app'
         printf '%s\n' "$fault"
     fi
+    if [[ $each =~ ^(film:)?twice: ]] && inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | grep -q ', opens '; then
+        fault='FAIL: a tap reached the page behind'; printf '%s\n' "$fault"; failed=1
+    fi
     # The page that the touch leads to has to have been opened, also if Dimmer has left it since.
     wanted=$(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | sed -n 's/.* touch on .*, opens //p' | tail -1 || true)
     if [[ -z $fault && $each =~ ^(film:)?tap: && -n $wanted && $wanted != back ]] &&
@@ -148,7 +164,7 @@ for each in "open:$page" "$@"; do
         # Pages that are blanked. The others are left.
         for name in FEED EXPLORE HOME FOR_YOU; do
             [[ $found == *"_$name"[,\;]* || $found == *"_$name" ]] || continue
-            [[ ${BLOCK:-pages} == pages || " $BLOCK " == *"_${name,,} "* ]] && what="$what page"
+            [[ ${BLOCK:-pages} == pages || " $BLOCK " == *"_${name,,} "* ]] && what="$what $([[ $name == EXPLORE ]] && echo grid || echo page)"
         done
         [[ ${BLOCK:-pages} == extras || ${BLOCK:-} == *_button* ]] && what="$what button"
         if [[ -n $what ]] && picture "run-as $lab cat files/replica-mask-$after.png" "$work/mask.png" 2>/dev/null; then
