@@ -140,7 +140,7 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, Reddit seed 2. Back worked, but the video is open again before a read has seen the page below it.
-    @Test fun `FAILS a video opened again right after Back doesn't lead to the phone's Home`() {
+    @Test fun `a video opened again right after Back doesn't lead to the phone's Home`() {
         val left = mutableListOf<String>()
         for (atOnce in listOf(true, false)) for (read in listOf(60L, 250, 700, 1_100, 1_570)) for (gap in listOf(300L, 600, 1_000, 1_500, 2_500)) {
             val sim = phone(Model.REDDIT, Section.REDDIT_VIDEOS, read)

@@ -510,6 +510,10 @@ internal class Sim(
             val found = result.node ?: return Found.Nothing
             return if (result.hasLandmarks) button(found, target, window, landmarks) else Found.OtherPage
         }
+        override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
+            val page = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { (it.resourceName == null || it.resourceName?.substringAfter(":id/") in landmarks) && it.bounds.fillsMostOf(window.bounds) }
+            return if (page.isEmpty()) null else { { TapSearch { clock.elapsed() }.hasGone(page, window.bounds) } }
+        }
         override fun findList(window: AppWindow, region: Bounds): Found {
             val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
             return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; front?.let { it.scrollTo(it.scrolled - region.height) }; true }
