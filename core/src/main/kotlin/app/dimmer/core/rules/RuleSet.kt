@@ -173,6 +173,8 @@ internal data class NodeMatch(
     val has: List<NodeMatch> = emptyList(),
     /** It is drawn within the area of an element that matches, which doesn't have to be around it in the tree. */
     val over: NodeMatch? = null,
+    /** It comes later in the tree than all of an element that matches, as a page does that opened on top of another. */
+    val after: NodeMatch? = null,
     /** The element itself also matches at least one of these. */
     val any: List<NodeMatch> = emptyList(),
 ) {
@@ -185,7 +187,7 @@ internal data class NodeMatch(
         require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minRight, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }
-        (has + listOfNotNull(parent, inside, outside, over)).forEach { it.validate() }
+        (has + listOfNotNull(parent, inside, outside, over, after)).forEach { it.validate() }
     }
 
     private val saysWhatItIs: Boolean
