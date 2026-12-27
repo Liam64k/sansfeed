@@ -1572,7 +1572,7 @@
     },
     {
       "app": "reddit",
-      "unless": [{"ids": ["comment_lazy_column"]}],
+      "unless": [{"ids": ["comment_lazy_column"]}, {"parent": {"ids": ["drawer_layout"]}, "minIndex": 1, "minWidth": 0.2}],
       "sections": [
         {
           "section": "reddit_home",
@@ -1591,7 +1591,7 @@
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
                   { "ids": ["home_revamp_m1_app_bar", "main_top_app_bar_search"] },
-                  { "minWidth": 0.9, "maxBottom": 0.25, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
+                  { "minWidth": 0.9, "maxBottom": 0.5, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
                 ],
                 "aboveIfShown": [{"ids": ["bottom_nav"]}]
               }
@@ -1615,7 +1615,7 @@
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
                   { "ids": ["home_revamp_m1_app_bar", "main_top_app_bar_search"] },
-                  { "minWidth": 0.9, "maxBottom": 0.25, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
+                  { "minWidth": 0.9, "maxBottom": 0.5, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
                 ],
                 "aboveIfShown": [{"ids": ["bottom_nav"]}]
               },
@@ -1628,6 +1628,7 @@
           "proven": false,
           "evidence": [
             "fbp_vertical_pager: name list of 2026.33.2 in MobileAgentMCP; LibreAscent uses it for the video feed. No public capture shows it",
+            "a tap on a video opens it in the player where a swipe leads to more: Reddit on r/changelog, February 2022. So one opened from a post or a chat is left as well",
             "fbp_video, content_video_view, fbp_header: DPS capture of one opened video from March 2026, which had fbp_horizontal_pager instead",
             "fbp_comment_footer: name list of 2026.33.2",
             "no bottom_nav beside a video, so no way out but Back: DPS capture from March 2026"
@@ -1637,7 +1638,7 @@
               "escape": "GO_BACK",
               "all": [
                 {
-                  "ids": ["fbp_vertical_pager"],
+                  "ids": ["fbp_vertical_pager", "fbp_horizontal_pager"],
                   "minWidth": 0.8,
                   "minHeight": 0.5,
                   "has": [{"ids": ["fbp_video", "content_video_view"], "minHeight": 0.5}]
@@ -1645,7 +1646,7 @@
               ],
               "unless": [{"className": "android.widget.EditText"}],
               "region": {
-                "of": { "ids": ["fbp_vertical_pager"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["fbp_vertical_pager", "fbp_horizontal_pager"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["fbp_header"]}],
                 "aboveIfShown": [{"ids": ["fbp_comment_footer", "bottom_nav"]}]
               }
@@ -1664,7 +1665,7 @@
             "bottom_nav_home_icon selected with home_feed_container, home_feed_greeting_header_view, home_feed_view_pager_tab_layout_container and bottom_nav_bar: four Home screens in the Kobiton benchmark (Apache-2.0) from October 2026, version not given",
             "Home stays selected on updates and boards, and a sheet can open over the feed (lego_modal_container, draggable_sheet): the same benchmark",
             "closeup_back_button on an opened pin: HushPinterest audit, 14.38.0",
-            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins can show beside them: the benchmark's screenshots"
+            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins show beside, between and under them: the benchmark's screenshots. They are three rounded squares of 157 px with 22 px between them, 42 px above the edge of the page, at 420 dpi"
           ],
           "rules": [
             {
@@ -1679,7 +1680,8 @@
               "region": {
                 "of": { "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}] },
                 "below": [{"ids": ["home_feed_greeting_header_view"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             },
             {
@@ -1694,7 +1696,8 @@
               "region": {
                 "of": { "ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["home_feed_greeting_header_view", "home_feed_view_pager_tab_layout_container"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]
@@ -1704,12 +1707,13 @@
           "proven": false,
           "evidence": [
             "menu_search selected with static_search_bar and bottom_nav_bar: Kobiton benchmark (Apache-2.0) from October 2026, version not given",
+            "pictures show around header_static_search_bar and the buttons of the bottom bar: the benchmark's screenshots 3a2f5b27 and 6c3680e2",
             "typing and results have fragment_search_typeahead and fragment_search_content instead: the same, and the HushPinterest audit of 14.38.0"
           ],
           "rules": [
             {
               "escape": "COVER",
-              "all": [{"ids": ["menu_search"], "selected": true}, {"ids": ["static_search_bar"], "maxBottom": 0.35}],
+              "all": [{"ids": ["menu_search"], "selected": true}, {"ids": ["static_search_bar"], "maxBottom": 0.5}],
               "unless": [
                 { "ids": ["fragment_search_typeahead", "fragment_search_content", "closeup_back_button", "search_src_text"] },
                 { "ids": ["fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
@@ -1717,9 +1721,10 @@
                 { "className": "android.widget.EditText" }
               ],
               "region": {
-                "of": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4 },
-                "below": [{"ids": ["static_search_bar"], "maxBottom": 0.35}],
-                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}]
+                "of": { "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["static_search_bar"]}] },
+                "below": [{"ids": ["static_search_bar"], "maxBottom": 0.5}],
+                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]
@@ -1734,6 +1739,7 @@
           "proven": false,
           "evidence": [
             "MainFeedScreen and barcelona_tab_main_feed in tabs_bottom_bar: taktik-bot captures from April 2026; HushThreads, December 2026",
+            "main_feed_menu_button in the feed's top bar, across from a search button that has no name in that build: taktik-bot, captures of 23 April 2026",
             "BdsSearchBar, ProfileScreen, new_thread_screen_composer, messaging_message_box: the same",
             "a post opened from a link comes as this feed with that post on top: HushThreads notes. So it is covered as well"
           ],
@@ -1748,7 +1754,7 @@
               "region": {
                 "of": { "ids": ["MainFeedScreen"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tabs_bottom_bar", "barcelona_tab_main_feed"]}],
-                "belowIfShown": [{"ids": ["main_feed_search_button"], "maxBottom": 0.35}]
+                "belowIfShown": [{"ids": ["main_feed_search_button", "main_feed_menu_button"], "maxBottom": 0.35}]
               }
             }
           ]
