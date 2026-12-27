@@ -185,10 +185,7 @@ class WindowCoverOverlay(
             take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
             stillShown = { this.over == over && this.dark == at.dark },
-            learned = {
-                (covers + listOfNotNull(aroundBar)).forEach { it.paint(fades = true) }
-                rowPart?.paint(fades = true)
-            },
+            learned = { (covers + listOfNotNull(aroundBar)).forEach { it.paint(fades = true) } },
             again = ::lookAtColours,
         )
     }
@@ -197,7 +194,7 @@ class WindowCoverOverlay(
         val app = area.section.app
         return when {
             !area.isBlank -> pressable(app)
-            area.isButton -> colours.bar(place(app), area.section, area.region.height)?.let { Face(rows = it) } ?: pressable(app)
+            area.isButton -> colours.bar(place(app), area.section, area.region.height, over?.let { fillsWidth(area.region, it.bounds) } == true)?.let { Face(rows = it) } ?: pressable(app)
             else -> Face(colours.page(place(app)), tiles = tilesOn(occupied, area.tiles), holes = holes)
         }
     }
@@ -258,7 +255,11 @@ class WindowCoverOverlay(
         }
 
         fun paint(fades: Boolean = false) {
-            window?.paint(faceOf(area, occupied, if (touchable) emptyList() else holes()), OverlayText.of(area), fades)
+            val tiles = area.tiles
+            val above = rowPart?.takeIf { this == underRow }
+            window?.paint(faceOf(area, occupied, if (touchable) emptyList() else holes()), OverlayText.of(area), fades, above?.run { { showTiles(tiles) } })
+            // In the same colour, also when the phone turns dark.
+            above?.paint(fades)
         }
 
         private fun holes(): List<Hole> =
@@ -307,6 +308,8 @@ class WindowCoverOverlay(
         private val params = OverlayWindow.params(touchable = false).apply { place(place) }
         private val window = OverlayWindow(service, onGone = {})
         private var line: Int? = null
+        /** Those that the cover below has been drawn with. New ones wait for that, or a grid would begin with one row. */
+        private var tilesBelow = emptyList<Bounds>()
 
         override val isOpen: Boolean get() = window.isOpen
 
@@ -320,11 +323,19 @@ class WindowCoverOverlay(
             paint()
         }
 
+        fun showTiles(tiles: List<Bounds>) {
+            if (tiles == tilesBelow) return
+            tilesBelow = tiles
+            paint()
+        }
+
         fun paint(fades: Boolean = false) {
             val area = underRow?.area
             val line = line
             if (area == null || line == null) return window.paint(Face(), "", fades = false)
-            val tiles = tilesOn(area.region, area.tiles).map { it.from(Bounds(place.left - area.region.left, place.top - area.region.top, 0, 0)) }
+            // A page without tiles has none here either, at once.
+            val shown = if (area.tiles.isEmpty()) emptyList() else tilesBelow
+            val tiles = tilesOn(area.region, shown).map { it.from(Bounds(place.left - area.region.left, place.top - area.region.top, 0, 0)) }
             val page = faceOf(area, place, holes = emptyList())
             window.paint(page.copy(tiles = tiles, free = line - place.top), OverlayText.of(area), fades)
         }

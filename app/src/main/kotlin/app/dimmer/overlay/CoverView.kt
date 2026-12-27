@@ -60,14 +60,15 @@ internal open class CoverView(context: Context) : View(context) {
         }
     }
 
-    /** [fades] is for a better colour of the same thing, which must not be noticed as a jump. */
-    fun show(new: Face, fades: Boolean) {
-        if (new == face) return
+    /** [fades] is for a better colour of the same thing, which must not be noticed as a jump. False if nothing changes. */
+    fun show(new: Face, fades: Boolean): Boolean {
+        if (new == face) return false
         fadeIn.cancel()
         before = face
         face = new
         shown = 1f
         if (fades && ValueAnimator.areAnimatorsEnabled()) fadeIn.start() else invalidate()
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {

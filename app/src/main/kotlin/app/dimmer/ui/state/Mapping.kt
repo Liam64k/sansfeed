@@ -44,6 +44,18 @@ fun faceOf(app: SocialApp, s: AppSettings?, phone: PhoneFacts, support: SectionS
         activeGreyscale(app, s, support) != GreyscaleMode.OFF,
 )
 
+/**
+ * A button is only hidden in the exact colours of its bar, which takes a picture. Before the user agreed to access at all
+ * nothing is said about it, because that question includes this one.
+ */
+private fun buttonsStayVisible(s: DimmerSettings, phone: PhoneFacts): Boolean =
+    !phone.takesPictures || s.accessibilityConsent && s.pictureConsent != true
+
+/** True when [edit] hides a button and the user can still agree to what that takes. */
+fun asksForPictures(edit: Edit, s: DimmerSettings, phone: PhoneFacts): Boolean =
+    edit is Edit.Mode && edit.mode == SectionMode.BLOCK && edit.key.kind == SectionKind.BUTTON &&
+        phone.takesPictures && buttonsStayVisible(s, phone)
+
 /** What will really be seen: "only in short videos" turns nothing grey while all of those are blocked. */
 fun activeGreyscale(app: SocialApp, s: AppSettings, support: SectionSupport): GreyscaleMode =
     SettingsEdits.greyscaleOf(app, s, support::supports)
@@ -90,6 +102,7 @@ fun homeState(s: DimmerSettings, phone: PhoneFacts, support: SectionSupport) = H
 fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: SectionSupport): RulesState? {
     val s = all.apps[app] ?: return null
     val now = all.effective(app, phone)
+    val visible = buttonsStayVisible(all, phone)
     return RulesState(
         app = faceOf(app, now.settings, phone, support),
         parts = app.sections.filter(support::supports).map { section ->
@@ -97,7 +110,8 @@ fun appState(app: SocialApp, all: DimmerSettings, phone: PhoneFacts, support: Se
                 key = PartKey.One(section),
                 kind = section.kind,
                 name = Words.section(section),
-                note = now.blocked[section]?.let { Words.bySchedule(section.kind, it, phone.clock24) },
+                note = now.blocked[section]?.let { Words.bySchedule(section.kind, it, phone.clock24) }
+                    ?: Words.STAYS_VISIBLE.takeIf { visible && section.kind == SectionKind.BUTTON && s.blocks(section) },
                 mode = Shared.Same(s.modeOf(section)),
             )
         },
@@ -119,6 +133,7 @@ private fun List<Ending>.earliest() = Ending(mapNotNull { it.at }.minOrNull())
 fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport): RulesState {
     val now = all.apps.keys.associateWith { all.effective(it, phone) }
     val grey = now.values.mapNotNull { it.grey }
+    val visible = buttonsStayVisible(all, phone)
     return RulesState(
         app = null,
         parts = SectionGroup.all.mapNotNull { group ->
@@ -131,15 +146,18 @@ fun allAppsState(all: DimmerSettings, phone: PhoneFacts, support: SectionSupport
                 here.all { now.getValue(it.app).settings.blocks(it) } -> Words.bySchedule(group.kind, scheduled.earliest(), phone.clock24)
                 else -> Words.bySchedule(group.kind)
             }
+            val mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports))
+            val hint = bySchedule
+                ?: Words.STAYS_VISIBLE.takeIf { visible && group.kind == SectionKind.BUTTON && mode.valueOrNull == SectionMode.BLOCK }
             PartLine(
                 key = PartKey.Group(group),
                 kind = group.kind,
                 name = Words.group(group),
                 // Clearer than leaving people to wonder which app "Popular" is in.
                 note = apps.singleOrNull()?.displayName?.let { app ->
-                    app + bySchedule?.let { ", " + it.replaceFirstChar(Char::lowercase) }.orEmpty()
-                } ?: bySchedule,
-                mode = Shared.of(SettingsEdits.modesOf(all, group, support::supports)),
+                    app + hint?.let { ", " + it.replaceFirstChar(Char::lowercase) }.orEmpty()
+                } ?: hint,
+                mode = mode,
                 inEveryApp = apps.size == all.apps.size,
             )
         },
