@@ -59,11 +59,11 @@ class GapsRulesTest {
         assertFoundWithGaps(Section.SNAPCHAT_DISCOVER, screen(snapchat, node("opera_viewer", PHONE), node("context_chrome_header/chrome_subscribe_button", Bounds(800, 100, 1000, 200))))
     }
 
-    /** One opened video of a post was seen with fbp_horizontal_pager instead. */
-    @Test fun `Reddit's video feed has a pager of its own`() {
+    /** A video opened from a post was seen with fbp_horizontal_pager. */
+    @Test fun `Reddit's videos are found in either pager`() {
         fun video(pager: String) = screen("com.reddit.frontpage", node(pager, PHONE, node("fbp_video", PHONE)))
         assertFoundWithGaps(Section.REDDIT_VIDEOS, video("fbp_vertical_pager"))
-        assertNothing("a post's video", video("fbp_horizontal_pager").copy(hasGaps = true))
+        assertFoundWithGaps(Section.REDDIT_VIDEOS, video("fbp_horizontal_pager"))
     }
 
     /**

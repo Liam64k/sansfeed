@@ -54,8 +54,10 @@ class OtherAppScreensTest {
         }
 
         for (app in listOf(SNAPCHAT, X, REDDIT, THREADS, PINTEREST)) {
-            assumption(app, MESSAGE_VIDEO)
-            assumption(app, TAPPED_VIDEO)
+            // The owner's wish of 26 December 2026: a shared video doesn't open while videos are blocked.
+            val video = if (app == REDDIT) arrayOf(REDDIT_VIDEOS) else emptyArray()
+            assumption(app, MESSAGE_VIDEO, *video)
+            assumption(app, TAPPED_VIDEO, *video)
             if (app != REDDIT) assumption(app, COMMENTS)
         }
 

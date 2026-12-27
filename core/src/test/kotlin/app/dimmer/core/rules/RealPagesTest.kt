@@ -442,7 +442,7 @@ class RealPagesTest {
                         page == FOR_YOU -> listOf(X_HOME, X_FOR_YOU)
                         page in listOf(FOR_YOU, FOLLOWING, SCROLLED, LABEL_IN_CONTENT) -> listOf(X_HOME)
                         app == SocialApp.REDDIT && page == HOME -> listOf(REDDIT_HOME, REDDIT_SUGGESTED)
-                        app == SocialApp.REDDIT && page == VIDEO_FEED -> listOf(REDDIT_VIDEOS)
+                        app == SocialApp.REDDIT && page in listOf(VIDEO_FEED, TAPPED_VIDEO, MESSAGE_VIDEO) -> listOf(REDDIT_VIDEOS)
                         app == SocialApp.PINTEREST && page == HOME -> listOf(PINTEREST_HOME)
                         app == SocialApp.THREADS && page in listOf(HOME, LINKED_POST) -> listOf(THREADS_HOME)
                         else -> emptyList()
