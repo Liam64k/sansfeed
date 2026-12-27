@@ -467,6 +467,8 @@ internal class AppSession(
         this.visit = visit
         visit.following.opened(clock.elapsed())
         count(visit)
+        // An app that is still opening can take a second to answer the first read, and grey needs none.
+        apply(visit)
         readAfresh(visit)
         // The app may finish drawing before Android starts reporting changes inside it.
         for (wait in FIRST_READS_MILLIS) visit.scope.launch {
