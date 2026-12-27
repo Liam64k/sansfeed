@@ -95,6 +95,18 @@ class InstagramRulesTest {
         assertEquals("not a row", row(279, 2211), region(home(279, 279, 1300)))
     }
 
+    /** screenlimit 459.1 has Home at rest without a tab bar. */
+    @Test fun `home is found while the tabs aren't there`() {
+        val page = feed().let { it.copy(root = it.root.copy(children = it.root.children.filterNot { child -> child.viewId == "tab_bar" })) }
+        fun with(vararg over: ScreenNode) = page.copy(root = page.root.copy(children = page.root.children + over))
+        fun ScreenSnapshot.feedArea() = detect().filter { it.section == Section.INSTAGRAM_FEED }.map { it.region }
+        assertEquals(listOf(row(624, 2211)), page.feedArea())
+        assertEquals("the tabs may only not have been returned", emptyList<Bounds>(), page.copy(hasGaps = true).feedArea())
+        for (over in listOf(node("action_bar_button_back", Bounds(0, 132, 147, 279)), node("profile_header_container", row(279, 900)), node("camera_preview", PHONE),
+            node("cam_dest_story", row(2100, 2300)), node("reel_viewer_root", PHONE), pager, node(null, row(1200, 1330), type = EDIT_TEXT), sheet))
+            assertEquals("${over.viewId} over it", emptyList<Bounds>(), with(over).feedArea())
+    }
+
     @Test fun `scrolled feed is found without its header`() {
         assertEquals(row(132, 2211), assertFinds(Section.INSTAGRAM_FEED, feed(scrolled = true), "tab_bar").region)
     }
@@ -154,6 +166,18 @@ class InstagramRulesTest {
         val reply = node("reply_bar_container", row(2179, 2337), node("reel_viewer_message_composer", row(2190, 2330)))
         for (id in listOf("media_group", "video_container", "zoomable_view_container")) for (gaps in listOf(false, true))
             assertNothing(id, app(node("list", row(279, 2337), node(id, row(279, 2170)), scrollable = true), sender, reply).copy(hasGaps = gaps))
+    }
+
+    /** Made up, as no capture shows one: the chat goes on under it or not, with the names seen elsewhere or with none, and with a field for a reply. */
+    @Test fun `a photo or video sent as a message is never left or covered`() {
+        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
+        val fields = listOf(node("reel_viewer_message_composer", row(2190, 2330)), node("row_thread_composer_edittext", row(2190, 2330), type = EDIT_TEXT), node("message_composer_container", row(2190, 2330), type = BUTTON))
+        val chat = arrayOf(node("direct_thread_header", row(132, 279)), node("message_list", row(279, 2200), scrollable = true))
+        for (id in listOf(null, "video_container", "media_container", "zoomable_view_container", "image_preview", "reel_viewer_media_container", "clips_video_container"))
+            for (field in fields) for (under in listOf(emptyArray(), chat)) for (tabs in listOf(emptyArray(), arrayOf(tabBar("direct_tab")))) for (gaps in listOf(false, true)) {
+                val media = node(null, PHONE, node(id, row(132, 2180)), sender, node("sender_timestamp", Bounds(620, 150, 800, 210)), field)
+                assertNothing("$id, ${field.viewId}", app(*under, media, *tabs).copy(hasGaps = gaps))
+            }
     }
 
     @Test fun `what a chat shows of a reel is left alone`() {
