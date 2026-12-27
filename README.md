@@ -140,7 +140,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - An empty feed can have a slightly different colour for a moment, and in apps with a strongly coloured background it stays different.
 - Sound can keep playing behind an empty feed.
 - While comments are open, Dimmer doesn't recognise the section under them.
-- Following only: if you go back from Instagram's Following page, the suggested feed is empty instead of switched again. The same happens if the tab can't be found.
+- Following only: this happens once each time you open the app. If you go back to the suggested feed yourself, it is empty. The same happens if the switch doesn't work or the tab or menu row can't be found.
 - Time per section means Dimmer looks at the screen of the apps you added now and then, also when nothing in them is blocked.
 - "Force stop" in Android's settings also turns off Dimmer's Accessibility access. Turn it on again under Accessibility.
 

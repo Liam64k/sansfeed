@@ -171,11 +171,6 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         pressed == Exit.HOME_BUTTON -> again
         else -> 0L
     }
-    /** How often the app's own way out was pressed. */
-    var taps = 0
-    fun mayTap(times: Int): Boolean = taps + times <= MOST_TAPS
-    /** A menu led to the other feed, and this one hasn't been away since. So it is that one, in the same place. */
-    var ledAway = false
     private var windowId = sighting.windowId
     var missingSince: Long? = null
         private set
@@ -185,7 +180,6 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
 
     fun seen(detection: Detection, sighting: Sighting) {
         this.detection = detection
-        if (missingForSure) ledAway = false
         windowId = sighting.windowId
         seenAt = sighting.endedAt
         if (foundSince == null) foundSince = sighting.readAt
@@ -253,7 +247,6 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     companion object {
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
-        const val MOST_TAPS = 3
         const val MOST_REFUSALS = 3
         const val MOST_HOME_FAILS = 2
         const val MOST_HOME_PRESSES = 2

@@ -119,9 +119,9 @@ class InstagramRulesTest {
     }
 
     @Test fun `home is found after a cold start, when no tab is selected`() {
-        for ((section, top) in listOf(Section.INSTAGRAM_FEED to 624, Section.INSTAGRAM_SUGGESTED to 279)) {
+        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED)) {
             val page = feed(node("overlay_stories_tray_container", row(279, 624)), node("action_bar_LinearLayout", row(132, 635)), selected = "")
-            assertEquals(row(top, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
+            assertEquals(row(624, 2211), assertFinds(section, page, "main_feed_action_bar", "tab_bar").region)
         }
     }
 
