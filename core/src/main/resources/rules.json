@@ -976,7 +976,7 @@
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
             "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
             "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
-            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and rows of notifications are low: assumptions"
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions"
           ],
           "rules": [
             {
@@ -1120,7 +1120,16 @@
                   "classNames": ["android.widget.Button", "android.widget.ImageView", "android.widget.ImageButton", "android.view.View"],
                   "outside": {"ids": ["list"]}
                 },
-                {"className": "android.widget.ProgressBar", "maxBottom": 0.25}
+                {"className": "android.widget.ProgressBar", "maxBottom": 0.25},
+                {
+                  "parent": {"ids": ["list"]},
+                  "minWidth": 0.9,
+                  "minHeight": 0.04,
+                  "maxHeight": 0.12,
+                  "minTop": 0.1,
+                  "maxBottom": 0.9,
+                  "after": {"parent": {"ids": ["list"]}, "minWidth": 0.9, "minHeight": 0.04, "maxHeight": 0.12, "minTop": 0.1, "maxBottom": 0.9}
+                }
               ],
               "region": {
                 "of": {
