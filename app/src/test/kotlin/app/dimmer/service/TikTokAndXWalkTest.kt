@@ -55,7 +55,7 @@ class TikTokAndXWalkTest {
             val opened = h.now()
             h.open(tiktok, sentVideo, 3_000)
             assertEquals("once, to the chat", listOf("back"), h.phone.log)
-            assertTrue("nothing is drawn over it: ${h.cover.log}", h.cover.log.all { it.isEmpty() })
+            assertEquals("empty until the chat is back", listOf(setOf(Section.TIKTOK_FEED), emptySet()), h.cover.log)
             assertTrue("${h.now() - opened}", h.phone.shape === chat)
         }
         h.open(tiktok, inbox, 2_000)
