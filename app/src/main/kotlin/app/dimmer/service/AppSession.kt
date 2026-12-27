@@ -100,6 +100,8 @@ internal class AppSession(
         var stirredAt = 0L
         /** When the changes began after a short pause, as they do when a tab is pressed. */
         var movedAt = 0L
+        /** The same for the same page, for the colour of its bars. */
+        var pageNumber = 0
         /** Counts the windows, pages and keyboards that opened. */
         var page = 0
         /** When the last of those opened. */
@@ -637,6 +639,8 @@ internal class AppSession(
         }
         visit.readBefore = visit.read
         visit.read = read
+        // With gaps it could be any page.
+        if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
         if (snapshot != null) {
             visit.sections.update(
                 Sighting(
@@ -1025,7 +1029,7 @@ internal class AppSession(
         visit.covered = visible.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         visit.shown.forEach { visit.known += scene.window.id to it }
         visit.areas = visible
-        overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds))
+        overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds, visit.pageNumber))
     }
 
     /**
@@ -1352,7 +1356,7 @@ internal class AppSession(
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
-        overlays.cover.show(held.areas, CoveredApp(visit.app, held.over.id, held.over.bounds))
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.over.id, held.over.bounds, visit.pageNumber))
         return true
     }
 

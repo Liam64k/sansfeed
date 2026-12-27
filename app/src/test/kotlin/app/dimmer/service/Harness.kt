@@ -323,6 +323,8 @@ internal class Harness(
         var firstShownAt: Long? = null
         var areas = emptyList<CoverArea>()
         var failsToHide = false
+        /** The numbers of the pages it was shown over. */
+        val pages = mutableListOf<Int>()
         /** Every change of what is covered. */
         val log = mutableListOf<Set<Section>>()
         val sections get() = areas.mapTo(mutableSetOf()) { it.section }
@@ -331,6 +333,7 @@ internal class Harness(
         override fun show(areas: List<CoverArea>, over: CoveredApp) {
             if (firstShownAt == null && areas.any { it.style == CoverStyle.BLANK }) firstShownAt = clock.elapsed()
             set(areas)
+            if (pages.lastOrNull() != over.page) pages += over.page
         }
         override fun hide() {
             if (failsToHide) throw IllegalStateException("window gone")
