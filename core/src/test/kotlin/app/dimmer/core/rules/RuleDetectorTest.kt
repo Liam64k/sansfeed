@@ -201,7 +201,7 @@ class RuleDetectorTest {
         assertNothing("another app", sample.copy(packageName = "com.example"))
         var deep: ScreenNode = node("clips_viewer_view_pager", PHONE)
         repeat(20_000) { deep = node(null, PHONE, deep) }
-        assertNothing("deep", ScreenSnapshot(INSTAGRAM, null, PHONE, root = deep))
+        assertEquals("deep", listOf(Section.INSTAGRAM_REELS), ScreenSnapshot(INSTAGRAM, null, PHONE, root = deep).sections())
         for (app in listOf(INSTAGRAM, YOUTUBE, TIKTOK, FACEBOOK)) {
             assertNothing("empty", screen(app))
             assertNothing("no elements", ScreenSnapshot(app, null, PHONE, root = ScreenNode()))

@@ -14,88 +14,50 @@
           "evidence": [
             "clips_tab: Shorts Blocker (Apache-2.0); slowth docs/view-ids.md, seen on 459.0.0.47.68",
             "clips_viewer_view_pager, clips_viewer_action_bar, tab_bar, bottom_sheet_container, and comment_composer_text_view in the lowest fifth of the screen: public screen dumps of 410 and 447 in taktik-bot",
-            "sender_username_or_fullname, sender_timestamp, reply_bar_container, reply_bar_edittext, reel_viewer_message_composer on a Reel opened from a message, suggested_title after swiping on from it: odisej captures of 453.0.0.57.79",
-            "clips_viewer_view_pager inside swipeable_tab_view_pager on the Reels tab and from Home and Explore, never from a message: captures of 453, 455, 456.1 and 459.1 and Hush. From a profile it is outside, so the older rules stay",
             "the tab's selected flag can be missing, and stays on a profile opened from Reels, so it is not enough: LightLock 457, OffTrack 458",
             "no capture shows direct_inbox_action_bar on screen with a player. In the Hush one its parent is hidden and has no width, so it is skipped",
             "feed_tab as the way out, pressed from the Reels tab on a phone: whitelister 457, LightLock 457. A Reel opened from a message has no tab_bar",
-            "the rule with only the field for a comment looks the same as a Reel from a message whose sender Android did not return, so it needs the whole screen",
-            "clips_media_component, the video, and clips_ufi_component, its row of buttons, together in 35 captures of 410 to 459, always with clips_viewer_view_pager and on no other page. The last two rules stand in for that name",
-            "fields for a reply, a comment or a search lie outside clips_viewer_view_pager in all 8 captures that have one, so a field in the video itself doesn't count"
+            "fields for a reply, a comment or a search lie outside clips_viewer_view_pager in all 8 captures that have one, so a field in the video itself doesn't count",
+            "clips_viewer_view_pager at full size is a Reel wherever it was opened: the Reels tab, the feed, Explore, a profile and a message in all 33 captures of 410 to 459.1 that show one with nothing over it, 6 of them opened in a chat. Left everywhere, also from a chat",
+            "opened in a chat: sender_username_or_fullname, sender_timestamp, reply_bar_container, reply_bar_edittext and reel_viewer_message_composer in odisej 453, SingleD 455, screenlimit 459.1 and Hush, suggested_title after swiping on in odisej 453 and Hush. None of them has a tab_bar",
+            "clips_media_component, the video, and clips_ufi_component, its row of buttons, together in 35 captures of 410 to 459, always with clips_viewer_view_pager and on no other page. The last rule stands in for that name",
+            "a selected direct_tab means that messages are being opened, unless the player itself shows a sender: no capture has both"
+          ],
+          "fromChat": [
+            {
+              "ids": [
+                "sender_username_or_fullname",
+                "sender_timestamp",
+                "reply_bar_container",
+                "reply_bar_container_scroll_view",
+                "reply_bar_edittext",
+                "reel_viewer_message_composer",
+                "clips_sent_by",
+                "suggested_title"
+              ]
+            }
           ],
           "rules": [
             {
               "escape": "GO_BACK",
-              "all": [{ "ids": ["clips_viewer_view_pager"], "minWidth": 0.9, "minHeight": 0.5, "inside": {"ids": ["swipeable_tab_view_pager"]} }],
+              "all": [{ "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 }],
               "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "ids": ["direct_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
               ],
               "region": {
-                "of": { "ids": ["clips_viewer_view_pager"], "inside": {"ids": ["swipeable_tab_view_pager"]} },
+                "of": { "ids": ["clips_viewer_view_pager"] },
                 "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
                 "aboveIfShown": [{"ids": ["comment_composer_text_view"]}, {"ids": ["tab_bar", "feed_tab"]}]
               }
             },
             {
               "escape": "GO_BACK",
-              "all": [
-                { "ids": ["clips_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 }
-              ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
-              "region": {
-                "of": { "ids": ["clips_viewer_view_pager"] },
-                "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
-                "aboveIfShown": [{"ids": ["comment_composer_text_view"]}]
-              }
-            },
-            {
-              "escape": "GO_BACK",
-              "needsWhole": true,
               "all": [
                 { "ids": ["clips_viewer_view_pager"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
+                { "ids": ["sender_username_or_fullname", "sender_timestamp", "reel_viewer_message_composer"] }
               ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
+              "unless": [{ "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }],
               "region": {
                 "of": { "ids": ["clips_viewer_view_pager"] },
                 "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
@@ -104,51 +66,9 @@
             },
             {
               "escape": "GO_BACK",
-              "all": [
-                { "ids": ["clips_media_component"], "minWidth": 0.9, "minHeight": 0.5, "inside": {"ids": ["swipeable_tab_view_pager"]} },
-                { "ids": ["clips_ufi_component"] }
-              ],
+              "all": [{ "ids": ["clips_media_component"], "minWidth": 0.8, "minHeight": 0.5 }, { "ids": ["clips_ufi_component"] }],
               "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "ids": ["direct_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
-              ],
-              "region": {
-                "of": { "ids": ["clips_media_component"], "inside": {"ids": ["swipeable_tab_view_pager"]} },
-                "belowIfShown": [{"ids": ["clips_viewer_action_bar"]}],
-                "aboveIfShown": [{"ids": ["comment_composer_text_view"]}, {"ids": ["tab_bar", "feed_tab"]}]
-              }
-            },
-            {
-              "escape": "GO_BACK",
-              "needsWhole": true,
-              "all": [
-                { "ids": ["clips_media_component"], "minWidth": 0.8, "minHeight": 0.5 },
-                { "ids": ["clips_ufi_component"] },
-                { "ids": ["comment_composer_text_view", "suggested_title"], "any": [{"ids": ["suggested_title"]}, {"minTop": 0.75}] }
-              ],
-              "unless": [
-                {
-                  "ids": [
-                    "sender_username_or_fullname",
-                    "sender_timestamp",
-                    "reply_bar_container",
-                    "reply_bar_container_scroll_view",
-                    "reply_bar_edittext",
-                    "reel_viewer_message_composer",
-                    "clips_sent_by"
-                  ]
-                },
                 { "className": "android.widget.EditText", "maxBottom": 0.75, "outside": {"ids": ["clips_viewer_view_pager", "clips_media_component"]} }
               ],
               "region": {
@@ -206,7 +126,10 @@
           "proven": false,
           "evidence": [
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
-            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page",
+            "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
+            "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
+            "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
+            "a floating bar: screenlimit 459.1 and slowth 459.0 have the list run to the bottom of the screen, tab_bar over its end and the buttons 63 to 84 pixels from the sides. In all other captures the list ends at tab_bar or the buttons fill it",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
           ],
@@ -214,19 +137,40 @@
             {
               "escape": "COVER",
               "all": [
-                { "ids": ["search_tab"], "minTop": 0.75 },
-                { "ids": ["explore_action_bar", "explore_action_bar_container"] },
-                { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+                { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
-              "region": {
-                "of": { "ids": ["recycler_view"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] },
-                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"]}],
-                "above": [{"ids": ["tab_bar", "feed_tab"]}]
-              },
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
-              ]
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["search_tab"], "minTop": 0.75 },
+                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["grid_card_layout_container"]}] }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager"] },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "belowIfShown": [{"ids": ["explore_action_bar", "explore_action_bar_container", "action_bar_search_edit_text"], "maxBottom": 0.35}],
+                "above": [{"ids": ["tab_bar", "feed_tab"]}],
+                "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
             }
           ]
         },
@@ -236,7 +180,8 @@
           "evidence": [
             "feed_tab, sticky_header_list, list, main_feed_action_bar, reels_tray_container, tab_bar, profile_header_container, action_bar_button_back: public screen dumps of 410 and 447 in taktik-bot",
             "feed_tab: Shorts Blocker (Apache-2.0)",
-            "reels_tray_container, the stories row, is the first thing in list and is covered with it: slowth docs/view-ids.md, seen on 459.0.0.47.68; captures of 447, 453, 456 and 459.1",
+            "reels_tray_container, the stories row, is an item of list: slowth docs/view-ids.md, seen on 459.0.0.47.68. In all 45 captures of 410 to 459.1 that show it only gap_binder_group, as high as the top bar, comes before it, and the next item begins where it ends",
+            "odisej 453, scrolled a little: the row is cut off at the top and main_feed_action_bar is 1 pixel high. Pulled down to refresh: no capture",
             "action_bar_container instead of main_feed_action_bar on some accounts: taktik-bot dump of 410, envoy captures",
             "feed_switcher instead of feed_tab on some accounts: FeurStagram and Curbox notes, no capture",
             "after a cold start no tab is selected, so only another selected tab counts against Home: LightLock 457, OffTrack 458",
@@ -250,7 +195,7 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
-                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
+                { "ids": ["list"], "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
@@ -269,7 +214,12 @@
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}]
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
             }
           ]

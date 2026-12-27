@@ -47,7 +47,7 @@ class HomeButtonRulesTest {
         val pager = node("clips_viewer_view_pager", row(132, 2211))
         for (page in listOf(instagram("clips_tab", pager), instagram("", node("swipeable_tab_view_pager", row(132, 2211), pager))))
             assertLeaves(page, Section.INSTAGRAM_REELS, Section.INSTAGRAM_REELS_BUTTON, home, box(1))
-        val opened = arrayOf(pager, node("suggested_title", row(150, 210)))
+        val opened = arrayOf(pager, node("comment_composer_text_view", row(2100, 2200)))
         assertEquals(home, instagram("search_tab", *opened).homeFrom(Section.INSTAGRAM_REELS))
         assertEquals("Home is open under it", null, instagram("feed_tab", *opened).homeFrom(Section.INSTAGRAM_REELS))
         assertEquals("no tabs", null, screen(INSTAGRAM, *opened).homeFrom(Section.INSTAGRAM_REELS))
