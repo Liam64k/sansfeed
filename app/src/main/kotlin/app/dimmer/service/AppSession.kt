@@ -21,6 +21,7 @@ import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
+import app.dimmer.core.screen.without
 import app.dimmer.overlay.CoveredApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -220,7 +221,7 @@ internal class AppSession(
     }
 
     /**
-     * Covers over the window [page] that stay while [menu] is in front of it, a small one of the app itself.
+     * Covers over the window [page] that stay while [menu] is in front of it, a small one of the app itself or a dialog of Android.
      */
     private class Held(
         var areas: List<CoverArea>, val page: AppWindow, val menu: AppWindow, val section: Section, var settings: AppSettings?,
@@ -964,11 +965,11 @@ internal class AppSession(
 
     /** An unknown list of windows usually lasts a moment. After that, another app may well be in front. */
     private fun sceneNow(visit: Visit): Scene =
-        if (unclearFor(visit) >= UNCLEAR_LASTS_MILLIS) Scene.Behind else visit.scene
+        if (unclearFor(visit) >= UNCLEAR_LASTS_MILLIS) Scene.Behind() else visit.scene
 
     /** Grey affects the whole display, so not while another app is in front or being used beside this one. */
     private fun mayBeGrey(scene: Scene): Boolean =
-        scene != Scene.Behind && (scene as? Scene.Here)?.standing != Standing.BESIDE
+        scene !is Scene.Behind && (scene as? Scene.Here)?.standing != Standing.BESIDE
 
     /** The phone is ringing: nothing may be in the way. */
     private fun makeWay(visit: Visit) {
@@ -1076,6 +1077,13 @@ internal class AppSession(
         if (!hidesBars(visit, area)) area
         else area.copy(region = area.region.run { copy(bottom = maxOf(top, bottom - BAR_PIXELS)) })
 
+    /** What is left of this area beside [window]. A hidden button isn't cut into pieces. */
+    private fun CoverArea.around(window: Bounds): List<CoverArea> = when {
+        region.within(window).isEmpty -> listOf(this).filterNot { region.isEmpty }
+        style != CoverStyle.BLANK -> emptyList()
+        else -> region.without(window).map { copy(region = it, behindBar = behindBar.takeIf { _ -> it.bottom == region.bottom }) }
+    }
+
     private fun areaOf(section: Section, region: Bounds?): List<CoverArea> =
         listOfNotNull(region?.takeUnless { it.isEmpty }?.let { CoverArea(section, it) })
 
@@ -1113,22 +1121,22 @@ internal class AppSession(
     private fun showCover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here) {
         if (isHeld(visit)) return hideCover(visit)
         val now = clock.elapsed()
-        val visible = (areas + visit.buttons).mapNotNull { area ->
-            val stay = visit.sections[area.section] ?: return@mapNotNull null
+        val visible = (areas + visit.buttons).flatMap { area ->
+            val stay = visit.sections[area.section] ?: return@flatMap emptyList()
             requestRead(visit, stay.regionAt + if (visit.still) STILL_CHECK_MILLIS else COVER_CHECK_MILLIS)
-            if (now >= coverEnds(visit, stay)) return@mapNotNull null
+            if (now >= coverEnds(visit, stay)) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
-                if (!mayReturn(visit, stay, scene)) return@mapNotNull null
+                if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
                 visit.unproven[area.section] = now
             }
             var region = area.region.within(scene.window.bounds)
             // Covers sit above the keyboard, so keep them off its keys.
             scene.keyboard?.let { region = region.copy(bottom = minOf(region.bottom, it.top)) }
-            // Never over a pop-up window that is being used. Split screen windows may share an edge.
-            val inTheWay = scene.inUse?.let { region.within(it) }
-                ?.let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } ?: false
+            // Never over a pop-up window that is being used, only around it. Split screen windows may share an edge.
+            val inTheWay = scene.inUse?.takeIf { inUse -> region.within(inUse).let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } }
             // While the keyboard is open the bar isn't there.
-            area.copy(region = region, behindBar = area.behindBar.takeIf { scene.keyboard == null }).takeUnless { region.isEmpty || inTheWay }
+            val open = area.copy(region = region, behindBar = area.behindBar.takeIf { scene.keyboard == null })
+            if (inTheWay == null) listOf(open).filterNot { region.isEmpty } else open.around(inTheWay)
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.shown = visible.mapTo(mutableSetOf()) { it.section }
@@ -1452,33 +1460,35 @@ internal class AppSession(
         }
     }
 
-    /** A small menu opens over the empty feed, which stays empty around it, or over it when it is Dimmer's own. */
+    /** A small menu or dialog opens over an empty page, which stays empty around it, or over it when it is Dimmer's own menu. */
     private fun holdUnderMenu(visit: Visit, before: Scene, scene: Scene) {
         val page = before.window() ?: return
-        val menu = scene.window() ?: return
-        val section = suggested(visit)?.takeIf { it in visit.covered } ?: return
-        if (visit.held != null || menu.packageName != page.packageName) return
+        val dialog = (scene as? Scene.Behind)?.dialog
+        val menu = dialog ?: scene.window() ?: return
+        val suggested = suggested(visit)?.takeIf { it in visit.covered }
+        val section = suggested ?: visit.covered.firstOrNull() ?: return
+        if (visit.held != null || dialog == null && menu.packageName != page.packageName) return
         if (menu.bounds.height > page.bounds.height / 2 || menu.bounds.within(page.bounds) != menu.bounds) return
-        val isOwn = visit.menu != null || visit.pressing
-        val areas = visit.areas.map { area ->
-            if (isOwn || area.region.within(menu.bounds).isEmpty) area else area.copy(region = area.region.copy(top = menu.bounds.bottom))
-        }
-        if (areas.none { it.region.isEmpty }) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), if (isOwn) clock.elapsed() + MENU_OPENS_MILLIS else Long.MAX_VALUE)
+        val isOwn = suggested != null && dialog == null && (visit.menu != null || visit.pressing)
+        val areas = if (isOwn) visit.areas else visit.areas.flatMap { it.around(menu.bounds) }
+        if (areas.isNotEmpty()) visit.held = Held(areas, page, menu, section, settingsNow(visit), clock.elapsed(), if (isOwn) clock.elapsed() + MENU_OPENS_MILLIS else Long.MAX_VALUE)
     }
 
     /** Only while everything is as it was when the menu opened, and until the page behind it has been read again. Any doubt ends it. */
     private fun isHeld(visit: Visit): Boolean {
         val held = visit.held ?: return false
         val scene = visit.scene as? Scene.Here
+        val dialog = (visit.scene as? Scene.Behind)?.dialog
         val now = clock.elapsed()
         val settings = settingsNow(visit)
-        val stands = scene != null && scene.standing == Standing.IN_FRONT && scene.keyboard == null && !visit.ringing &&
+        val inFront = dialog != null || scene != null && scene.standing == Standing.IN_FRONT && scene.keyboard == null
+        val stands = inFront && !visit.ringing &&
             settings?.blocks(held.section) == true
         if (stands && settings != held.settings) {
             held.settings = settings
             held.areas = held.areas.filter { it.section == held.section }
         }
-        val window = scene?.window
+        val window = dialog ?: scene?.window
         if (stands && window?.id == held.menu.id && window.bounds == held.menu.bounds && held.closedAt == null) {
             if (now < minOf(held.seenAt + MENU_HELD_MILLIS, held.ends)) return true
         } else if (stands && window?.id == held.page.id && window.bounds == held.page.bounds) {

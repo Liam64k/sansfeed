@@ -627,8 +627,8 @@ internal class Sim(
         val b = boundsOf(app)
         if (!screenOn || shade || dialog || keyboard || app.shownKind != app.top) return false
         // Stories are opened from the row at the top of the feed.
-        val tray = app.model == Model.INSTAGRAM && app.top == Kind.HOME && kind == Kind.STORY
-        if (!touch(b.left + b.width / 2, b.top + if (tray) 450 * b.height / SCREEN.height else b.height / 2)) return false
+        val tray = when (app.model) { Model.INSTAGRAM -> 450; Model.FACEBOOK -> 800; else -> null }.takeIf { app.top == Kind.HOME && kind == Kind.STORY }
+        if (!touch(b.left + b.width / 2, b.top + if (tray != null) tray * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
         after(20) { session.onTap(app.packageName) { null } }
         val from = app.top
