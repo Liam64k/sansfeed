@@ -456,6 +456,7 @@ internal class AppSession(
         val app = AppPackages.appOf(packageName) ?: return
         val visit = Visit(app, packageName, scene)
         this.visit = visit
+        if (settingsNow(visit)?.sections?.containsValue(SectionMode.BLOCK) == true) attempt("Preparing the cover") { overlays.cover.prepare() }
         visit.following.opened(clock.elapsed())
         count(visit)
         readAfresh(visit)
@@ -471,7 +472,7 @@ internal class AppSession(
         visit = null
         ended.following.left(clock.elapsed())
         ended.scope.cancel()
-        attempt("Hiding the cover") { overlays.cover.hide() }
+        attempt("Hiding the cover") { overlays.cover.leave() }
         attempt("Ending greyscale") { setGrey(false) }
         usage.stop()
         phone.forgetScreen(ended.packageName)
