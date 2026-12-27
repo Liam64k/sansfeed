@@ -11,31 +11,35 @@ internal data class Place(val app: SocialApp, val dark: Boolean, val page: Int =
 
 /**
  * The colours that were seen in each app, for as long as Dimmer runs. A bar can have another colour on each page: Snapchat's is
- * black under the camera and white under the chats. So what was seen beside a button only counts for the page it was seen on.
+ * black under the camera and white under the chats. Until a page's own bar was seen, the button has the colour it had last: a hidden
+ * button that shows up again on every new page looks worse than a wrong shade for a moment.
  */
 internal class KnownColours {
     private val pages = mutableMapOf<Pair<SocialApp, Boolean>, Int>()
     private val bars = mutableMapOf<Pair<Place, Section>, List<Int>>()
+    /** The newest of [bars] for each button, with page 0. */
+    private val lastBars = mutableMapOf<Pair<Place, Section>, List<Int>>()
 
     fun forget() {
         pages.clear()
         bars.clear()
+        lastBars.clear()
     }
-
-    fun forgetBars() = bars.clear()
 
     fun learnPage(at: Place, colour: Int) { pages[at.app to at.dark] = colour }
 
-    /** [rows] as [barBeside] gives them. Null forgets them: a wrong colour is worse than none. */
-    fun learnBar(at: Place, button: Section, rows: List<Int>?) {
+    /** [rows] as [barBeside] gives them. */
+    fun learnBar(at: Place, button: Section, rows: List<Int>) {
         if (bars.size >= MOST_BARS) bars.clear()
-        if (rows == null) bars -= at to button else bars[at to button] = rows
+        bars[at to button] = rows
+        lastBars[at.copy(page = 0) to button] = rows
     }
 
     fun page(at: Place): Int = pages[at.app to at.dark] ?: usualBackground(at.app, isDark(at))
 
-    /** Null when it wasn't seen on this page, or not for a button of this height. */
-    fun bar(at: Place, button: Section, height: Int): List<Int>? = bars[at to button]?.takeIf { it.size == height }
+    /** As seen on this page, or else as seen last in this app and theme. Null when it never was for a button of this height. */
+    fun bar(at: Place, button: Section, height: Int): List<Int>? =
+        listOf(bars[at to button], lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
 
     /** The app may be dark while the phone is light. */
     fun isDark(at: Place): Boolean {
