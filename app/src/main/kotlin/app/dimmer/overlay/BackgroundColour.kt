@@ -11,31 +11,35 @@ internal data class Place(val app: SocialApp, val dark: Boolean, val page: Int =
 
 /**
  * The colours that were seen in each app, for as long as Dimmer runs. A bar can have another colour on each page: Snapchat's is
- * black under the camera and white under the chats. So what was seen beside a button only counts for the page it was seen on.
+ * black under the camera and white under the chats. Until a page's own bar was seen, the button has the colour it had last: a hidden
+ * button that shows up again on every new page looks worse than a wrong shade for a moment.
  */
 internal class KnownColours {
     private val pages = mutableMapOf<Pair<SocialApp, Boolean>, Int>()
     private val bars = mutableMapOf<Pair<Place, Section>, List<Int>>()
+    /** The newest of [bars] for each button, with page 0. */
+    private val lastBars = mutableMapOf<Pair<Place, Section>, List<Int>>()
 
     fun forget() {
         pages.clear()
         bars.clear()
+        lastBars.clear()
     }
-
-    fun forgetBars() = bars.clear()
 
     fun learnPage(at: Place, colour: Int) { pages[at.app to at.dark] = colour }
 
-    /** [rows] as [barBeside] gives them. Null forgets them: a wrong colour is worse than none. */
-    fun learnBar(at: Place, button: Section, rows: List<Int>?) {
+    /** [rows] as [barBeside] gives them. */
+    fun learnBar(at: Place, button: Section, rows: List<Int>) {
         if (bars.size >= MOST_BARS) bars.clear()
-        if (rows == null) bars -= at to button else bars[at to button] = rows
+        bars[at to button] = rows
+        lastBars[at.copy(page = 0) to button] = rows
     }
 
     fun page(at: Place): Int = pages[at.app to at.dark] ?: usualBackground(at.app, isDark(at))
 
-    /** Null when it wasn't seen on this page, or not for a button of this height. */
-    fun bar(at: Place, button: Section, height: Int): List<Int>? = bars[at to button]?.takeIf { it.size == height }
+    /** As seen on this page, or else as seen last in this app and theme. Null when it never was for a button of this height. */
+    fun bar(at: Place, button: Section, height: Int): List<Int>? =
+        listOf(bars[at to button], lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
 
     /** The app may be dark while the phone is light. */
     fun isDark(at: Place): Boolean {
@@ -60,6 +64,16 @@ internal fun usualBackground(app: SocialApp, dark: Boolean): Int = when (app) {
     SocialApp.SNAPCHAT -> if (dark) 0xFF121212.toInt() else WHITE
     SocialApp.X -> if (dark) 0xFF030303.toInt() else WHITE
     SocialApp.PINTEREST -> if (dark) BLACK else WHITE
+}
+
+/**
+ * What a button gets before any picture came: the shade of the page, in the apps whose bar mostly has it. The rows at the very top
+ * stay see-through, so that a line over the bar isn't broken.
+ */
+internal fun firstBar(at: Place, page: Int, height: Int): List<Int>? = when (at.app) {
+    SocialApp.INSTAGRAM, SocialApp.YOUTUBE, SocialApp.X, SocialApp.REDDIT, SocialApp.THREADS ->
+        List(height) { row -> if (row < height / LINE_SHARE) 0 else page }
+    else -> null
 }
 
 /** A strip of the app's top bar and one of its tab bar. The top one comes first: it more often has the shade of the page. */
@@ -111,7 +125,7 @@ internal fun clearColour(pixels: List<Int>): Int? {
     return winner.takeIf { share >= CLEAR_SHARE && it.looksLikeBackground() }
 }
 
-private fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
+internal fun Int.channels() = listOf(this shr 16 and 0xFF, this shr 8 and 0xFF, this and 0xFF)
 
 internal fun Int.isLike(other: Int) =
     channels().zip(other.channels()).all { (a, b) -> abs(a - b) <= SAME_COLOUR }
@@ -126,6 +140,8 @@ internal fun Int.looksLikeBackground(): Boolean {
 
 private const val WHITE = 0xFFFFFFFF.toInt()
 private const val BLACK = 0xFF000000.toInt()
+/** YouTube's line is 3 pixels of 126. */
+private const val LINE_SHARE = 32
 private const val STRIPS_IN_WINDOW = 16
 private const val SAMPLE_STEP = 4
 /** 12 pixels on most phones. Pinterest's search field begins at 21. */

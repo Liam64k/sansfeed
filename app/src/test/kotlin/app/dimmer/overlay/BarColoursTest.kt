@@ -101,4 +101,33 @@ class BarColoursTest {
         val rows = seen { x, y -> if (y >= 2203) white else if (x < 324) line else icon }
         assertEquals(List(3) { 0 } + List(141) { white }, rows)
     }
+
+    private fun Int.darker(share: Float): Int = (0xFF shl 24) or channels().fold(0) { sum, c -> (sum shl 8) + (c * share).toInt() }
+
+    private fun dimmed(known: List<Int>, colour: (Int, Int) -> Int) =
+        dimmedBeside(button, window, emptyList(), known) { x, y -> if (onIcon(x, y)) icon.darker(0.5f) else colour(x, y) }
+
+    @Test fun `a bar that is evenly darker is dimmed, with its line`() {
+        for ((line, bar) in listOf(line to white, 0xFF404448.toInt() to 0xFF2A2C30.toInt())) {
+            val known = List(2) { line } + List(142) { bar }
+            assertEquals(known.map { it.darker(0.5f) }, dimmed(known) { _, y -> (if (y < 2202) line else bar).darker(0.5f) })
+            assertNull("As before", dimmed(known) { _, y -> if (y < 2202) line else bar })
+        }
+    }
+
+    @Test fun `another bar or a picture isn't a dimmed one`() {
+        val known = List(144) { white }
+        assertNull("Black", dimmed(known) { _, _ -> 0xFF000000.toInt() })
+        assertNull("Yellow", dimmed(known) { _, _ -> 0xFFFFFC00.toInt() })
+        assertNull("Half of it", dimmed(known) { _, y -> if (y < 2270) white else white.darker(0.5f) })
+        val random = Random(1)
+        assertNull(dimmed(known) { _, _ -> random.nextInt() or (0xFF shl 24) })
+    }
+
+    @Test fun `what lies outside a floating bar stays visible while it is dimmed`() {
+        val known = List(15) { 0 } + List(129) { white }
+        val random = Random(1)
+        val rows = dimmed(known) { _, y -> if (y < 2215) random.nextInt() or (0xFF shl 24) else white.darker(0.5f) }
+        assertEquals(List(15) { 0 } + List(129) { white.darker(0.5f) }, rows)
+    }
 }

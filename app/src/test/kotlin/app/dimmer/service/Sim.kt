@@ -623,6 +623,8 @@ internal class Sim(
         if (!screenOn || shade || dialog || keyboard) return false
         if (!touch((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { say("taps $kind, which is guarded"); return false }
         say("taps $kind")
+        val tapped = Tapped(at, isOpen = app.top == kind)
+        after(20) { session.onTap(app.packageName) { tapped } }
         return app.click(key, "user")
     }
 
@@ -634,6 +636,7 @@ internal class Sim(
         val tray = app.model.trayAt(app.scrolled)?.takeIf { app.top == Kind.HOME && kind == Kind.STORY }
         if (!touch(b.left + b.width / 2, b.top + if (tray != null) (tray.top + tray.bottom) / 2 * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
+        after(20) { session.onTap(app.packageName) { null } }
         val from = app.top
         app.input("user") { if (app.top == from) app.stack += kind }
         return true

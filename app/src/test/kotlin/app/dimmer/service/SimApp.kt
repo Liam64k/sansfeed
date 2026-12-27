@@ -61,7 +61,7 @@ private const val LINEAR = "android.widget.LinearLayout"
 private fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)
 /** The rows of stories at the top of the feeds. */
 private val STORIES = Bounds(0, 279, 1080, 624)
-private val FB_STORIES = Bounds(0, 460, 1080, 900)
+private val FB_STORIES = Bounds(0, 498, 1080, 1138)
 private fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
 private fun fill(of: String, top: Int = 400) = Array(40) { El("$of$it", Bounds(20, top + it * 10, 200, top + 10 + it * 10), id = null) }
 
@@ -192,10 +192,16 @@ internal enum class Model(
             val reels = El("fb_reels", row(80, 2150), El("fb_reel", row(81, 2150), *fill("reel"), id = null, cls = BUTTON), id = null, cls = RECYCLER, scrollable = true)
             val seek = El("fb_seek", row(2090, 2150), id = null, cls = "android.widget.SeekBar")
             return when (kind) {
-                Kind.HOME -> listOf(El("list.home", row(80, 2276), El("fb_first", row(322, 330), id = null),
-                    El("fb_writing", row(330, 450), El("fb_me", Bounds(20, 340, 130, 440), id = null, cls = BUTTON), El("fb_mind", Bounds(150, 340, 900, 440), id = null, cls = BUTTON), id = null, cls = GROUP),
-                    El("fb_stories", FB_STORIES, El("fb_story_list", FB_STORIES, *fill("friend", 470), id = null, cls = RECYCLER, scrollable = true), id = null, cls = GROUP),
-                    *fill("post", 950), id = "list", cls = RECYCLER, scrollable = true), header, bar)
+                Kind.HOME -> listOf(El("list.home", row(80, 2276),
+                    El("fb_top", row(322, 322), id = null),
+                    El("fb_composer", row(322, 498), El("fb_photo", Bounds(22, 355, 132, 465), id = null, cls = BUTTON, clickable = true),
+                        El("fb_write_post", Bounds(165, 363, 926, 458), id = null, cls = BUTTON, clickable = true), id = null, cls = GROUP),
+                    El("fb_stories", FB_STORIES, El("fb_story_list", FB_STORIES.copy(bottom = FB_STORIES.bottom - 6),
+                        El("fb_story0", Bounds(20, 498, 300, 1132), id = null, cls = BUTTON), id = null, cls = RECYCLER, scrollable = true), id = null, cls = GROUP).takeIf { v.stories },
+                    *Array(4) { i ->
+                        val top = (if (v.stories) FB_STORIES.bottom else FB_STORIES.top) + i * 280
+                        El("home$i", row(top, if (i == 3) 2276 else top + 280), *Array(8) { El("home$i.$it", Bounds(20, top + it * 30, 1000, top + 30 + it * 30), id = null, cls = BUTTON) }, id = null, cls = GROUP)
+                    }, id = "list", cls = RECYCLER, scrollable = true), header, bar)
                 Kind.SHORTS -> listOf(reels, seek, header, bar)
                 Kind.VIEWER -> listOf(reels, seek, header)
                 Kind.EXPLORE -> listOf(El("market", row(322, 2276), *fill("item"), id = null, cls = RECYCLER, scrollable = true), header, bar)
@@ -361,7 +367,7 @@ internal enum class Model(
     };
 
     /** What stays the same for one account or phone. */
-    class Variant(val swipeable: Boolean = true)
+    class Variant(val swipeable: Boolean = true, val stories: Boolean = true)
 
     val suggested get() = when (this) {
         INSTAGRAM -> Section.INSTAGRAM_SUGGESTED; YOUTUBE -> Section.YOUTUBE_SUGGESTED

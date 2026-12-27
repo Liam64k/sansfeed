@@ -73,7 +73,7 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, X seed 70 and Facebook seed 76. Android's copy misses one page, soon after another one was read.
-    @Test fun `FAILS a page that Android has no new copy of is still left soon`() {
+    @Test fun `a page that Android has no new copy of is still left soon`() {
         val took = listOf(60L, 250, 700, 1_100).flatMap { read -> listOf(null, 200L).flatMap { video -> listOf(300L, 1_000, 2_000, 4_000).map { gap ->
             val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
             sim.videoEvery = video
@@ -125,7 +125,7 @@ class LongUseFindingsTest {
     }
 
     // PromisesTest: the cover of the feed is still there after a tap on Messages, and takes the touches.
-    @Test fun `FAILS the cover of a feed goes soon after a tap on messages`() {
+    @Test fun `the cover of a feed goes soon after a tap on messages`() {
         val took = listOf(60L, 250, 400, 700, 1_100, 1_570).map { read ->
             val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_FEED, read)
             sim.open(0); sim.pass(12_000)
@@ -137,6 +137,84 @@ class LongUseFindingsTest {
         }
         took.forEach { println("SIM messages, reads ${it.first}: free after ${it.second} ms") }
         assertTrue("$took", took.all { it.second <= 1_000 })
+    }
+
+    // PromisesTest: at 700 ms it can take four seconds until a sent video is left.
+    @Test fun `a sent video that takes long to leave is empty meanwhile`() {
+        val seen = listOf(false, true).flatMap { gaps -> listOf(60L, 250, 700, 1_570).flatMap { read -> listOf(null, 200L, 400, 600).map { every ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+            if (gaps) sim.apps[0].ghosts = setOf("clip3", "message3")
+            sim.open(0, Kind.INBOX); sim.pass(12_000)
+            sim.openPage(Kind.CHAT); sim.pass(6_000)
+            sim.reportsEvery = every?.let { { it } }
+            sim.openPage(Kind.SHARED)
+            var open = 0L; var bare = 0L; var again = 0L; var wasEmpty = false
+            repeat(400) {
+                sim.pass(25)
+                if (sim.front?.shownKind != Kind.SHARED) return@repeat
+                open += 25
+                val empty = sim.cover.areas.any { it.section == Section.INSTAGRAM_REELS && it.region.height > 1_500 }
+                if (empty) wasEmpty = true else { bare += 25; if (wasEmpty) again += 25 }
+            }
+            sim.stop()
+            println("SIM sent, reads $read, ${if (gaps) "gaps" else "whole"}, a window every $every ms: open $open ms, in sight $bare ms, again $again ms")
+            Triple("$read $gaps $every", bare <= 200 + read, again)
+        } } }
+        assertTrue("$seen", seen.all { it.second && it.third == 0L })
+    }
+
+    @Test fun `the chat stays free when they are back in it before a slow read of the video is over`() {
+        val over = listOf(700L, 1_100, 1_570).flatMap { read -> (100L..read step 100).map { stays ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+            sim.open(0, Kind.INBOX); sim.pass(12_000)
+            sim.openPage(Kind.CHAT); sim.pass(6_000)
+            sim.openPage(Kind.SHARED); sim.pass(stays); sim.back()
+            var covered = 0L
+            repeat(400) { sim.pass(25); if (sim.front?.shownKind == Kind.CHAT && sim.cover.areas.isNotEmpty()) covered += 25 }
+            val inChat = sim.front?.top == Kind.CHAT
+            sim.stop()
+            Triple("$read, back after $stays", covered, inChat)
+        } }
+        assertTrue("$over", over.all { it.second == 0L && it.third })
+    }
+
+    // Someone who sees the video go blank often presses Back in the same moment. Until the app has changed the page nothing
+    // tells that they did, so what remains is the 150 ms the simulated app takes.
+    @Test fun `Back pressed by the user and by Dimmer at nearly the same moment only closes the chat while the app takes to react`() {
+        val risky = listOf(60L, 250, 700).associateWith { read ->
+            (0L..read + 500 step 20).count { stays ->
+                val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+                sim.open(0, Kind.INBOX); sim.pass(12_000)
+                sim.openPage(Kind.CHAT); sim.pass(6_000)
+                sim.openPage(Kind.SHARED); sim.pass(stays)
+                val open = sim.front?.top == Kind.SHARED
+                if (open) sim.back()
+                sim.pass(8_000)
+                val left = sim.front?.top != Kind.CHAT
+                sim.stop()
+                left
+            } * 20
+        }
+        risky.forEach { println("SIM two Backs, reads ${it.key}: the chat closes in ${it.value} ms of the time") }
+        assertTrue("$risky", risky.values.all { it <= 170 })
+    }
+
+    // PromisesTest: a feed without its row is scrolled back, and the search for its list took longer than the cover lasted.
+    @Test fun `the cover of a feed stays while it is scrolled back on a slow phone`() {
+        val gone = listOf(700L, 1_100, 1_570).filter { read ->
+            val sim = Sim(listOf(Model.FACEBOOK), mapOf(Model.FACEBOOK.app to blocked(Section.FACEBOOK_FEED)), read, variant = Model.Variant(stories = false)).also { sim = it }.start()
+            sim.open(0, Kind.PROFILE); sim.pass(12_000)
+            sim.tapTab(Kind.HOME)
+            var covered = false; var blinks = false
+            repeat(800) {
+                sim.pass(25)
+                if (sim.cover.areas.isNotEmpty()) covered = true else if (covered) blinks = true
+            }
+            assertTrue("it was scrolled back", sim.scrolls > 0)
+            sim.stop()
+            blinks || !covered
+        }
+        assertTrue("$gone", gone.isEmpty())
     }
 
     // LongUseTest, Reddit seed 2. Back worked, but the video is open again before a read has seen the page below it.

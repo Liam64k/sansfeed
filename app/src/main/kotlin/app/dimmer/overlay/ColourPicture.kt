@@ -23,12 +23,18 @@ internal class Look(
     /** The app's usual backgrounds, light and dark. */
     val shades: List<Int>,
     val buttons: Map<Section, Bounds>,
+    /** The rows of the bar beside each button, as seen before. */
+    val known: Map<Section, List<Int>>,
     /** Dimmer's own blank covers. They are in the picture on Android 11 to 13. */
     val covers: List<Bounds>,
 )
 
-/** The clear colours in one picture. [bars] has the rows beside each button. */
-internal data class Found(val page: Int? = null, val bars: Map<Section, List<Int>> = emptyMap()) {
+/** The clear colours in one picture. [bars] has the rows beside each button, or [dimmed] while a menu makes them darker. */
+internal data class Found(
+    val page: Int? = null,
+    val bars: Map<Section, List<Int>> = emptyMap(),
+    val dimmed: Map<Section, List<Int>> = emptyMap(),
+) {
     fun isAllOf(look: Look) = (page != null || look.page.isEmpty()) && bars.keys == look.buttons.keys
 }
 
@@ -93,11 +99,15 @@ internal class ColourPicture(private val service: AccessibilityService) {
                 }
                 // In a picture of the window alone, the bar can be seen under Dimmer's own covers too.
                 val inPicture = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) emptyList() else look.covers
+                val dimmed = look.known.mapNotNull { (section, rows) ->
+                    look.buttons[section]?.let { dimmedBeside(it, look.window, inPicture, rows, colourAt) }?.let { section to it }
+                }.toMap()
                 Found(
                     page = if (look.page.isEmpty()) null else pageColour(look.page, look.covers, look.shades, colourAt),
-                    bars = look.buttons.mapNotNull { (section, button) ->
+                    bars = (look.buttons - dimmed.keys).mapNotNull { (section, button) ->
                         barBeside(button, look.window, inPicture, colourAt)?.let { section to it }
                     }.toMap(),
+                    dimmed = dimmed,
                 )
             }
         } finally {

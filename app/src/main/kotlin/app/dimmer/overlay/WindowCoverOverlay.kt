@@ -22,7 +22,7 @@ import app.dimmer.core.screen.within
  *
  * A blank page has the background colour of the app: remembered or from a table at first, then as seen in a picture
  * of the app's bars if the user agreed to pictures. A hidden button gets the colours of the bar beside it. Until those
- * are known it stays visible and only takes the touches, because any other colour would be a square in the bar.
+ * were seen for the first time it stays visible and only takes the touches, because any other colour would be a square in the bar.
  *
  * The status bar and navigation buttons are never covered. Only touches are taken: a hardware
  * keyboard or a screen reader can still reach what is underneath.
@@ -133,7 +133,7 @@ class WindowCoverOverlay(
         if (sameApp && over.page == last?.page && over.windowId == last.windowId && samePages) {
             colours.checkBar(SystemClock.elapsedRealtime())
         } else {
-            colours.pageChanged(isNamed = over.page != 0)
+            colours.pageChanged()
         }
     }
 
@@ -156,6 +156,7 @@ class WindowCoverOverlay(
                 page = if (pages.isEmpty()) emptyList() else barsOf(window),
                 shades = listOf(usualBackground(over.app, dark = false), usualBackground(over.app, dark = true)),
                 buttons = buttons.associate { it.section to it.region },
+                known = buttons.mapNotNull { button -> colours.knownBar(at, button.section, button.region.height)?.let { button.section to it } }.toMap(),
                 covers = (covers + leaving + listOfNotNull(aroundBar)).filter { it.area.isBlank }.map { it.occupied },
             ),
             now = SystemClock::elapsedRealtime,
