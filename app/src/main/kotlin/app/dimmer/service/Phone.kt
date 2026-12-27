@@ -30,6 +30,12 @@ internal interface Phone {
      */
     fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found
 
+    /**
+     * What tells, on the thread that reads, whether the page with these [landmarks] in [window] has gone since it was
+     * last read, even if it is open again. Large elements without a name count as well. Null when that read had neither.
+     */
+    fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)?
+
     /** Finds the list that fills [region] of [window]. Pressing it scrolls it back a page. Runs away from the main thread. */
     fun findList(window: AppWindow, region: Bounds): Found
 
