@@ -1092,7 +1092,7 @@
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
             "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
             "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
-            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and rows of notifications are low: assumptions"
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions"
           ],
           "rules": [
             {
@@ -1236,7 +1236,16 @@
                   "classNames": ["android.widget.Button", "android.widget.ImageView", "android.widget.ImageButton", "android.view.View"],
                   "outside": {"ids": ["list"]}
                 },
-                {"className": "android.widget.ProgressBar", "maxBottom": 0.25}
+                {"className": "android.widget.ProgressBar", "maxBottom": 0.25},
+                {
+                  "parent": {"ids": ["list"]},
+                  "minWidth": 0.9,
+                  "minHeight": 0.04,
+                  "maxHeight": 0.12,
+                  "minTop": 0.1,
+                  "maxBottom": 0.9,
+                  "after": {"parent": {"ids": ["list"]}, "minWidth": 0.9, "minHeight": 0.04, "maxHeight": 0.12, "minTop": 0.1, "maxBottom": 0.9}
+                }
               ],
               "region": {
                 "of": {
@@ -1666,7 +1675,7 @@
             {
               "escape": "COVER",
               "all": [{"ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}]}],
-              "unless": [{"ids": ["subreddit_screen_surface", "fbp_screen"]}, {"className": "android.widget.EditText"}],
+              "unless": [{"ids": ["subreddit_screen_surface", "fbp_screen", "inbox_screen"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
@@ -1690,7 +1699,7 @@
             {
               "escape": "TAP",
               "all": [{"ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}]}, {"ids": ["home_tab_following"], "clickable": true}],
-              "unless": [{"ids": ["home_tab_following"], "selected": true}, {"ids": ["subreddit_screen_surface", "fbp_screen"]}, {"className": "android.widget.EditText"}],
+              "unless": [{"ids": ["home_tab_following"], "selected": true}, {"ids": ["subreddit_screen_surface", "fbp_screen", "inbox_screen"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
@@ -1752,7 +1761,7 @@
               "escape": "COVER",
               "all": [{"ids": ["bottom_nav_home_icon"], "selected": true}, {"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["home_feed_greeting_header_view"]}],
               "unless": [
-                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["search_landing_bundle", "view_typeahead_search_bar_container", "fragment_search_content", "fragment_search_typeahead"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
@@ -1768,7 +1777,7 @@
               "escape": "COVER",
               "all": [{"ids": ["bottom_nav_home_icon"], "selected": true}, {"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}],
               "unless": [
-                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["search_landing_bundle", "view_typeahead_search_bar_container", "fragment_search_content", "fragment_search_typeahead"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
@@ -1796,7 +1805,7 @@
               "all": [{"ids": ["menu_search"], "selected": true}, {"ids": ["static_search_bar"], "maxBottom": 0.5}],
               "unless": [
                 { "ids": ["fragment_search_typeahead", "fragment_search_content", "closeup_back_button", "search_src_text"] },
-                { "ids": ["fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
               ],
@@ -1821,7 +1830,8 @@
             "MainFeedScreen and barcelona_tab_main_feed in tabs_bottom_bar: taktik-bot captures from April 2026; HushThreads, December 2026",
             "main_feed_menu_button in the feed's top bar, across from a search button that has no name in that build: taktik-bot, captures of 23 April 2026",
             "BdsSearchBar, ProfileScreen, new_thread_screen_composer, messaging_message_box: the same",
-            "a post opened from a link comes as this feed with that post on top: HushThreads notes. So it is covered as well"
+            "ActivityFeedScreen, SettingsScreen: HushThreads, walk-app-core.ps1. serp_navigation_bar_menu_button, navigation_bar_back_button: taktik-bot's captures of April 2026",
+            "a post opened from a link comes as this feed with that post on top: HushThreads notes. So it is covered as well, unless it has a back button, which no source says"
           ],
           "rules": [
             {
@@ -1829,6 +1839,7 @@
               "all": [{"ids": ["MainFeedScreen"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["barcelona_tab_main_feed"], "minTop": 0.75}],
               "unless": [
                 { "ids": ["BdsSearchBarInput", "BdsSearchBar", "ProfileScreen", "new_thread_screen_composer", "messaging_message_box", "messaging_thread_row"] },
+                { "ids": ["ActivityFeedScreen", "SettingsScreen", "serp_navigation_bar_menu_button", "navigation_bar_back_button"] },
                 { "className": "android.widget.EditText" }
               ],
               "region": {
