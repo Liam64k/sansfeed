@@ -238,7 +238,7 @@ internal class Sim(
         private var truth = emptyList<Detection>()
         /** What the rules say about the page as it really is. */
         fun truth(): List<Detection> {
-            if (truthOf != version) { truthOf = version; truth = rules.detect(ScreenSnapshot(packageName, null, boundsOf(this), true, root.toNode(), model.classOf(shownKind))) }
+            if (truthOf != version) { truthOf = version; truth = rules.detect(ScreenSnapshot(packageName, null, boundsOf(this), true, root.toNode(), model.classOf(shownKind), hasGaps = ghosts.any { it in live })) }
             return truth
         }
 
@@ -329,10 +329,11 @@ internal class Sim(
             override val childCount get() = el.kids.size
             val key get() = el.key
             override fun child(index: Int): UiNode? = ask(el.kids[index].key)
-            override fun refresh(): Boolean { if (onReader()) answer(); return look() }
+            override fun refresh(): Boolean { answer(); return look() }
             fun look() = live[el.key]?.also { el = it; copy[el.key] = it } != null
         }
         private fun answer() {
+            if (!onReader()) return
             if (stalledUntil > now) reader.sleep(stalledUntil - now)
             takes(readMillis * perNode)
         }
@@ -426,7 +427,7 @@ internal class Sim(
     private var level = Listening.NOTHING
     val reads = mutableListOf<Long>()
     val presses = mutableListOf<Long>()
-    var backs = 0; var homes = 0; var taps = 0
+    var backs = 0; var homes = 0; var taps = 0; var scrolls = 0
     /** Also tells what every read found. */
     var verbose = false
     /** Presses since someone last did something. */
@@ -465,9 +466,13 @@ internal class Sim(
             val found = result.node ?: return Found.Nothing
             return if (result.hasLandmarks) button(found, target) else Found.OtherPage
         }
+        override fun findList(window: AppWindow, region: Bounds): Found {
+            val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
+            return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; true }
+        }
         private fun button(node: App.Node, target: TapTarget) = Found.Button {
             val app = front
-            if (app == null || !node.look() || node.bounds != target.bounds) false
+            if (app == null || !TapSearch { clock.elapsed() }.isStill(node, target)) false
             else { say("Dimmer presses ${node.key}"); taps++; pressed(); app.click(node.key, "Dimmer") }
         }
         override fun back(): Boolean {
