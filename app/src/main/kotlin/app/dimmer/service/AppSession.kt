@@ -800,7 +800,7 @@ internal class AppSession(
             check(visit, read)
             learnLandmarks(visit, read)
             if (isRealScreen(visit, read)) {
-                val missing = visit.app.sections - read.detections.mapTo(mutableSetOf()) { it.section }
+                val missing = visit.app.allSections - read.detections.mapTo(mutableSetOf()) { it.section }
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
             }
         }
@@ -870,7 +870,7 @@ internal class AppSession(
     /** What is there without a section, such as the frame around all tabs, says nothing about being on its page. */
     private fun learnLandmarks(visit: Visit, read: Read) {
         if (!read.provesAbsence) return
-        for (section in visit.app.sections) {
+        for (section in visit.app.allSections) {
             if (read.detections.any { it.section == section }) continue
             val isAway = visit.sections[section]?.isOver(read.startedAt) != false || section !in visit.shown
             if (isAway) visit.landmarksElsewhere.getOrPut(section, ::mutableSetOf) += read.landmarks

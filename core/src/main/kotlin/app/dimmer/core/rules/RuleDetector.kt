@@ -140,12 +140,13 @@ private class Screen(private val snapshot: ScreenSnapshot) {
     /**
      * Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read.
      * A row with a [place] in the list has other items above it, which aren't what lies below the row either. A list at its top begins
-     * with an item without a height there, and one that was scrolled doesn't.
+     * with an item without a height there, and one that was scrolled doesn't. When that one is missing, the second tells it by where it starts.
      */
     private fun firstItem(area: Bounds, place: Int?): Int? {
         val list = elements.firstOrNull { it.node.scrollable && it.area.within(area).run { width * 10 >= area.width * 8 && height * 2 >= area.height } }
         val items = elements.filter { it.parent === list && list != null && !it.area.isEmpty }
-        val from = if (place == null || items.any { it.index == 0 }) 0 else place + 1
+        val scrolled = items.any { it.index == 0 || it.index == 1 && it.area.top > area.top + window.height / 100 }
+        val from = if (place == null || scrolled) 0 else place + 1
         // An item without anything in it may be the row, with its contents missing.
         return items.filter { it.index >= from && it.last > it.position && it.area.bottom > area.top }.minOfOrNull { it.area.top }
     }

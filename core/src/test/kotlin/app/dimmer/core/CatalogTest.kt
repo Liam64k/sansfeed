@@ -1,8 +1,10 @@
 package app.dimmer.core
 
+import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionGroup
 import app.dimmer.core.model.SectionKind
+import app.dimmer.core.model.SectionMode
 import app.dimmer.core.model.SocialApp
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -57,12 +59,22 @@ class CatalogTest {
     }
 
     @Test fun `every section is in exactly one group, of its own kind`() {
-        for (section in Section.entries) {
+        for (section in SocialApp.entries.flatMap { it.sections }) {
             val group = SectionGroup.all.single { section in it.sections }
             assertEquals(section.name, group, SectionGroup.of(section))
             assertEquals(section.name, section.kind, group.kind)
         }
         for (group in SectionGroup.all) assertFalse(group.displayName, group.sections.isEmpty())
+    }
+
+    @Test fun `a part of a section is blocked together with it and never offered`() {
+        for (part in Section.entries.filter { it.partOf != null }) {
+            val whole = part.partOf!!
+            assertTrue(part.name, whole.partOf == null && whole.app == part.app && whole.kind == part.kind)
+            assertTrue(part.name, part !in part.app.sections && SectionGroup.all.none { part in it.sections })
+            assertTrue(part.name, AppSettings(mapOf(whole to SectionMode.BLOCK)).blocks(part))
+            assertFalse(part.name, AppSettings().blocks(part))
+        }
     }
 
     @Test fun `groups start with short videos, then other pages, then the switches`() {

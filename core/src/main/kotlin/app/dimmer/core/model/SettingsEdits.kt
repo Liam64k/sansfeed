@@ -13,7 +13,7 @@ data class SectionGroup(val displayName: String, val kind: SectionKind, val sect
         private val otherButtons = setOf(Section.SNAPCHAT_MAP_BUTTON, Section.X_EXPLORE_BUTTON)
 
         /** Pages first, short videos at the top. */
-        val all: List<SectionGroup> = Section.entries
+        val all: List<SectionGroup> = Section.entries.filter { it.partOf == null }
             .groupBy {
                 it.kind to when {
                     it.kind == SectionKind.SUGGESTED -> SUGGESTED
@@ -25,7 +25,7 @@ data class SectionGroup(val displayName: String, val kind: SectionKind, val sect
             .map { (key, sections) -> SectionGroup(key.second, key.first, sections.toSet()) }
             .sortedWith(compareBy({ it.kind }, { it.displayName != SHORT_VIDEOS }))
 
-        fun of(section: Section): SectionGroup = all.first { section in it.sections }
+        fun of(section: Section): SectionGroup = all.first { (section.partOf ?: section) in it.sections }
     }
 }
 
