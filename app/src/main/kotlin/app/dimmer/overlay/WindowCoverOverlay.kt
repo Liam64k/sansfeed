@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.UiModeManager
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.view.Gravity
@@ -13,6 +12,7 @@ import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SectionKind
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.within
 
@@ -20,8 +20,9 @@ import app.dimmer.core.screen.within
  * Hides or guards areas and takes the touches inside them, with one window for each area. Windows are
  * moved and used again when the areas change, so the app underneath doesn't show through in between.
  *
- * A blank cover has the background colour of the app: remembered or from a table at first, then as
- * seen in a picture of the app's bars if the user agreed to pictures.
+ * A blank page has the background colour of the app: remembered or from a table at first, then as seen in a picture
+ * of the app's bars if the user agreed to pictures. A hidden button gets the colours of the bar beside it. Until those
+ * are known it stays visible and only takes the touches, because any other colour would be a square in the bar.
  *
  * The status bar and navigation buttons are never covered. Only touches are taken: a hardware
  * keyboard or a screen reader can still reach what is underneath.
@@ -31,6 +32,8 @@ class WindowCoverOverlay(
     private val colours: AppColours,
 ) : CoverOverlay {
     private var covers = emptyList<Cover>()
+    /** What a page shows around a bar that floats over it. */
+    private var aroundBar: Cover? = null
     /** Pieces that are no longer needed, until the others have taken their place. */
     private var leaving = emptyList<Cover>()
     private val settling: Later = HandlerLater()
@@ -62,9 +65,25 @@ class WindowCoverOverlay(
             settles = true
             settling.run(SETTLE_MILLIS, ::settle)
         }
+        coverAroundBar(visible, screen)
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
         lookAtColours()
+    }
+
+    /** Takes no touches: the bar is in the middle of it. */
+    private fun coverAroundBar(areas: List<CoverArea>, screen: Bounds) {
+        val area = areas.firstOrNull { it.isBlank && it.behindBar != null }
+        val behind = area?.behindBar
+        val region = behind?.area?.within(screen)
+        if (area == null || behind == null || region == null || region.isEmpty) {
+            aroundBar?.close()
+            aroundBar = null
+            return
+        }
+        val wanted = area.copy(region = region)
+        val cover = aroundBar?.takeIf { it.isWanted } ?: return Cover(wanted, touchable = false).let { aroundBar = it; it.open() }
+        cover.change(wanted, gently = false)
     }
 
     /** Only for covers that Android really put on screen. */
@@ -75,6 +94,8 @@ class WindowCoverOverlay(
         covers = emptyList()
         over = null
         old.forEach { it.close() }
+        aroundBar?.close()
+        aroundBar = null
         settling.cancel()
         settle()
         colours.stopLooking()
@@ -96,14 +117,27 @@ class WindowCoverOverlay(
     // Colours
 
     private fun noteChanges(areas: List<CoverArea>, over: CoveredApp) {
-        val sameApp = over.app == this.over?.app
+        val last = this.over
+        val sameApp = over.app == last?.app
         this.over = over
         val before = covers.filter { it.area.isBlank }.map { it.section }
         if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) colours.coverAppeared(newApp = !sameApp)
         val dark = isDark()
-        if (dark != this.dark && sameApp) colours.coloursChange(SystemClock.elapsedRealtime())
+        val themeChanged = dark != this.dark
         this.dark = dark
+        if (sameApp && themeChanged) return colours.coloursChange(SystemClock.elapsedRealtime())
+        if (areas.none { it.isBlank && it.isButton }) return
+        // A page that is covered now and wasn't before is another one too.
+        val pages = areas.filterNot { it.isButton }.mapTo(mutableSetOf()) { it.section }
+        val samePages = pages == covers.map { it.area }.filterNot { it.isButton }.mapTo(mutableSetOf()) { it.section }
+        if (sameApp && over.page == last?.page && over.windowId == last.windowId && samePages) {
+            colours.checkBar(SystemClock.elapsedRealtime())
+        } else {
+            colours.pageChanged(isNamed = over.page != 0)
+        }
     }
+
+    private fun place(app: SocialApp) = Place(app, dark, over?.page ?: 0)
 
     /** Runs again by itself until the colours are known, or the tries are used up. */
     private fun lookAtColours() {
@@ -113,25 +147,37 @@ class WindowCoverOverlay(
         if (over == null || window == null || window.isEmpty || blank.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return colours.stopLooking()
         }
-        val areas = blank.groupBy { it.place }.mapValues { (place, blanks) ->
-            if (place == Place.PAGE) barsOf(window) else blanks.flatMap { besides(it.region, window) }
-        }
-        val dark = dark
+        val (buttons, pages) = blank.partition { it.isButton }
+        val at = place(over.app)
         colours.look(
-            over.app, dark, Look(over.windowId, over.bounds, areas, (covers + leaving).filter { it.area.isBlank }.map { it.occupied }),
+            at,
+            Look(
+                over.windowId, over.bounds,
+                page = if (pages.isEmpty()) emptyList() else barsOf(window),
+                shades = listOf(usualBackground(over.app, dark = false), usualBackground(over.app, dark = true)),
+                buttons = buttons.associate { it.section to it.region },
+                covers = (covers + leaving + listOfNotNull(aroundBar)).filter { it.area.isBlank }.map { it.occupied },
+            ),
             now = SystemClock::elapsedRealtime,
             take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
-            stillShown = { this.over == over && this.dark == dark },
-            learned = { covers.forEach { it.paint() } },
+            stillShown = { this.over == over && this.dark == at.dark },
+            learned = { (covers + listOfNotNull(aroundBar)).forEach { it.paint(fades = true) } },
             again = ::lookAtColours,
         )
     }
 
-    private fun colourOf(area: CoverArea): Int {
-        val app = over?.app ?: area.section.app
-        return if (area.isBlank) colours.of(Surroundings(app, dark, area.place)) else Color.TRANSPARENT
+    private fun faceOf(area: CoverArea, occupied: Bounds, holes: List<Hole>): Face {
+        val app = area.section.app
+        return when {
+            !area.isBlank -> pressable(app)
+            area.isButton -> colours.bar(place(app), area.section, area.region.height)?.let { Face(rows = it) } ?: pressable(app)
+            else -> Face(colours.page(place(app)), tiles = tilesOn(occupied, area.tiles), holes = holes)
+        }
     }
+
+    /** Invisible until it is touched. */
+    private fun pressable(app: SocialApp) = Face(press = if (colours.isDark(place(app))) LIGHT_PRESS else DARK_PRESS)
 
     /** The phone's own setting. Dimmer's resources follow the choice made in Dimmer, so they come second. */
     private fun isDark(): Boolean =
@@ -143,7 +189,7 @@ class WindowCoverOverlay(
                 Configuration.UI_MODE_NIGHT_YES
         }
 
-    private inner class Cover(area: CoverArea) {
+    private inner class Cover(area: CoverArea, private val touchable: Boolean = true) {
         var area = area
             private set
         val section: Section get() = area.section
@@ -153,7 +199,7 @@ class WindowCoverOverlay(
             private set
         val isSpread: Boolean get() = occupied != area.region
 
-        private val params = OverlayWindow.params().apply { place(area.region) }
+        private val params = OverlayWindow.params(touchable).apply { place(area.region) }
         private val retry = WindowRetry()
         private var window: OverlayWindow? = null
 
@@ -175,20 +221,27 @@ class WindowCoverOverlay(
         private fun drop() {
             covers = covers - this
             leaving = leaving - this
+            if (aroundBar == this) aroundBar = null
             matchSound()
         }
 
-        fun paint() {
-            window?.paint(colourOf(area), OverlayText.of(area))
+        fun paint(fades: Boolean = false) {
+            window?.paint(faceOf(area, occupied, if (touchable) emptyList() else holes()), OverlayText.of(area), fades)
         }
+
+        private fun holes(): List<Hole> =
+            area.behindBar?.let { holesFor(it, occupied, service.resources.displayMetrics.density) }.orEmpty()
 
         fun change(area: CoverArea, gently: Boolean) {
             this.area = area
-            paint()
             moveTo(if (gently) occupied.around(area.region) else area.region)
+            paint()
         }
 
-        fun settle() = moveTo(area.region)
+        fun settle() {
+            moveTo(area.region)
+            paint()
+        }
 
         private fun moveTo(region: Bounds) {
             if (region == occupied) return
@@ -204,11 +257,15 @@ class WindowCoverOverlay(
     }
 }
 
+/** About a tenth of white or black. */
+private const val LIGHT_PRESS = 0x1AFFFFFF
+private const val DARK_PRESS = 0x14000000
+
 /** Time for a new window to be drawn. */
 private const val SETTLE_MILLIS = 150L
 
 internal val CoverArea.isBlank get() = style == CoverStyle.BLANK
-private val CoverArea.place get() = if (section.kind == SectionKind.BUTTON) Place.BAR else Place.PAGE
+private val CoverArea.isButton get() = section.kind == SectionKind.BUTTON
 
 @SuppressLint("RtlHardcoded") // Screen pixels count from the left in every language.
 private fun LayoutParams.place(area: Bounds) {
