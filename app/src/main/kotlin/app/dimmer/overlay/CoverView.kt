@@ -22,6 +22,8 @@ internal data class Face(
     val holes: List<Hole> = emptyList(),
     /** For a button that can still be seen: the colour of the breath of shade that answers a touch. */
     val press: Int = Color.TRANSPARENT,
+    /** Rows of pixels at the top that stay see-through. */
+    val free: Int = 0,
 )
 
 /** In pixels of the cover. [shadow] is for a bar that has one: its own lies on the page and is covered with it. */
@@ -58,14 +60,15 @@ internal open class CoverView(context: Context) : View(context) {
         }
     }
 
-    /** [fades] is for a better colour of the same thing, which must not be noticed as a jump. */
-    fun show(new: Face, fades: Boolean) {
-        if (new == face) return
+    /** [fades] is for a better colour of the same thing, which must not be noticed as a jump. False if nothing changes. */
+    fun show(new: Face, fades: Boolean): Boolean {
+        if (new == face) return false
         fadeIn.cancel()
         before = face
         face = new
         shown = 1f
         if (fades && ValueAnimator.areAnimatorsEnabled()) fadeIn.start() else invalidate()
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -85,7 +88,7 @@ internal open class CoverView(context: Context) : View(context) {
     }
 
     private fun Canvas.draw(face: Face) {
-        fill(face.colour, 0, height)
+        fill(face.colour, face.free, height)
         for ((from, to, colour) in face.rows.runs()) fill(colour, from, to)
         paint.color = Color.BLACK
         for (it in face.tiles) drawRect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat(), paint)

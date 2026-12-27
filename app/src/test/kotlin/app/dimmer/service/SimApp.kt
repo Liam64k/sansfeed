@@ -29,6 +29,12 @@ internal class El(
         El(key, bounds, id = id, cls = cls, label = label, selected = selected, scrollable = scrollable, clickable = clickable, editable = editable)
             .also { it.kids = kids }
 
+    /** What was in this list is [by] pixels higher, and what is above [top] is gone. */
+    fun scrolledBy(by: Int, top: Int): El {
+        fun up(e: El): El? = e.bounds.copy(top = maxOf(e.bounds.top - by, top), bottom = e.bounds.bottom - by).takeIf { it.bottom > it.top }?.let { e.copy(e.kids.mapNotNull(::up), it) }
+        return copy(kids.mapNotNull(::up), bounds)
+    }
+
     fun toNode(): ScreenNode = ScreenNode(id, cls, if (editable) null else label, bounds, true, selected, scrollable, clickable, kids.map { it.toNode() })
 }
 
@@ -53,7 +59,7 @@ private const val FB_TAB = "android.app.ActionBar\$Tab"
 private const val TAB_HOST = "android.widget.TabHost"
 private const val LINEAR = "android.widget.LinearLayout"
 private fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)
-/** The row of stories at the top of Instagram's feed. */
+/** The rows of stories at the top of the feeds. */
 private val STORIES = Bounds(0, 279, 1080, 624)
 private val FB_STORIES = Bounds(0, 498, 1080, 1138)
 private fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
@@ -145,8 +151,8 @@ internal enum class Model(
     },
     SNAPCHAT(
         SocialApp.SNAPCHAT, listOf(Kind.EXPLORE, Kind.INBOX, Kind.CAMERA, Kind.HOME, Kind.SHORTS), Kind.INBOX, Kind.CAMERA,
-        mapOf(Kind.EXPLORE to Section.SNAPCHAT_MAP, Kind.HOME to Section.SNAPCHAT_STORIES, Kind.SHORTS to Section.SNAPCHAT_SPOTLIGHT, Kind.STORY to Section.SNAPCHAT_DISCOVER),
-        mapOf(Kind.HOME to listOf(Kind.STORY, Kind.USER), Kind.INBOX to listOf(Kind.CHAT, Kind.SEARCH), Kind.CHAT to listOf(Kind.SHARED), Kind.SHORTS to listOf(Kind.USER)),
+        mapOf(Kind.EXPLORE to Section.SNAPCHAT_MAP, Kind.HOME to Section.SNAPCHAT_STORIES, Kind.SHORTS to Section.SNAPCHAT_SPOTLIGHT, Kind.STORY to Section.SNAPCHAT_DISCOVER, Kind.VIEWER to Section.SNAPCHAT_SPOTLIGHT),
+        mapOf(Kind.HOME to listOf(Kind.STORY, Kind.USER), Kind.INBOX to listOf(Kind.CHAT, Kind.SEARCH), Kind.CHAT to listOf(Kind.SHARED, Kind.VIEWER), Kind.SHORTS to listOf(Kind.USER)),
     ) {
         override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
             val bar = El("snap_bar", row(2211, 2337), *listOf("map", "chat", "camera", "community", "spotlight").mapIndexed { i, name ->
@@ -160,6 +166,8 @@ internal enum class Model(
                 Kind.SHORTS -> listOf(El("spotlight_container", SCREEN, *fill("spot")), bar)
                 Kind.STORY -> listOf(El("opera_viewer", SCREEN, El("subscribe", Bounds(743, 120, 900, 200), id = "context_chrome_header/chrome_subscribe_button"), *fill("opera")))
                 Kind.SHARED -> listOf(El("opera_viewer", SCREEN, *fill("opera")))
+                // A Spotlight that was sent, which lies over the chat.
+                Kind.VIEWER -> page(Kind.CHAT, under, tab, v) + El("opera_viewer", SCREEN, El("favorite", Bounds(940, 1_200, 1_060, 1_320), clickable = true), *fill("opera"))
                 Kind.CHAT -> listOf(El("chat_message_list", row(200, 2100), *fill("message"), cls = RECYCLER, scrollable = true),
                     El("chat_input_text_field", row(2114, 2272), cls = EDIT, editable = true))
                 Kind.SEARCH -> listOf(El("search-textfield", row(80, 200), cls = EDIT, editable = true), El("results", row(200, 2300), *fill("found"), scrollable = true))
@@ -232,7 +240,16 @@ internal enum class Model(
                 Kind.USER -> listOf(list("person"))
                 Kind.CHAT -> listOf(list("message"), El("tt_message", row(2211, 2337), id = null, cls = EDIT, editable = true))
                 Kind.SEARCH -> listOf(list("found"), El("tt_search", row(132, 248), id = null, cls = EDIT, editable = true))
-                Kind.SHARED -> listOf(El("viewpager_container", SCREEN, video))
+                // Only a video from a chat names its sender at the top.
+                Kind.SHARED -> listOf(El("viewpager_container", SCREEN,
+                    El("view_pager_layout_wrapper", row(0, 2211), El("player_view", row(0, 2211), El("tt_player", row(0, 2211), *fill("post"), id = null, cls = "android.view.TextureView"))),
+                    El("tt_sent", row(132, 284),
+                        El("tt_back", Bounds(0, 132, 130, 284), id = null, cls = "android.widget.ImageView", clickable = true),
+                        El("tt_sender", Bounds(130, 132, 800, 284), El("tt_face", Bounds(140, 150, 250, 260), id = null, cls = "android.widget.ImageView"),
+                            El("tt_names", Bounds(260, 150, 780, 260), El("tt_name", Bounds(260, 150, 780, 200), id = null, cls = "android.widget.TextView"), id = null, cls = LINEAR),
+                            id = null, cls = LINEAR, clickable = true),
+                        El("tt_more", Bounds(950, 132, 1080, 284), id = null, cls = "android.widget.ImageView", clickable = true),
+                        id = null, cls = "android.view.ViewGroup").takeIf { under == Kind.CHAT }))
                 Kind.STORY -> listOf(El("live", SCREEN, *fill("live"), id = null))
                 else -> error("no such page")
             }
@@ -273,7 +290,7 @@ internal enum class Model(
     },
     REDDIT(
         SocialApp.REDDIT, listOf(Kind.HOME, Kind.EXPLORE, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
-        mapOf(Kind.HOME to Section.REDDIT_HOME, Kind.FOLLOWING to Section.REDDIT_HOME, Kind.VIEWER to Section.REDDIT_VIDEOS),
+        mapOf(Kind.HOME to Section.REDDIT_HOME, Kind.FOLLOWING to Section.REDDIT_HOME, Kind.VIEWER to Section.REDDIT_VIDEOS, Kind.SHARED to Section.REDDIT_VIDEOS),
         mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.USER), Kind.EXPLORE to listOf(Kind.USER), Kind.INBOX to listOf(Kind.CHAT), Kind.PROFILE to listOf(Kind.COMMENTS),
             Kind.USER to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.SHARED), Kind.COMMENTS to listOf(Kind.USER, Kind.SHARED)),
     ) {
@@ -360,10 +377,10 @@ internal enum class Model(
 
     /** Where the pictures of a page to cover are. What lies above and below it belongs to the app's bars. */
     private val pictures: Map<Kind, Bounds> get() = when (this) {
-        INSTAGRAM -> mapOf(Kind.HOME to row(624, 2211), Kind.EXPLORE to row(279, 2211))
+        INSTAGRAM -> mapOf(Kind.HOME to row(279, 2211), Kind.EXPLORE to row(279, 2211))
         YOUTUBE -> mapOf(Kind.HOME to row(367, 2211))
         SNAPCHAT -> mapOf(Kind.HOME to row(200, 2211))
-        FACEBOOK -> mapOf(Kind.HOME to row(1138, 2276))
+        FACEBOOK -> mapOf(Kind.HOME to row(322, 2276))
         TIKTOK -> mapOf(Kind.HOME to row(284, 2211), Kind.FOLLOWING to row(284, 2211))
         X -> mapOf(Kind.HOME to row(360, 2211), Kind.FOLLOWING to row(360, 2211))
         REDDIT -> mapOf(Kind.HOME to row(390, 2178), Kind.FOLLOWING to row(390, 2178))
@@ -371,23 +388,27 @@ internal enum class Model(
         PINTEREST -> mapOf(Kind.HOME to row(254, 2075), Kind.EXPLORE to row(380, 2075))
     }
 
+    /** The list of the feed, the row of stories in it and what that belongs to. */
+    val feedList get() = when (this) { INSTAGRAM -> "list"; FACEBOOK -> "list.home"; else -> null }
+    val trayTop get() = pictures.getValue(Kind.HOME).top
+    val tray get() = when (this) { INSTAGRAM -> STORIES; FACEBOOK -> FB_STORIES; else -> null }
+    private val traySection get() = if (this == FACEBOOK) Section.FACEBOOK_STORIES else Section.INSTAGRAM_STORIES
+    /** What is left of the row in a feed that was [scrolled]. */
+    fun trayAt(scrolled: Int): Bounds? = tray?.let { it.copy(top = maxOf(it.top - scrolled, pictures.getValue(Kind.HOME).top), bottom = it.bottom - scrolled) }?.takeIf { it.bottom > it.top }
+
     /** What must not be seen on this page, or null. */
-    fun content(kind: Kind, blocked: (Section) -> Boolean): Bounds? {
+    fun content(kind: Kind, scrolled: Int = 0, blocked: (Section) -> Boolean): Bounds? {
         val area = pictures[kind] ?: return null
         if (sections[kind]?.let(blocked) != true && !(kind == Kind.HOME && suggested?.let(blocked) == true)) return null
-        return when {
-            this == INSTAGRAM && kind == Kind.HOME && blocked(Section.INSTAGRAM_STORIES) -> area.copy(top = STORIES.top)
-            this == FACEBOOK && kind == Kind.HOME && blocked(Section.FACEBOOK_STORIES) -> area.copy(top = FB_STORIES.top)
-            else -> area
-        }
+        val row = trayAt(scrolled)?.takeIf { kind == Kind.HOME } ?: return area
+        return area.copy(top = if (blocked(traySection)) row.top else row.bottom)
     }
 
     /** What must stay usable on this page, by name. */
-    fun free(kind: Kind, blocked: (Section) -> Boolean): List<Pair<String, Bounds>> = when {
+    fun free(kind: Kind, scrolled: Int = 0, blocked: (Section) -> Boolean): List<Pair<String, Bounds>> = when {
         kind == Kind.CHAT || kind == Kind.INBOX -> listOf("MESSAGES" to SCREEN)
         kind == Kind.COMMENTS || kind == Kind.MENU || kind == Kind.FOLLOWING -> emptyList()
-        this == INSTAGRAM && kind == Kind.HOME -> if (blocked(Section.INSTAGRAM_STORIES)) emptyList() else listOf("STORIES" to STORIES)
-        this == FACEBOOK && kind == Kind.HOME -> if (blocked(Section.FACEBOOK_STORIES)) emptyList() else listOf("STORIES" to FB_STORIES)
+        tray != null && kind == Kind.HOME -> listOfNotNull(trayAt(scrolled)?.takeUnless { blocked(traySection) }?.let { "STORIES" to it })
         this == INSTAGRAM && kind == Kind.EXPLORE -> listOf("SEARCH" to row(132, 279))
         kind in sections -> emptyList()
         else -> listOf("ALLOWED PAGE" to SCREEN)
@@ -396,8 +417,9 @@ internal enum class Model(
     /** A tab that can't be blocked. */
     val quiet get() = tabs.filterNotNull().last { it !in sections }
 
-    /** The section of a video that someone sent. Snapchat's snaps can't be told from it, and the others have no chats with videos. */
-    val sent get() = when (this) { INSTAGRAM -> Section.INSTAGRAM_REELS; TIKTOK -> Section.TIKTOK_FEED; else -> null }
+    /** The section of a short video that someone sent, and its page. The other apps have no chats with videos. */
+    val sent get() = when (this) { INSTAGRAM -> Section.INSTAGRAM_REELS; TIKTOK -> Section.TIKTOK_FEED; SNAPCHAT -> Section.SNAPCHAT_SPOTLIGHT; else -> null }
+    val sentKind get() = if (this == SNAPCHAT) Kind.VIEWER else Kind.SHARED
 
     abstract fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?>
 

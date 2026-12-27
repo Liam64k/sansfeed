@@ -149,6 +149,8 @@ internal class AppSession(
         var calmReads = 0
         /** Only what is under the cover changes, such as a video. That is no reason to read all of it again. */
         val calm: Boolean get() = calmReads >= STILL_AFTER_READS
+        /** Changes of which the app hasn't said yet where they were. */
+        var unplaced = 0
         /** When a still or calm screen last started to change. */
         var stillUntil = 0L
 
@@ -362,8 +364,10 @@ internal class AppSession(
         visit.change++
         if (visit.calmReads == 0 || place == null) return changed(visit)
         requestRead(visit, if (visit.calm) lastReadAt + CALM_CHECK_MILLIS else now)
+        visit.unplaced++
         visit.scope.launch {
             val area = withContext(readContext) { attempt("Looking at a change", null, place) }
+            visit.unplaced--
             if (!isUnderCover(visit, area)) changed(visit)
         }
     }
@@ -600,7 +604,8 @@ internal class AppSession(
         val now = clock.elapsed()
         val read = visit.read?.takeIf { it.provesAbsence && it.page == visit.page } ?: return null
         // A video goes on changing under its cover.
-        if (read.change != visit.change && now - read.startedAt >= JUST_READ_MILLIS) return null
+        val onlyUnderCover = visit.calm && visit.unplaced == 0
+        if (read.change != visit.change && !onlyUnderCover && now - read.startedAt >= JUST_READ_MILLIS) return null
         // What they pressed can take that long to open.
         if (visit.tappedAt > 0 && read.startedAt < visit.tappedAt + AFTER_TAP_MILLIS) return null
         // The free row above a feed isn't where it was.

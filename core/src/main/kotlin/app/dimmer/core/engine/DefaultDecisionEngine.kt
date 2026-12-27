@@ -13,7 +13,7 @@ class DefaultDecisionEngine : DecisionEngine {
     override fun decide(input: EngineInput): Decision {
         val settings = input.settings ?: return Decision.NOTHING
         val blocked = input.detections.filter { settings.blocks(it.section) }
-            .map { if (it.spares?.let(settings::blocks) == true) it.copy(region = it.whole ?: it.region) else it }.groupBy { it.section.kind }
+            .map { if (it.spares?.let(settings::blocks) == true) it.copy(region = it.whole ?: it.region, whole = null) else it }.groupBy { it.section.kind }
         val found = blocked[SectionKind.PAGE].orEmpty()
         // When the section of the row at its top is blocked too, that one may cover all of the page already.
         val pages = found.filter { page -> found.none { it.section == page.spares && it.escape == Escape.COVER && it.region == page.region } }
@@ -53,6 +53,6 @@ class DefaultDecisionEngine : DecisionEngine {
     }
 
     private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.flatMap { detection ->
-        detection.region?.without(detection.around).orEmpty().map { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar) }
+        detection.region?.without(detection.around).orEmpty().map { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar, detection.whole) }
     }
 }

@@ -171,7 +171,11 @@ internal class Sim(
         /** Nothing is still on its way. */
         var whole = false
             private set
-        val content get() = model.content(shownKind, ::blockedNow)
+        val content get() = model.content(shownKind, scrolled, ::blockedNow)
+        /** How far the feed was scrolled down. */
+        var scrolled = 0
+        fun scrollTo(to: Int) { if (isOpen && shownKind == Kind.HOME && maxOf(0, to) != scrolled) { scrolled = maxOf(0, to); place(); after(eventDelay()) { copy.clear(); tellScroll(); report() } } }
+        private fun tellScroll() { if (isOpen && screenOn && level == Listening.SCREEN) model.feedList?.let { live[it] }?.let { list -> session.onScroll(packageName) { Scrolled(list.bounds, true) } } }
         fun tabKey(kind: Kind) = model.tabKeys(variant)[model.tabs.indexOf(kind)]
         /** It did what Dimmer pressed, so there was no reason to close it. */
         val obeys get() = !homeIsDead && now - ignoredAt > 30_000
@@ -231,7 +235,9 @@ internal class Sim(
             val window = boundsOf(this)
             fun x(v: Int) = window.left + v * window.width / SCREEN.width
             fun y(v: Int) = window.top + v * window.height / SCREEN.height
-            root = El("root", SCREEN, *plain.toTypedArray(), id = null).edit { it.copy(it.kids, Bounds(x(it.bounds.left), y(it.bounds.top), x(it.bounds.right), y(it.bounds.bottom))) }!!
+            val feed = model.feedList.takeIf { scrolled > 0 && shownKind == Kind.HOME }
+            val page = if (feed == null) plain else plain.map { it.edit { e -> if (e.key == feed) e.scrolledBy(scrolled, model.trayTop) else e }!! }
+            root = El("root", SCREEN, *page.toTypedArray(), id = null).edit { it.copy(it.kids, Bounds(x(it.bounds.left), y(it.bounds.top), x(it.bounds.right), y(it.bounds.bottom))) }!!
             live = root.all().associateBy { it.key }
             born = live.keys.associateWith { born[it] ?: version }
             perNode = 1.0 / live.size
@@ -286,6 +292,7 @@ internal class Sim(
                         // Pressing Home at Home does nothing worse than scrolling up.
                         if (pressed != null && !toFollowing && !leaves(top) && !(stack.isEmpty() && tab == to)) harm(pressed, "its Home button")
                         if (to != null) { tab = to; stack.clear() }
+                        if (to == Kind.HOME) scrolled = 0
                     }
                 }
             }
@@ -333,9 +340,9 @@ internal class Sim(
         private fun closedBy(from: String) { if (!homeIsDead && homeSince.let { it != null && now - it > 1_500 }) fail("CLOSED THE APP", "$model by Back from $from although Home was there") }
 
         /** A video opened in a chat. */
-        val isSentVideo get() = top == Kind.SHARED && stack.getOrNull(stack.size - 2) == Kind.CHAT && model.sent != null
+        val isSentVideo get() = top == model.sentKind && stack.getOrNull(stack.size - 2) == Kind.CHAT && model.sent != null
 
-        fun leaves(kind: Kind) = model.sections[kind]?.let { it in LEFT && blockedNow(it) } == true || kind == Kind.SHARED && isSentVideo && blockedNow(model.sent!!)
+        fun leaves(kind: Kind) = model.sections[kind]?.let { it in LEFT && blockedNow(it) } == true || kind == model.sentKind && isSentVideo && blockedNow(model.sent!!)
 
         /** [app] is what Android knows, and asking for more takes time. */
         inner class Node(private var el: El) : UiNode {
@@ -511,7 +518,7 @@ internal class Sim(
         }
         override fun findList(window: AppWindow, region: Bounds): Found {
             val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
-            return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; true }
+            return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; front?.let { it.scrollTo(it.scrolled - region.height) }; true }
         }
         private fun button(node: App.Node, target: TapTarget, window: AppWindow, landmarks: Set<String>): Found.Button {
             val search = TapSearch { clock.elapsed() }
@@ -629,12 +636,23 @@ internal class Sim(
         val b = boundsOf(app)
         if (!screenOn || shade || dialog || keyboard || app.shownKind != app.top) return false
         // Stories are opened from the row at the top of the feed.
-        val tray = when (app.model) { Model.INSTAGRAM -> 450; Model.FACEBOOK -> 800; else -> null }.takeIf { app.top == Kind.HOME && kind == Kind.STORY }
-        if (!touch(b.left + b.width / 2, b.top + if (tray != null) tray * b.height / SCREEN.height else b.height / 2)) return false
+        val tray = app.model.trayAt(app.scrolled)?.takeIf { app.top == Kind.HOME && kind == Kind.STORY }
+        if (!touch(b.left + b.width / 2, b.top + if (tray != null) (tray.top + tray.bottom) / 2 * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
         after(20) { session.onTap(app.packageName) { null } }
         val from = app.top
         app.input("user") { if (app.top == from) app.stack += kind }
+        return true
+    }
+
+    /** Someone drags the feed up, with a finger that starts on the row of stories. Null if a cover takes the touch. */
+    fun dragRow(by: Int, millis: Long = 300): Boolean {
+        val app = front ?: return false
+        val row = app.model.trayAt(app.scrolled) ?: return false
+        if (inSight() != app || app.shownKind != Kind.HOME || app.top != Kind.HOME || !touch(540, (row.top + row.bottom) / 2)) return false
+        say("drags the row of stories by $by")
+        val from = app.scrolled
+        for (at in 25..millis step 25) after(at) { if (front == app && app.top == Kind.HOME) app.scrollTo(from + (by * at / millis).toInt()) }
         return true
     }
 
@@ -690,7 +708,8 @@ internal class Sim(
         openSince?.let { if (now - it > openLimit && told.add("open")) fail("STAYS OPEN", "${page!!.section} (${app!!.shownKind}) for ${now - it} ms, reads take $readMillis") }
 
         val feed = if (page != null) null else truth.firstOrNull { it.escape == Escape.COVER && it.section.kind == SectionKind.PAGE && it.region != null && blockedNow(it.section) }
-        val bare = feed != null && cover.areas.none { it.section == feed.section && it.region.shareIn(feed.region!!) > 0.9 && feed.region!!.shareIn(it.region) > 0.9 }
+        // The row at the top belongs to it as well while that is blocked or the feed moves. Promises look after the free row.
+        val bare = feed != null && cover.areas.none { it.section == feed.section && it.region.shareIn(feed.whole ?: feed.region!!) > 0.9 && feed.region!!.shareIn(it.region) > 0.9 }
         bareSince = if (bare) bareSince ?: now else { bareSince?.let { bareFor += now - it }; told -= "bare"; null }
         bareSince?.let { if (now - it > bareLimit && told.add("bare")) fail("FEED NOT COVERED", "${feed!!.section} for ${now - it} ms, covers ${cover.areas.map { a -> a.section }}, reads take $readMillis") }
 
@@ -707,7 +726,7 @@ internal class Sim(
                 here == null || area.section.app != here.model.app || shade -> "stray"
                 keyboard && !area.region.within(display.copy(top = display.height * 5 / 8)).isEmpty -> "on the keyboard"
                 !blockedNow(if (area.style == CoverStyle.GUARD) area.section.opens!! else area.section) -> "allowed"
-                here.truth().none { it.section == area.section && it.region != null && area.region.shareIn(it.region!!) > 0.9 } -> "not there"
+                here.truth().none { it.section == area.section && it.region != null && area.region.shareIn(it.whole ?: it.region!!) > 0.9 } -> "not there"
                 else -> continue
             }
             val key = area.section to why
