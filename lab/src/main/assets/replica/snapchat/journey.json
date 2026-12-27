@@ -3,8 +3,14 @@
   "links": { "ngs_chat_icon_container": "chat", "ngs_camera_icon_container": "camera", "ngs_community_icon_container": "stories", "ngs_spotlight_icon_container": "spotlight" },
   "pages": {
     "camera": { "capture": "slowth/snapchat-camera-tab-bar", "tab": true, "dark": true },
-    "chat": { "capture": "terminal-launcher/00_screen_at_05_12_52", "tab": true },
-    "stories": { "capture": "terminal-launcher/02_screen_at_05_12_54", "tab": true },
+    "chat": { "capture": "terminal-launcher/00_screen_at_05_12_52", "tab": true, "links": { "ff_item": "conversation" } },
+    "conversation": { "capture": "made-up/snapchat_chat", "links": { "chat_message_list#1": "sent_spotlight", "chat_message_list#2": "sent_snap" } },
+    "sent_spotlight": { "capture": "made-up/snapchat_chat_spotlight", "dark": true, "plays": true },
+    "sent_snap": { "capture": "made-up/snapchat_chat_snap", "dark": true },
+    "stories": { "capture": "terminal-launcher/02_screen_at_05_12_54", "tab": true, "links": { "df_large_story": "public_story" } },
+    "public_story": { "capture": "terminal-launcher/09_screen_at_05_13_06", "dark": true, "plays": true },
+    "followed_story": { "capture": "terminal-launcher/07_screen_at_05_13_04", "dark": true, "plays": true },
+    "story_spotlight": { "capture": "terminal-launcher/08_screen_at_05_13_05", "dark": true, "plays": true },
     "spotlight": { "capture": "terminal-launcher/04_screen_at_05_12_59", "tab": true, "dark": true, "plays": true }
   }
 }

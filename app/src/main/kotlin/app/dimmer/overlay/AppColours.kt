@@ -1,9 +1,10 @@
 package app.dimmer.overlay
 
-import app.dimmer.core.model.SocialApp
+import android.util.Log
+import app.dimmer.core.model.Section
 
 /** [found] gets the places with a clear colour, or null if Android refused the picture. */
-internal typealias TakePicture = (Look, stillWanted: () -> Boolean, found: (Map<Place, Int>?) -> Unit) -> Unit
+internal typealias TakePicture = (Look, stillWanted: () -> Boolean, found: (Found?) -> Unit) -> Unit
 
 /**
  * The background colours of the apps, and whether pictures may be taken to learn them. Share one between
@@ -22,7 +23,7 @@ class AppColours internal constructor(private val later: Later) {
     @Volatile private var round = 0
 
     private var pictures = 0
-    /** The newest picture that showed a colour. An older one that comes in later is dropped. */
+    /** The newest picture that came in. An older one that comes in later is dropped. */
     private var newestSeen = 0
 
     /** Only true once the user has agreed. Taking that back forgets everything learned. */
@@ -36,7 +37,12 @@ class AppColours internal constructor(private val later: Later) {
             later.cancel()
         }
 
-    internal fun of(where: Surroundings): Int = known.of(where)
+    internal fun page(at: Place): Int = known.page(at)
+
+    internal fun isDark(at: Place): Boolean = known.isDark(at)
+
+    /** The rows of the bar beside [button], or null while they aren't known on this page. */
+    internal fun bar(at: Place, button: Section, height: Int): List<Int>? = known.bar(at, button, height)
 
     internal fun coverAppeared(newApp: Boolean = false) {
         round++
@@ -45,8 +51,19 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun coloursChange(now: Long) {
         round++
+        known.forgetBars()
         turns.coloursChange(now)
     }
+
+    /** The bar can have another colour now, so a picture of the page before says nothing. [isNamed] if this page can be told from others. */
+    internal fun pageChanged(isNamed: Boolean) {
+        round++
+        if (!isNamed) known.forgetBars()
+        turns.pageChanged()
+    }
+
+    /** Now and then: a bar can also change its colour on the same page. */
+    internal fun checkBar(now: Long) = turns.lookAgain(now)
 
     /**
      * Takes a picture with [take] if that is allowed and it is time for one. A still page causes no new decision, so
@@ -54,8 +71,7 @@ class AppColours internal constructor(private val later: Later) {
      * A picture counts only if the same app is [stillShown] afterwards. [learned] runs when it did.
      */
     internal fun look(
-        app: SocialApp,
-        dark: Boolean,
+        at: Place,
         look: Look,
         now: () -> Long,
         take: TakePicture,
@@ -71,12 +87,14 @@ class AppColours internal constructor(private val later: Later) {
                 if (round != asked || picture < newestSeen || !stillShown()) return@take
                 when {
                     found == null -> turns.refused()
-                    found.keys == look.areas.keys -> turns.succeeded()
+                    found.isAllOf(look) -> turns.succeeded()
                     else -> turns.unclear()
                 }
-                if (!found.isNullOrEmpty()) {
+                if (found != null) {
+                    // No colours, only what was clear enough.
+                    Log.i("DimmerOverlay", "Picture: page ${found.page != null}, bars ${found.bars.size} of ${look.buttons.size}")
                     newestSeen = picture
-                    found.forEach { (place, colour) -> known.learn(Surroundings(app, dark, place), colour) }
+                    learn(at, look, found)
                     learned()
                 }
                 lookLater(now(), again)
@@ -84,6 +102,12 @@ class AppColours internal constructor(private val later: Later) {
         }
         // Also when no answer comes at all.
         lookLater(now(), again)
+    }
+
+    /** A bar that isn't clear is dimmed behind a menu, or another one than before. The colour from before would stand out in it. */
+    private fun learn(at: Place, look: Look, found: Found) {
+        found.page?.let { known.learnPage(at, it) }
+        for (button in look.buttons.keys) known.learnBar(at, button, found.bars[button])
     }
 
     /** Call when nothing blank is on screen any more. */

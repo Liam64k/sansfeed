@@ -238,10 +238,13 @@ internal class Sim(
             val page = if (feed == null) plain else plain.map { it.edit { e -> if (e.key == feed) e.scrolledBy(scrolled, model.trayTop) else e }!! }
             root = El("root", SCREEN, *page.toTypedArray(), id = null).edit { it.copy(it.kids, Bounds(x(it.bounds.left), y(it.bounds.top), x(it.bounds.right), y(it.bounds.bottom))) }!!
             live = root.all().associateBy { it.key }
+            born = live.keys.associateWith { born[it] ?: version }
             perNode = 1.0 / live.size
             version++
         }
         private var perNode = 0.02
+        /** In which [version] each element came. */
+        private var born = emptyMap<String, Int>()
 
         fun report(windowEvent: Boolean = false) {
             if (!isOpen || !screenOn) return
@@ -342,6 +345,8 @@ internal class Sim(
 
         /** [app] is what Android knows, and asking for more takes time. */
         inner class Node(private var el: El) : UiNode {
+            /** An element that was away is another one, although it looks the same. */
+            private val since = born[el.key]
             override val resourceName get() = el.id?.let { "$packageName:id/$it" }
             override val className get() = el.cls
             override val label get() = el.label
@@ -355,7 +360,7 @@ internal class Sim(
             val key get() = el.key
             override fun child(index: Int): UiNode? = ask(el.kids[index].key)
             override fun refresh(): Boolean { answer(); return look() }
-            fun look() = live[el.key]?.also { el = it; copy[el.key] = it } != null
+            fun look() = live[el.key]?.takeIf { born[el.key] == since }?.also { el = it; copy[el.key] = it } != null
         }
         private fun answer() {
             if (!onReader()) return

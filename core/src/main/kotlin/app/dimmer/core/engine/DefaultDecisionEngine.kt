@@ -43,7 +43,9 @@ class DefaultDecisionEngine : DecisionEngine {
         val tap = found.tap
         return when {
             found.escape == Escape.GO_BACK -> Action.Leave(found.section, found.tap, found.region)
-            tap != null -> Action.Tap(found.section, tap, found.region, found.behindBar)
+            tap != null -> found.region?.without(found.around).orEmpty().let { areas ->
+                Action.Tap(found.section, tap, areas.firstOrNull(), found.behindBar, areas.drop(1))
+            }
             else -> covers(listOf(found)).takeIf { it.isNotEmpty() }?.let(Action::Cover)
         }
     }

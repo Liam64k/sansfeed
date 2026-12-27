@@ -4,7 +4,9 @@ import app.dimmer.core.engine.CoverArea
 import app.dimmer.core.engine.CoverStyle
 import app.dimmer.core.model.Section.INSTAGRAM_FEED
 import app.dimmer.core.model.Section.INSTAGRAM_REELS_BUTTON
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.within
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -41,5 +43,37 @@ class CoverMovesTest {
 
     @Test fun `on its way a window covers its old and new place`() {
         assertEquals(whole.region, above.region.around(below.region))
+    }
+
+    @Test fun `tiles are cut at the edges of the cover and counted from its corner`() {
+        val tiles = listOf(Bounds(0, 100, 300, 400), Bounds(303, 403, 603, 703), Bounds(0, 2100, 300, 2400))
+        assertEquals(listOf(Bounds(0, 0, 300, 200), Bounds(303, 203, 603, 503)), tilesOn(whole.region, tiles))
+        assertEquals(emptyList<Bounds>(), tilesOn(whole.region, emptyList()))
+    }
+
+    @Test fun `the outline of Instagram's floating bar follows from its buttons`() {
+        assertEquals(Bounds(56, 2840, 1384, 3036), pillAround(Bounds(84, 2854, 1356, 3022), density = 3.5f))
+        assertEquals(Bounds(56, 28, 1384, 224), Bounds(56, 2840, 1384, 3036).from(Bounds(0, 2812, 1440, 3120)))
+    }
+
+    @Test fun `one hole for a bar, and one for each button that stands apart`() {
+        val area = Bounds(0, 2075, 1080, 2400)
+        val bar = BehindBar(area, Bounds(63, 2141, 1013, 2267))
+        assertEquals(listOf(Hole(Bounds(43, 56, 1033, 202), 73f, shadow = true)), holesFor(bar, area, density = 2.5f))
+        val buttons = listOf(Bounds(282, 2075, 439, 2232), Bounds(461, 2075, 618, 2232), Bounds(640, 2075, 797, 2232))
+        val holes = holesFor(BehindBar(area, Bounds(282, 2075, 797, 2232), buttons), area, density = 2.625f)
+        assertEquals(listOf(Bounds(282, 0, 439, 157), Bounds(461, 0, 618, 157), Bounds(640, 0, 797, 157)), holes.map { it.area })
+        assertEquals(47f, holes.first().radius, 1f)
+    }
+
+    @Test fun `the phone's own buttons stay free under Pinterest's bar`() {
+        val usable = OldScreen(1080, 2400, 0, 126, 0, 0, statusBar = 128, barOnLeft = false, buttonsFrom = 84).usable()
+        assertEquals(Bounds(0, 2075, 1080, 2274), Bounds(0, 2075, 1080, 2400).within(usable))
+    }
+
+    @Test fun `a button keeps its window while the page's cover comes, moves and goes`() {
+        assertEquals(listOf(1), reuse(listOf(whole, button), listOf(button)))
+        assertEquals(listOf(null, 0), reuse(listOf(button), listOf(whole, button)))
+        assertEquals(listOf(0, 1), reuse(listOf(whole, button), listOf(below, button.copy(region = Bounds(400, 1990, 600, 2090)))))
     }
 }

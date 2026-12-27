@@ -234,7 +234,16 @@ internal enum class Model(
                 Kind.USER -> listOf(list("person"))
                 Kind.CHAT -> listOf(list("message"), El("tt_message", row(2211, 2337), id = null, cls = EDIT, editable = true))
                 Kind.SEARCH -> listOf(list("found"), El("tt_search", row(132, 248), id = null, cls = EDIT, editable = true))
-                Kind.SHARED -> listOf(El("viewpager_container", SCREEN, video))
+                // Only a video from a chat names its sender at the top.
+                Kind.SHARED -> listOf(El("viewpager_container", SCREEN,
+                    El("view_pager_layout_wrapper", row(0, 2211), El("player_view", row(0, 2211), El("tt_player", row(0, 2211), *fill("post"), id = null, cls = "android.view.TextureView"))),
+                    El("tt_sent", row(132, 284),
+                        El("tt_back", Bounds(0, 132, 130, 284), id = null, cls = "android.widget.ImageView", clickable = true),
+                        El("tt_sender", Bounds(130, 132, 800, 284), El("tt_face", Bounds(140, 150, 250, 260), id = null, cls = "android.widget.ImageView"),
+                            El("tt_names", Bounds(260, 150, 780, 260), El("tt_name", Bounds(260, 150, 780, 200), id = null, cls = "android.widget.TextView"), id = null, cls = LINEAR),
+                            id = null, cls = LINEAR, clickable = true),
+                        El("tt_more", Bounds(950, 132, 1080, 284), id = null, cls = "android.widget.ImageView", clickable = true),
+                        id = null, cls = "android.view.ViewGroup").takeIf { under == Kind.CHAT }))
                 Kind.STORY -> listOf(El("live", SCREEN, *fill("live"), id = null))
                 else -> error("no such page")
             }
@@ -275,7 +284,7 @@ internal enum class Model(
     },
     REDDIT(
         SocialApp.REDDIT, listOf(Kind.HOME, Kind.EXPLORE, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
-        mapOf(Kind.HOME to Section.REDDIT_HOME, Kind.FOLLOWING to Section.REDDIT_HOME, Kind.VIEWER to Section.REDDIT_VIDEOS),
+        mapOf(Kind.HOME to Section.REDDIT_HOME, Kind.FOLLOWING to Section.REDDIT_HOME, Kind.VIEWER to Section.REDDIT_VIDEOS, Kind.SHARED to Section.REDDIT_VIDEOS),
         mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.USER), Kind.EXPLORE to listOf(Kind.USER), Kind.INBOX to listOf(Kind.CHAT), Kind.PROFILE to listOf(Kind.COMMENTS),
             Kind.USER to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.SHARED), Kind.COMMENTS to listOf(Kind.USER, Kind.SHARED)),
     ) {

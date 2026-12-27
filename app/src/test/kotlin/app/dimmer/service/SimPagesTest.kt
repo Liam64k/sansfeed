@@ -16,9 +16,21 @@ class SimPagesTest {
                 if (kind in model.tabs) app.tab = kind else app.stack += kind
                 app.show(); sim.pass(0)
                 val found = app.truth().filter { it.section.kind == SectionKind.PAGE }.map { it.section }
-                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), if (kind == Kind.SHARED) emptyList() else found)
+                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), found)
                 sim.stop()
             }
+        }
+    }
+
+    @Test fun `a short video from a chat is recognised as one`() {
+        for (model in Model.entries.filter { it.sent != null }) {
+            val sim = Sim(listOf(model), emptyMap()).start()
+            val app = sim.apps[0]
+            sim.open(0, Kind.INBOX)
+            app.stack += Kind.CHAT; app.stack += model.sentKind
+            app.show(); sim.pass(0)
+            assertEquals("$model", listOf(model.sent), app.truth().filter { it.section.kind == SectionKind.PAGE }.map { it.section })
+            sim.stop()
         }
     }
 }
