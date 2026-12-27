@@ -78,7 +78,7 @@ Dimmer can turn the screen grey in three ways, and uses the first one that is al
 
 - **Android's colour correction.** Works from Android 10, after one command from a computer.
 - **An Android mode.** Needs no computer, but only exists from Android 15. Samsung phones accept it and then stay in colour, so Dimmer doesn't use it there.
-- **Android's accessibility shortcut.** Needs no computer, but a one-time setup on the phone, from Android 12. Dimmer presses the shortcut for you when you open or leave a grey app. This works on a virtual phone with standard Android. On a Samsung it hasn't been tried yet.
+- **Android's accessibility shortcut.** Needs no computer, but a one-time setup on the phone, from Android 12. Dimmer presses the shortcut for you when you open or leave a grey app. This works on a virtual phone with standard Android. On a Samsung this way hasn't been confirmed yet.
 
 ### Setting up the shortcut
 
@@ -132,7 +132,7 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 ## Known limits
 
 - Only tested on a virtual phone with Android 16. Real phones, and brands that stop background apps, are untested.
-- Greyscale on Samsung and on Android 10 to 14 is untested on a real phone.
+- Greyscale worked on one Samsung phone. On Android 10 to 14 it is untested on a real phone.
 - Android fades to grey over about 3 seconds.
 - In split screen with two controlled apps, only the one in use is blocked and counted.
 - Only the buttons for Reels, Shorts, Spotlight and Snapchat's Map are recognised. Other blocked pages, and short videos sent to you, open for a moment before Dimmer leaves them.
@@ -140,7 +140,8 @@ The APK ends up in `app/build/outputs/apk/release/app-release.apk`. It is signed
 - Blocking Snapchat's Discover empties the Stories page below your friends' stories once its tiles have loaded, and closes a public story when you open it. Blocking Stories empties the whole page, but a friend's story opened elsewhere still plays.
 - Following only on Reddit works only while its top bar is in view.
 - If the app's Home button isn't on screen, Dimmer uses Back, and as a last resort goes to the phone's home screen.
-- Not finished: a blocked Explore on Instagram can still show pictures around a floating tab bar.
+- On TikTok the video still shows behind the row of tabs at the top of a blocked feed.
+- The feed can show for a moment when you leave an app or come back to it.
 - An empty feed can have a slightly different colour for a moment, and in apps with a strongly coloured background it stays different.
 - Sound can keep playing behind an empty feed.
 - While comments are open, Dimmer doesn't recognise the section under them.

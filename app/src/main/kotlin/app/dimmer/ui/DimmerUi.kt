@@ -56,6 +56,7 @@ import app.dimmer.ui.screens.WelcomeScreen
 import app.dimmer.ui.state.Access
 import app.dimmer.ui.state.AccessState
 import app.dimmer.ui.state.AccessStep
+import app.dimmer.ui.state.Edit
 import app.dimmer.ui.state.ScheduleFacts
 import app.dimmer.ui.state.SettingsState
 import app.dimmer.ui.state.UsagePeriod
@@ -63,6 +64,7 @@ import app.dimmer.ui.state.Words
 import app.dimmer.ui.state.addedApps
 import app.dimmer.ui.state.allAppsState
 import app.dimmer.ui.state.appState
+import app.dimmer.ui.state.asksForPictures
 import app.dimmer.ui.state.groupsFor
 import app.dimmer.ui.state.homeState
 import app.dimmer.ui.state.newSchedule
@@ -80,6 +82,7 @@ private object Route {
     const val WELCOME = "welcome"
     const val CHOOSE = "choose"
     const val ACCESS = "access"
+    const val PICTURES = "pictures"
     const val HOME = "home"
     const val ADD = "add"
     const val ALL = "all"
@@ -135,6 +138,13 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
     /** Does nothing when [page] is already on its way out, so a quick second tap can't leave two pages. */
     fun leave(page: String) {
         if (isOn(page)) nav.popBackStack()
+    }
+
+    fun edit(app: SocialApp?, edit: Edit) {
+        val asks = asksForPictures(edit, s, facts)
+        model.edit(app, edit)
+        // The switch is on whatever the answer is.
+        if (asks) nav.go(Route.PICTURES)
     }
 
     LaunchedEffect(model) {
@@ -265,6 +275,18 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 )
             }
         }
+        composable(Route.PICTURES) { entry ->
+            val answer = { allowed: Boolean -> model.setPictures(allowed); leave(entry.id) }
+            AccessScreen(
+                state = AccessState(AccessStep.PICTURES, mayBeRestricted = false),
+                onAgree = { answer(true) },
+                onNotNow = { answer(false) },
+                onPictures = {},
+                onOpenSettings = {},
+                onOpenAppInfo = {},
+                onBack = { leave(entry.id) },
+            )
+        }
         composable(Route.HOME) {
             HomeScreen(
                 state = homeState(s, facts, support),
@@ -297,7 +319,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
                 state = allAppsState(s, facts, support),
                 // As they were on Home.
                 allFaces = homeState(s, facts, support).apps.map { it.face },
-                onEdit = { model.edit(null, it) },
+                onEdit = { edit(null, it) },
                 onOpenGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onRemove = {},
                 onBack = { leave(entry.id) },
@@ -317,7 +339,7 @@ private fun Screens(model: DimmerViewModel, phone: Phone, version: String, snaps
             RulesScreen(
                 state = state,
                 allFaces = emptyList(),
-                onEdit = { model.edit(app, it) },
+                onEdit = { edit(app, it) },
                 onOpenGreyscaleAccess = { phone.openGreyscaleAccess(facts.greyscale) },
                 onRemove = { model.remove(entry.id, app) },
                 onBack = { leave(entry.id) },

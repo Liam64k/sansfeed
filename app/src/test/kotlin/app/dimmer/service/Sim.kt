@@ -174,7 +174,8 @@ internal class Sim(
         val content get() = model.content(shownKind, scrolled, ::blockedNow)
         /** How far the feed was scrolled down. */
         var scrolled = 0
-        fun scrollTo(to: Int) { if (isOpen && shownKind == Kind.HOME && maxOf(0, to) != scrolled) { scrolled = maxOf(0, to); place(); after(eventDelay()) { copy.clear(); report() } } }
+        fun scrollTo(to: Int) { if (isOpen && shownKind == Kind.HOME && maxOf(0, to) != scrolled) { scrolled = maxOf(0, to); place(); after(eventDelay()) { copy.clear(); tellScroll(); report() } } }
+        private fun tellScroll() { if (isOpen && screenOn && level == Listening.SCREEN) model.feedList?.let { live[it] }?.let { list -> session.onScroll(packageName) { Scrolled(list.bounds, true) } } }
         fun tabKey(kind: Kind) = model.tabKeys(variant)[model.tabs.indexOf(kind)]
         /** It did what Dimmer pressed, so there was no reason to close it. */
         val obeys get() = !homeIsDead && now - ignoredAt > 30_000
@@ -707,7 +708,8 @@ internal class Sim(
         openSince?.let { if (now - it > openLimit && told.add("open")) fail("STAYS OPEN", "${page!!.section} (${app!!.shownKind}) for ${now - it} ms, reads take $readMillis") }
 
         val feed = if (page != null) null else truth.firstOrNull { it.escape == Escape.COVER && it.section.kind == SectionKind.PAGE && it.region != null && blockedNow(it.section) }
-        val bare = feed != null && cover.areas.none { it.section == feed.section && it.region.shareIn(feed.region!!) > 0.9 && feed.region!!.shareIn(it.region) > 0.9 }
+        // The row at the top belongs to it as well while that is blocked or the feed moves. Promises look after the free row.
+        val bare = feed != null && cover.areas.none { it.section == feed.section && it.region.shareIn(feed.whole ?: feed.region!!) > 0.9 && feed.region!!.shareIn(it.region) > 0.9 }
         bareSince = if (bare) bareSince ?: now else { bareSince?.let { bareFor += now - it }; told -= "bare"; null }
         bareSince?.let { if (now - it > bareLimit && told.add("bare")) fail("FEED NOT COVERED", "${feed!!.section} for ${now - it} ms, covers ${cover.areas.map { a -> a.section }}, reads take $readMillis") }
 
@@ -724,7 +726,7 @@ internal class Sim(
                 here == null || area.section.app != here.model.app || shade -> "stray"
                 keyboard && !area.region.within(display.copy(top = display.height * 5 / 8)).isEmpty -> "on the keyboard"
                 !blockedNow(if (area.style == CoverStyle.GUARD) area.section.opens!! else area.section) -> "allowed"
-                here.truth().none { it.section == area.section && it.region != null && area.region.shareIn(it.region!!) > 0.9 } -> "not there"
+                here.truth().none { it.section == area.section && it.region != null && area.region.shareIn(it.whole ?: it.region!!) > 0.9 } -> "not there"
                 else -> continue
             }
             val key = area.section to why

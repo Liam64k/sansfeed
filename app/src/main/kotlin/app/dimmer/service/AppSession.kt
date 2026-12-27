@@ -281,7 +281,7 @@ internal class AppSession(
     private var listening: Listening? = null
     /** By app. */
     private val leftBehind = mutableMapOf<SocialApp, LeftBehind>()
-    /** What is in front while that isn't a controlled app, if known. */
+    /** What is in front while that isn't a controlled app, and during a visit what was before it, if known. */
     private var otherFront: String? = null
     /** The bars, and now and then the notification shade, a banner or the lock screen. */
     private var systemWindows = emptySet<Pair<Int, Bounds>>()
@@ -292,8 +292,6 @@ internal class AppSession(
     /** Android couldn't say what is in front, and no controlled app was known to be there. */
     private var lost = false
     private var stopped = false
-    /** The app that was in front before the one that is visited, or null when that isn't known. */
-    private var cameFrom: String? = null
     /** Apps that were left while a Short was open. It is still there when the user comes back. */
     private val leftOnShort = mutableSetOf<SocialApp>()
 
@@ -545,11 +543,12 @@ internal class AppSession(
         val current = visit
         when {
             scene is Scene.Away -> {
+                // Where they went is only known if the line below says so.
+                if (current != null) otherFront = null
                 endVisit()
-                cameFrom = scene.front
             }
             scene is Scene.Here && scene.window.packageName != current?.packageName -> {
-                if (current != null) cameFrom = current.packageName
+                if (current != null) otherFront = current.packageName
                 endVisit()
                 startVisit(scene)
             }
@@ -564,7 +563,7 @@ internal class AppSession(
     private fun startVisit(scene: Scene.Here) {
         val packageName = scene.window.packageName
         val app = AppPackages.appOf(packageName) ?: return
-        val visit = Visit(app, packageName, scene, fromApp = app !in leftOnShort && cameFrom?.let(phone::isOrdinaryApp) == true)
+        val visit = Visit(app, packageName, scene, fromApp = app !in leftOnShort && otherFront?.let(phone::isOrdinaryApp) == true)
         this.visit = visit
         visit.following.opened(clock.elapsed())
         count(visit)

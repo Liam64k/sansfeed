@@ -148,13 +148,16 @@ class TikTokAndXWalkTest {
         assertTrue("$took", took <= 400)
     }
 
-    /** Without a tap, as when it is swiped in from the edge, a cover outlives its page by about a second so that it doesn't flicker. */
-    @Test fun `X, the blank feed makes way for the menu with Profile`() = listOf(true to 1_000, false to 1_300).forEach { (tapped, limit) ->
+    /**
+     * A cover stays for 1.2 s after its area was last seen, so that it doesn't flicker. A tap changes that only for a slow
+     * page or a known tab, and what opens the menu is neither.
+     */
+    @Test fun `X, the blank feed makes way for the menu with Profile`() = listOf(true, false).forEach { tapped ->
         val h = start(SocialApp.X, x, xHome(bars = true), Section.X_HOME, Section.X_EXPLORE_BUTTON)
         if (tapped) h.session.onTap(x) { null }
         val took = h.goneAfter(xHome(bars = true, shade = true))
         println("X's menu, tapped $tapped: free after $took ms")
-        assertTrue("tapped $tapped: $took", took <= limit)
+        assertTrue("tapped $tapped: $took", took <= 1_300)
         h.open(x, xHome(bars = true), 1_000)
         assertEquals(setOf(Section.X_HOME, Section.X_EXPLORE_BUTTON), h.cover.sections)
     }
