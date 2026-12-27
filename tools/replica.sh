@@ -6,7 +6,7 @@
 #   tools/replica.sh instagram odisej/explore                any capture in D:/AndroidDev/captures
 # Steps: tap:<name of an element>, tap:<x>,<y>, back, down or up (scroll), down:5,
 # drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), type:<word>,
-# open:<page>, home, app (from the home screen back into it), wait:<seconds>.
+# open:<page>, journey:<name>, light, dark, home, app (from the home screen back into it), wait:<seconds>.
 # BLOCK="instagram_reels instagram_feed" chooses what is blocked, BLOCK=pages (default), extras or none. DARK=1. VIDEO=1.
 # JOURNEY=floating takes lab/src/main/assets/replica/<app>/floating.json: Instagram 459, whose tab bar floats.
 set -euo pipefail
@@ -23,7 +23,7 @@ DIMMER_LIVE=1
 . tools/live.sh
 
 lab=app.dimmer.lab.$app
-work=$(mktemp -d)
+work=$(cygpath -m "$(mktemp -d)")
 out=/d/AndroidDev/shots-v4/$app/$(date +%H%M%S)${JOURNEY:+-$JOURNEY}${DARK:+-dark}
 install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk" || fail 'install'
 case ${BLOCK:-pages} in
@@ -55,6 +55,9 @@ step() {
     [[ $1 == *:* ]] && with=${1#*:}
     case $what in
         open) open_page "$with" ;;
+        journey) JOURNEY=$with; open_page feed ;;
+        light) device 10 shell cmd uimode night no >/dev/null ;;
+        dark) device 10 shell cmd uimode night yes >/dev/null ;;
         tap)
             if [[ $with == *,* ]]; then read -r x y <<< "${with/,/ }"
             else read -r x y <<< "$(at "$with")" || true; [[ -n ${y:-} ]] || { printf 'FAIL no %s on this page\n' "$with"; failed=1; return; }; fi
@@ -85,15 +88,20 @@ failed=0 number=0 lines=0
 for each in "open:$page" "$@"; do
     number=$((number + 1))
     before=$(last_page)
-    [[ $each == open:* ]] && before=-1
+    [[ $each == open:* || $each == journey:* ]] && before=-1
     step "$each"
     # At once, for what shows only for a moment, and when everything has come to rest.
     picture "screencap -p" "$work/soon.png"
     sleep 2.5
     picture "screencap -p" "$work/rest.png"
     after=$(last_page)
+    # Drawn once the page has come to rest, unless Dimmer has left it by then.
+    for (( i = 0; i < 10; i++ )); do
+        [[ $(inside "ls files" 2>/dev/null) == *"replica-$after.png"* ]] && break
+        sleep 0.5
+    done
     parts=()
-    [[ $each == open:* ]] && before=$((after - 1))
+    [[ $each == open:* || $each == journey:* ]] && before=$((after - 1))
     # Every page that was open during the step. Without a new one, the page as it is now.
     first=$((before + 1)); (( first > after )) && first=$after
     for (( n = first; n <= after; n++ )); do
@@ -108,7 +116,7 @@ for each in "open:$page" "$@"; do
     printf 'SHOT %s\n' "$(cygpath -m "$file")"
     log=$(inside 'cat files/replica-log.txt' 2>/dev/null || true)
     # The time in milliseconds since the line before it.
-    [[ $each == open:* ]] && lines=0
+    [[ $each == open:* || $each == journey:* ]] && lines=0
     awk -v from="$lines" 'NR > 1 { gap = $1 - last } { last = $1; $1 = ""; if (NR > from) printf "  +%d ms%s\n", gap, $0 }' <<< "$log"
     lines=$(grep -c . <<< "$log" || true)
 done
