@@ -100,6 +100,8 @@ internal class AppSession(
         var stirredAt = 0L
         /** When the changes began after a short pause, as they do when a tab is pressed. */
         var movedAt = 0L
+        /** The same for the same page, for the colour of its bars. */
+        var pageNumber = 0
         /** Counts the windows, pages and keyboards that opened. */
         var page = 0
         /** When the last of those opened. */
@@ -637,6 +639,8 @@ internal class AppSession(
         }
         visit.readBefore = visit.read
         visit.read = read
+        // With gaps it could be any page.
+        if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
         if (snapshot != null) {
             visit.sections.update(
                 Sighting(
@@ -934,7 +938,7 @@ internal class AppSession(
         is Wanted.Cover -> showCover(visit, wanted.areas.map { withWayOut(visit, it) }, scene)
         is Wanted.Leave ->
             if (wanted.home != null && visit.sections[wanted.section]?.nextExit(hasHomeButton = true) == Exit.HOME_BUTTON) leave(visit, wanted, scene, justRead)
-            else showCover(visit, emptyList(), scene)
+            else showCover(visit, visit.sections[wanted.section]?.takeIf { it.detection.fromChat }?.let { coverWhileOpen(visit, it, wanted, scene) }.orEmpty(), scene)
         is Wanted.Tap -> showCover(visit, wanted.areas, scene)
     }
 
@@ -1017,14 +1021,15 @@ internal class AppSession(
             // Never over a pop-up window that is being used. Split screen windows may share an edge.
             val inTheWay = scene.inUse?.let { region.within(it) }
                 ?.let { it.width > SHARED_EDGE_PIXELS && it.height > SHARED_EDGE_PIXELS } ?: false
-            area.copy(region = region).takeUnless { region.isEmpty || inTheWay }
+            // While the keyboard is open the bar isn't there.
+            area.copy(region = region, behindBar = area.behindBar.takeIf { scene.keyboard == null }).takeUnless { region.isEmpty || inTheWay }
         }
         if (visible.isEmpty()) return hideCover(visit)
         visit.shown = visible.mapTo(mutableSetOf()) { it.section }
         visit.covered = visible.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         visit.shown.forEach { visit.known += scene.window.id to it }
         visit.areas = visible
-        overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds))
+        overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds, visit.pageNumber))
     }
 
     /**
@@ -1145,8 +1150,9 @@ internal class AppSession(
     private fun leave(visit: Visit, leave: Wanted.Leave, scene: Scene.Here, justRead: Boolean) {
         val stay = visit.sections[leave.section] ?: return showCover(visit, emptyList(), scene)
         val exit = stay.nextExit(hasHomeButton = leave.home != null)
+        val cover = coverWhileOpen(visit, stay, leave, scene)
+        if (exit == null) return showCover(visit, cover, scene)
         val from = mayPressFrom(visit, stay, exit)
-        val cover = coverAtRest(visit, stay, leave, scene)
         // It would close the other app as well. A change of windows leads here again.
         if (exit == Exit.PHONE_HOME && scene.hasNeighbour) return showCover(visit, cover, scene)
         if (visit.read.let { it != null && it.startedAt < from }) {
@@ -1190,11 +1196,12 @@ internal class AppSession(
 
     /**
      * The page is empty while Dimmer may not press or the Home button does nothing, with the app's bars free, and then
-     * until it is gone. Not at once, or it would flash with a detector that finds and loses the page.
+     * until it is gone. Not at once, or it would flash with a detector that finds and loses the page. A video from a
+     * chat is, because going back to the chat takes a moment in which it could be watched.
      */
-    private fun coverAtRest(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here): List<CoverArea> {
+    private fun coverWhileOpen(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here): List<CoverArea> {
         val foundFor = (visit.read?.startedAt ?: 0L) - (stay.foundSince ?: Long.MAX_VALUE)
-        if (leave.section !in visit.covered && !stay.resists && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
+        if (leave.section !in visit.covered && !stay.detection.fromChat && !stay.resists && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
         val region = leave.region ?: return emptyList()
         val window = scene.window.bounds
         val fills = region.top <= window.top && region.bottom >= window.bottom
@@ -1208,7 +1215,7 @@ internal class AppSession(
         presses.onPage(clock.elapsed(), foundSince)
         val from = when (exit) {
             Exit.HOME_BUTTON -> stay.homeFrom(again = visit.homeAgainFrom, slow = visit.backFrom)
-            Exit.BACK -> maxOf(visit.backFrom, stay.backFrom)
+            Exit.BACK -> if (stay.detection.fromChat) visit.backFrom else maxOf(visit.backFrom, stay.backFrom)
             Exit.PHONE_HOME -> maxOf(visit.backFrom, stay.phoneHomeAgainAt)
         }
         // The page is only lost and found again. Being there without a break ends the rest.
@@ -1349,7 +1356,7 @@ internal class AppSession(
     private fun showHeld(visit: Visit): Boolean {
         val held = visit.held?.takeIf { isHeld(visit) } ?: return false
         visit.areas = held.areas
-        overlays.cover.show(held.areas, CoveredApp(visit.app, held.over.id, held.over.bounds))
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.over.id, held.over.bounds, visit.pageNumber))
         return true
     }
 
@@ -1392,7 +1399,7 @@ internal class AppSession(
         visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, landmarks: Set<String>, then: (Press, Found) -> Unit,
     ) {
         val isHome = target.step == TapStep.ONLY && visit.sections[section]?.detection?.escape == Escape.GO_BACK
-        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target && it.page == visit.page && it.turn == visit.turn }
+        val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target && it.turn == visit.turn && (it.page == visit.page || visit.read?.let { read -> hasStayed(visit, read, section, isSlow = true) } == true) }
         visit.foundHome = null
         if (found != null) {
             visit.pressing = true
@@ -1492,7 +1499,8 @@ internal class AppSession(
                 // Another read has already been asked for, and what is missing can stay missing.
                 read.hasGaps && (proof == Proof.SURE || !read.complete) -> Unit
                 read.hasGaps && read.detections.any { it.section == section } -> {
-                    val first = visit.sections[section]?.firstFreshFind(after = lastPageStart(visit))
+                    val stayed = proof != Proof.SURE && hasStayed(visit, read, section, isSlow = clock.elapsed() - read.startedAt > NORMAL_READ_MILLIS)
+                    val first = visit.sections[section]?.firstFreshFind(after = if (stayed) visit.settledAt else lastPageStart(visit))
                     visit.confirming = true
                     // Not at once, because Android may not be able to read afresh again so soon.
                     requestRead(visit, maxOf((first ?: 0L) + GAPS_CONFIRM_AFTER_MILLIS, clock.elapsed() + READ_EVERY_MILLIS), atOnce = first != null)
@@ -1543,7 +1551,7 @@ internal class AppSession(
             Proof.ONE_READ -> if (!read.complete) return false
             // Gaps can be there every time, so it is believed when they don't change what is found.
             Proof.SURE_DESPITE_GAPS -> {
-                val first = visit.sections[section]?.firstFreshFind(after = lastPageStart(visit)) ?: return false
+                val first = visit.sections[section]?.firstFreshFind(after = if (stayed) visit.settledAt else lastPageStart(visit)) ?: return false
                 if (!read.complete || !read.fresh || read.startedAt - first < GAPS_CONFIRM_AFTER_MILLIS) return false
             }
         }
@@ -1553,7 +1561,7 @@ internal class AppSession(
         if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
         if (isSlow) {
-            return visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, lastPageStart(visit)) >= SURELY_STAYED_MILLIS }
+            return stayed || visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, lastPageStart(visit)) >= SURELY_STAYED_MILLIS }
         }
         val before = visit.readBefore ?: return false
         return (before.page == visit.page || stayed) && before.startedAt >= visit.settledAt && read.startedAt - before.endedAt <= CONFIRM_WITHIN_MILLIS &&
@@ -1570,9 +1578,10 @@ internal class AppSession(
      */
     private fun hasStayed(visit: Visit, read: Read, section: Section, isSlow: Boolean): Boolean {
         val since = maxOf(visit.sections[section]?.foundSince ?: return false, visit.settledAt)
-        val isConstant = visit.openings.size == CONSTANT_OPENINGS &&
-            clock.elapsed() - visit.openings.first() <= if (isSlow) 2 * SURELY_STAYED_MILLIS else 2 * STAYED_MILLIS
-        return isConstant && read.startedAt - since >= if (isSlow) SURELY_STAYED_MILLIS else STAYED_MILLIS
+        if (visit.openings.size < CONSTANT_OPENINGS) return false
+        val lasted = clock.elapsed() - visit.openings.first()
+        val often = !isSlow && lasted <= 2 * STAYED_MILLIS
+        return lasted <= 2 * SURELY_STAYED_MILLIS && read.startedAt - since >= if (often) STAYED_MILLIS else SURELY_STAYED_MILLIS
     }
 
     /** What was read before this may have been another page. */

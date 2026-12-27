@@ -40,8 +40,14 @@ sealed interface Action {
     data object None : Action
     /** A page is never covered. [home] is the app's own Home button, when it is on screen. [region] is where the page is. */
     data class Leave(val section: Section, val home: TapTarget? = null, val region: Bounds? = null) : Action
-    /** [fallback] is what to cover if pressing [target] doesn't leave the section, together with [behindBar]. */
-    data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds? = null, val behindBar: BehindBar? = null) : Action
+    /**
+     * [fallback] is what to cover if pressing [target] doesn't leave the section, together with [behindBar]. With something
+     * floating over the page it is the largest area beside that, and [others] are the rest.
+     */
+    data class Tap(
+        val section: Section, val target: TapTarget, val fallback: Bounds? = null, val behindBar: BehindBar? = null,
+        val others: List<Bounds> = emptyList(),
+    ) : Action
     data class Cover(val areas: List<CoverArea>) : Action
 }
 

@@ -128,7 +128,8 @@
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
             "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
             "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
-            "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
+            "the closed search box is a Button, but an EditText in explore_action_bar in all 4 captures of 410. On every search page the field is an EditText in action_bar_container, with action_bar_button_back",
+            "search page: row_search_user_container and row_search_keyword_title in its lists, tabbed_pager around its results, none of them on Explore. No capture shows it together with explore_action_bar, so that is an assumption for the moment it opens",
             "a floating bar: screenlimit 459.1 and slowth 459.0 have the list run to the bottom of the screen, tab_bar over its end and the buttons 63 to 84 pixels from the sides. In all other captures the list ends at tab_bar or the buttons fill it",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
@@ -142,7 +143,8 @@
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager", "row_search_user_container", "row_search_keyword_title"] },
+                { "className": "android.widget.EditText", "outside": {"ids": ["explore_action_bar", "explore_action_bar_container"]} }
               ],
               "region": {
                 "of": { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -161,7 +163,7 @@
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager"] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager", "row_search_user_container", "row_search_keyword_title"] },
                 { "className": "android.widget.EditText" }
               ],
               "region": {
@@ -433,8 +435,8 @@
           "rules": [
             {
               "escape": "COVER",
-              "all": [{ "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} }],
-              "region": { "of": { "labels": ["Shorts"], "minTop": 0.75, "maxWidth": 0.35, "maxHeight": 0.15, "inside": {"ids": ["pivot_bar"]} } }
+              "all": [{ "labels": ["Shorts"], "minTop": 0.5, "maxWidth": 0.35, "maxHeight": 0.3, "inside": {"ids": ["pivot_bar"]} }],
+              "region": { "of": { "labels": ["Shorts"], "minTop": 0.5, "maxWidth": 0.35, "maxHeight": 0.3, "inside": {"ids": ["pivot_bar"]} } }
             }
           ]
         },
@@ -448,6 +450,8 @@
             "pivot_bar, youtube_logo, toolbar_container, results: seen on 19.17.42, where Home showed an update notice and no videos; Scroll-Sloth capture of 21.41.525",
             "first item of pivot_bar selected on Home: seen on 19.17.42; Unscroll capture from October 2026",
             "the Shorts shelf and playing videos are inside results: tolerance captures of 21.44",
+            "home_tabs_bar over the top of results, which goes on under it and pivot_bar; the logo and tabs shown while pivot_bar is away: Break captures, home and home_with_miniplayer",
+            "floaty_bar_controls_view, the small player as far as it can be seen, which can be moved to the top as well: ZeroOS captures",
             "scrolled down, youtube_logo and pivot_bar are gone and only results is left, as on search and channels, so nothing is covered then: the same",
             "watch_player, modern_miniplayer_close, floaty_close_button: resource names inside the installed YouTube 19.17.42"
           ],
@@ -457,7 +461,7 @@
               "all": [
                 { "selected": true, "index": 0, "minWidth": 0.1, "parent": {"minWidth": 0.9, "parent": {"ids": ["pivot_bar"]}} },
                 { "ids": ["youtube_logo"] },
-                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
               ],
               "unless": [
                 { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
@@ -475,10 +479,40 @@
                 ] }
               ],
               "region": {
-                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
                 "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
                 "above": [{"ids": ["pivot_bar"]}],
-                "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
+              }
+            },
+            {
+              "escape": "COVER",
+              "all": [
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"index": 0},
+                  {"index": 1, "parent": {"has": [{"ids": ["image"], "index": 0}]}},
+                  {"labels": ["Home"]}
+                ] },
+                { "ids": ["youtube_logo"] },
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] }
+              ],
+              "region": {
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
+                "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}],
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
+                "wayOut": [{"ids": ["pivot_bar"]}]
               }
             }
           ]
@@ -497,7 +531,7 @@
               "all": [
                 { "selected": true, "index": 0, "minWidth": 0.1, "parent": {"minWidth": 0.9, "parent": {"ids": ["pivot_bar"]}} },
                 { "ids": ["youtube_logo"] },
-                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
               ],
               "unless": [
                 { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
@@ -515,10 +549,41 @@
                 ] }
               ],
               "region": {
-                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
                 "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
                 "above": [{"ids": ["pivot_bar"]}],
-                "aboveIfShown": [{"ids": ["watch_player", "modern_miniplayer_close", "floaty_close_button"]}]
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}]
+              },
+              "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
+            },
+            {
+              "escape": "TAP",
+              "all": [
+                { "ids": ["tabs_bar_text_tab_view"], "selected": true, "any": [
+                  {"index": 0},
+                  {"index": 1, "parent": {"has": [{"ids": ["image"], "index": 0}]}},
+                  {"labels": ["Home"]}
+                ] },
+                { "ids": ["youtube_logo"] },
+                { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 }
+              ],
+              "unless": [
+                { "ids": ["watch_player"], "minWidth": 0.8, "any": [{"minHeight": 0.5}, {"maxBottom": 0.75}] },
+                {
+                  "ids": ["reel_recycler", "reel_player_page_container", "reel_watch_player", "reel_watch_fragment_root"],
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                { "ids": ["search_query", "search_edit_text", "mysubs_filter_bar"] }
+              ],
+              "region": {
+                "of": { "ids": ["results"], "minWidth": 0.8, "minHeight": 0.25 },
+                "below": [{"ids": ["toolbar_container"]}],
+                "belowIfShown": [{"ids": ["tabs_bar_view", "tabs_bar", "home_tabs_bar"]}],
+                "aboveIfShown": [{"ids": ["pivot_bar"]}],
+                "around": [{"ids": ["watch_player", "floaty_bar_controls_view", "modern_miniplayer_close", "floaty_close_button"]}],
+                "wayOut": [{"ids": ["pivot_bar"]}]
               },
               "tap": { "labels": ["Subs", "Subscriptions"], "any": [{"ids": ["tabs_bar_text_tab_view"]}, {"inside": {"ids": ["pivot_bar"]}}] }
             }
@@ -537,15 +602,41 @@
             "view_pager_layout_wrapper: slowth docs/view-ids.md, seen on 48.2.4",
             "the row of tabs at the top is away for a moment on two of 30 captures with Home selected. The bar below then still leads out",
             "a video sent in a chat: no TabHost, and at the top Back, a button with the picture and name of who sent it, and a third button. SingleD capture of 47.7.3. A video from a profile, likes or search has a search bar there instead: taktik-bot, 46.93 and 47.03",
+            "a photo post has the same frame and names as a video, but player_view holds a pager of ImageViews instead of the player's View or TextureView: taktik-bot, tt4703_fr_caption_photo_post_link, 47.0.3. No capture shows one opened in a chat",
+            "the Friends page has one tab in the row at the top, Home always has two or more: all 39 captures with a row, 43.14 to 47.7.3",
             "a notice over the row of tabs lies outside the TabHost: taktik-bot, 43.14 and 47.03",
             "on a wide screen the bar below floats and takes 0.73 of the width: amara capture of 47.0.3",
             "a story among the videos has neither name on 43.14, only the scrolling ViewPager that every video is in: the same dumps, 43.14 to 47.03. Profiles have such a pager too, so Home has to be selected"
+          ],
+          "fromChat": [
+            {
+              "className": "android.widget.LinearLayout",
+              "clickable": true,
+              "index": 1,
+              "maxBottom": 0.35,
+              "parent": {
+                "className": "android.view.ViewGroup",
+                "minWidth": 0.9,
+                "minChildren": 3,
+                "has": [{"className": "android.widget.ImageView", "clickable": true, "index": 0, "maxLeft": 0.02}]
+              },
+              "has": [
+                {"className": "android.widget.ImageView", "index": 0},
+                {"className": "android.widget.TextView", "parent": {"className": "android.widget.LinearLayout", "index": 1}}
+              ]
+            }
           ],
           "rules": [
             {
               "escape": "GO_BACK",
               "all": [
                 { "ids": ["view_pager_layout_wrapper", "view_rootview"], "minWidth": 0.8, "minHeight": 0.5 },
+                {
+                  "classNames": ["android.view.View", "android.view.TextureView"],
+                  "minWidth": 0.3,
+                  "minHeight": 0.1,
+                  "parent": {"ids": ["player_view"], "minWidth": 0.8, "minHeight": 0.5}
+                },
                 {
                   "className": "android.widget.LinearLayout",
                   "clickable": true,
@@ -565,7 +656,8 @@
               ],
               "unless": [
                 {"classNames": ["android.widget.TabHost", "android.widget.EditText"]},
-                {"ids": ["tv_bar_search", "tv_search_sug_word", "vp_story_immersive_feed", "vp_story_collection"]}
+                {"ids": ["tv_bar_search", "tv_search_sug_word", "vp_story_immersive_feed", "vp_story_collection"]},
+                {"className": "android.widget.ImageView", "minHeight": 0.1, "inside": {"ids": ["player_view"]}}
               ]
             },
             {
@@ -586,7 +678,10 @@
                   "parent": {"className": "android.widget.LinearLayout", "minChildren": 5, "any": [{"minWidth": 0.9}, {"minWidth": 0.5, "has": [{"selected": true, "clickable": true}]}], "maxHeight": 0.25, "minTop": 0.75}
                 }
               ],
-              "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
+              "unless": [
+                {"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}},
+                {"className": "android.widget.LinearLayout", "minChildren": 1, "maxChildren": 1, "parent": {"className": "android.widget.HorizontalScrollView", "minWidth": 0.3, "maxBottom": 0.35, "inside": {"className": "android.widget.TabHost"}}}
+              ],
               "region": {
                 "of": {
                   "any": [{"ids": ["view_pager_layout_wrapper", "view_rootview"]}, {"className": "androidx.viewpager.widget.ViewPager", "scrollable": true}],
@@ -643,7 +738,10 @@
                   }
                 }
               ],
-              "unless": [{"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}}],
+              "unless": [
+                {"className": "android.widget.EditText", "outside": {"ids": ["player_view"]}},
+                {"className": "android.widget.LinearLayout", "minChildren": 1, "maxChildren": 1, "parent": {"className": "android.widget.HorizontalScrollView", "minWidth": 0.3, "maxBottom": 0.35, "inside": {"className": "android.widget.TabHost"}}}
+              ],
               "region": {
                 "of": {
                   "ids": ["view_pager_layout_wrapper", "view_rootview"],
@@ -1092,7 +1190,8 @@
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
             "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
             "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
-            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions"
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions",
+            "no capture of 583 says which tab is selected. If none is, the place to write a post with the stories row under it tells Home from the other pages, as long as the list is at its top: Scroll-Sloth capture of 583, SingleD capture of 587"
           ],
           "rules": [
             {
@@ -1256,6 +1355,123 @@
                   "minHeight": 0.5
                 },
                 "belowIfShown": [{"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25, "outside": {"ids": ["list"]}}],
+                "spares": {
+                  "section": "facebook_stories",
+                  "row": {
+                    "parent": {
+                      "ids": ["list"],
+                      "has": [
+                        {
+                          "parent": {"ids": ["list"]},
+                          "index": 1,
+                          "maxHeight": 0.2,
+                          "has": [
+                            {"className": "android.widget.Button", "minWidth": 0.5},
+                            {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                          ]
+                        }
+                      ]
+                    },
+                    "index": 2,
+                    "minHeight": 0.1,
+                    "maxHeight": 0.65,
+                    "has": [
+                      {
+                        "className": "androidx.recyclerview.widget.RecyclerView",
+                        "scrollable": true,
+                        "minWidth": 0.9,
+                        "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                {
+                  "parent": {
+                    "ids": ["list"],
+                    "has": [
+                      {
+                        "parent": {"ids": ["list"]},
+                        "index": 1,
+                        "maxHeight": 0.2,
+                        "has": [
+                          {"className": "android.widget.Button", "minWidth": 0.5},
+                          {"className": "android.widget.Button", "maxLeft": 0.05, "maxWidth": 0.2}
+                        ]
+                      }
+                    ]
+                  },
+                  "index": 2,
+                  "minHeight": 0.1,
+                  "maxHeight": 0.65,
+                  "has": [
+                    {
+                      "className": "androidx.recyclerview.widget.RecyclerView",
+                      "scrollable": true,
+                      "minWidth": 0.9,
+                      "outside": {"minChildren": 2, "inside": {"ids": ["list"]}}
+                    }
+                  ]
+                }
+              ],
+              "unless": [
+                {"className": "android.widget.EditText"},
+                {
+                  "selected": true,
+                  "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                  "minWidth": 0.1,
+                  "maxWidth": 0.35,
+                  "minHeight": 0.03,
+                  "maxHeight": 0.15,
+                  "outside": {"ids": ["list"]},
+                  "any": [{"maxBottom": 0.35}, {"minTop": 0.75}]
+                }
+              ],
+              "region": {
+                "of": {
+                  "ids": ["list"],
+                  "className": "androidx.recyclerview.widget.RecyclerView",
+                  "scrollable": true,
+                  "minWidth": 0.8,
+                  "minHeight": 0.5
+                },
+                "belowIfShown": [
+                  {"className": "android.widget.FrameLayout", "minWidth": 0.9, "maxBottom": 0.25, "outside": {"ids": ["list"]}},
+                  {
+                    "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                    "maxLeft": 0.02,
+                    "minWidth": 0.1,
+                    "maxWidth": 0.3,
+                    "minHeight": 0.03,
+                    "maxHeight": 0.15,
+                    "maxBottom": 0.35,
+                    "outside": {"ids": ["list"]}
+                  }
+                ],
+                "aboveIfShown": [
+                  {
+                    "classNames": ["android.view.View", "android.app.ActionBar$Tab"],
+                    "maxLeft": 0.02,
+                    "minWidth": 0.1,
+                    "maxWidth": 0.3,
+                    "minHeight": 0.03,
+                    "maxHeight": 0.15,
+                    "minTop": 0.75,
+                    "outside": {"ids": ["list"]}
+                  }
+                ],
                 "spares": {
                   "section": "facebook_stories",
                   "row": {

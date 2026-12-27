@@ -321,7 +321,7 @@ class RealPagesTest {
                 addPage("$app for you ${names.size}", screen(app, host(video, row(names, names.lastIndex), search, home)), TIKTOK_FEED, TIKTOK_SUGGESTED)
                 addPage("$app following ${names.size}", screen(app, host(video, row(names, names.lastIndex - 1), search, home)), TIKTOK_FEED)
             }
-            addPage("$app friends", screen(app, host(video, row(listOf("Friends"), 0), search, home)), TIKTOK_FEED)
+            addPage("$app friends", screen(app, host(video, row(listOf("Friends"), 0), search, home)))
             addPage("$app second tab", screen(app, host(video, row(listOf("Following", "For You"), 1),
                 tabs.copy(children = tabs.children.mapIndexed { i, tab -> tab.copy(selected = i == 1) }))), TIKTOK_FEED)
             val live = "com.ss.android.ugc.aweme.live.LivePlayActivity"

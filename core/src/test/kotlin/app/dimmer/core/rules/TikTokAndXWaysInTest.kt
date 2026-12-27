@@ -22,8 +22,14 @@ class TikTokAndXWaysInTest {
             type = LINEAR, clickable = true),
         node("mjh", Bounds(934, 100, 1071, 237), type = image, clickable = true), type = GROUP)
 
-    private val player = node("viewpager_container", row(0, 2270),
-        node("view_pager_layout_wrapper", row(0, 2135), node("view_rootview", row(0, 2135), node("player_view", row(91, 2135)))), type = LINEAR)
+    private fun post(vararg shown: ScreenNode) = node("viewpager_container", row(0, 2270),
+        node("view_pager_layout_wrapper", row(0, 2135), node("view_rootview", row(0, 2135), *shown)), type = LINEAR)
+    private fun playerView(vararg shown: ScreenNode, at: Bounds = row(91, 2135)) = node("player_view", at, *shown)
+    private val player = post(playerView(node("wpc", row(91, 2011), type = VIEW)))
+
+    // taktik-bot, tt4703_fr_caption_photo_post_link, 47.0.3: the same frame with the same names, but pictures to leaf through.
+    private val photos = node("r9r", row(91, 2135), node("r__", row(91, 2135), node("r9w", row(91, 2135),
+        node("r9r", row(91, 2135), node("wu8", row(91, 2135), type = image)), type = GROUP), type = "X.05nV", scrollable = true), type = GROUP)
 
     private val searchBar = node(null, row(132, 268), node(null, Bounds(0, 134, 147, 268), type = image, clickable = true),
         node(null, Bounds(150, 150, 740, 250), node(null, Bounds(160, 160, 220, 240), type = image), node("tv_search_sug_word", Bounds(241, 175, 728, 225), type = text), type = LINEAR, clickable = true),
@@ -35,7 +41,26 @@ class TikTokAndXWaysInTest {
             assertEquals(Section.TIKTOK_FEED, found.section)
             assertEquals(Escape.GO_BACK, found.escape)
             assertEquals("the phone's Back leads to the chat", null, found.tap)
+            assertEquals(true, found.fromChat)
         }
+    }
+
+    @Test fun `a video sent in a chat is known by its picture, whatever its shape`() {
+        for (surface in listOf(VIEW, "android.view.TextureView")) for (at in listOf(row(91, 2011), row(800, 1407)))
+            assertEquals("$surface $at", Escape.GO_BACK, screen(TIKTOK, post(playerView(node(null, at, type = surface))), chatHeader()).detect().single().escape)
+    }
+
+    @Test fun `a photo sent in a chat stays open`() {
+        val video = node(null, row(91, 2011), type = VIEW)
+        val pages = mapOf(
+            "photo post" to post(playerView(photos)),
+            "photo post with the player's surface behind it" to post(playerView(video, photos)),
+            "photo post with a video on the page below" to node(null, PHONE, post(playerView(photos)), playerView(node(null, row(2226, 4146), type = VIEW), at = row(2226, 4270))),
+            "nothing loaded yet" to post(playerView()),
+            "no player at all" to post(),
+            "one picture without a player" to post(node(null, row(91, 2135), type = image)),
+        )
+        for ((name, page) in pages) assertNothing(name, screen(TIKTOK, page, chatHeader()))
     }
 
     @Test fun `the chat itself, and videos from a profile or search, are left alone`() {
@@ -57,7 +82,9 @@ class TikTokAndXWaysInTest {
             node(null, Bounds(211, 316, 608, 400), type = BUTTON, clickable = true), type = GROUP))
         val feed = node("view_pager_layout_wrapper", row(0, 2208))
         val page = screen(TIKTOK, node("onj", PHONE, feed, bar(0, 1080, 2208, 2337), type = "android.widget.TabHost"), notice)
-        assertEquals(row(432, 2208), page.detect().single { it.section == Section.TIKTOK_FEED }.region)
+        val found = page.detect().single { it.section == Section.TIKTOK_FEED }
+        assertEquals(row(432, 2208), found.region)
+        assertEquals("the feed is no page from a chat", false, found.fromChat)
     }
 
     // amara, tps-home-controls, 47.0.3 on a screen of 800 by 1216: the bar floats.

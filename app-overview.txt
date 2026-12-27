@@ -47,9 +47,10 @@ Lines marked [idea] are suggestions that haven't been agreed yet.
    - Completely turn off a part of an app, like Reels or Shorts
    - The rest of the app works normally
    - A blocked page can't be opened: its button does nothing. Reached
-     another way, Dimmer goes straight back to the app's home
-   - A blocked feed is empty, stories row included, in the app's own
-     background colour. No message on screen
+     another way, Dimmer goes straight back to the app's home, or to the
+     chat it was sent in
+   - A blocked feed is empty, in the app's own background colour. The
+     stories row stays, unless Stories is blocked too. No message on screen
    - You can unblock it in the settings whenever you want
 
 3. Mindful wait

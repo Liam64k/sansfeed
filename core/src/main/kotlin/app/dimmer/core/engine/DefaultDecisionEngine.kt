@@ -5,6 +5,7 @@ import app.dimmer.core.model.GreyscaleMode
 import app.dimmer.core.model.SectionKind
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.without
 
 /** First pages to go back from, then pages to cover, then a suggested feed to leave for the one with people you follow. */
 class DefaultDecisionEngine : DecisionEngine {
@@ -42,12 +43,14 @@ class DefaultDecisionEngine : DecisionEngine {
         val tap = found.tap
         return when {
             found.escape == Escape.GO_BACK -> Action.Leave(found.section, found.tap, found.region)
-            tap != null -> Action.Tap(found.section, tap, found.region, found.behindBar)
+            tap != null -> found.region?.without(found.around).orEmpty().let { areas ->
+                Action.Tap(found.section, tap, areas.firstOrNull(), found.behindBar, areas.drop(1))
+            }
             else -> covers(listOf(found)).takeIf { it.isNotEmpty() }?.let(Action::Cover)
         }
     }
 
-    private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.mapNotNull { detection ->
-        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar) }
+    private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.flatMap { detection ->
+        detection.region?.without(detection.around).orEmpty().map { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar) }
     }
 }

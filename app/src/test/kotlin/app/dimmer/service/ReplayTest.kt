@@ -5,6 +5,7 @@ import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.ScreenSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -262,7 +263,7 @@ class ReplayTest {
         }.toTypedArray()),
         *page,
     )
-    private val chat = arrayOf(
+    private val snapchatChat = arrayOf(
         row("chat_message_list", 200, 2100, type = RECYCLER, scrollable = true),
         row("chat_input_text_field", 2114, 2272, type = "android.widget.EditText"),
     )
@@ -270,11 +271,31 @@ class ReplayTest {
 
     @Test fun `Snapchat, a Spotlight in a chat goes back to the chat, a snap stays`() {
         val walk = Walk(blocked(Section.SNAPCHAT_SPOTLIGHT, Section.SNAPCHAT_STORIES), SocialApp.SNAPCHAT, "com.snapchat.android", snapchat(row("camera_page", 0, 2138)))
-        walk.open(snapchat(*chat)).assertStays("chat")
-        walk.open(snapchat(*chat, spotlight.children.single()))
+        walk.open(snapchat(*snapchatChat)).assertStays("chat")
+        walk.open(snapchat(*snapchatChat, spotlight.children.single()))
         assertEquals(listOf("back"), walk.h.phone.log)
         assertEquals("the Home button isn't pressed", emptyList<Any>(), walk.pressed)
-        walk.open(snapchat(*chat, row("opera_viewer", 0, 2400, row("base_image_layer_container", 0, 2400)))).assertStays("a friend's snap")
+        walk.open(snapchat(*snapchatChat, row("opera_viewer", 0, 2400, row("base_image_layer_container", 0, 2400)))).assertStays("a friend's snap")
+    }
+
+    @Test fun `the cover is told which page is open, whatever scrolls through it`() {
+        val posts = row("list", 91, 2138, row("row_feed_photo_imageview", 300, 1900, box("row_feed_button_like", 30, 1910, 100, 1980, selected = true)), type = RECYCLER, scrollable = true)
+        val scrolled = instagram(pager(row("sticky_header_list", 91, 2138, posts), row("main_feed_action_bar", 91, 245)), tab = "feed_tab")
+        val walk = Walk(blocked(Section.INSTAGRAM_REELS_BUTTON), SocialApp.INSTAGRAM, INSTAGRAM, feed)
+        walk.h.cover.pages.clear()
+        walk.open(scrolled).open(inbox).open(explore).open(feed)
+        val pages = walk.h.cover.pages
+        assertEquals("$pages", 4, pages.size)
+        assertEquals(pages.first(), pages.last())
+        assertEquals("$pages", 3, pages.toSet().size)
+        assertTrue(0 !in pages)
+    }
+
+    @Test fun `Snapchat's camera and chats are two pages, and going back is the first again`() {
+        val camera = snapchat(row("camera_page", 0, 2138)); val chats = snapchat(*snapchatChat)
+        val numbers = listOf(camera, chats, camera).map { ScreenSnapshot("com.snapchat.android", window = SCREEN, root = it).pageNumber() }
+        assertEquals(numbers.first(), numbers.last())
+        assertEquals(2, numbers.toSet().size)
     }
 
     @Test fun `Snapchat, the Spotlight tab leads to the chats by the app's own button`() {
