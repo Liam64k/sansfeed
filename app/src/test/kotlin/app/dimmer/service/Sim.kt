@@ -88,7 +88,7 @@ internal class Sim(
     var races = 0; var lates = 0
     val trace = mutableListOf<String>()
     fun say(what: String) { trace += "%7d %s".format(now, what) }
-    private fun fail(rule: String, what: String) { broken += Broken(rule, now, what); say("!!! $rule: $what") }
+    fun fail(rule: String, what: String) { broken += Broken(rule, now, what); say("!!! $rule: $what") }
 
     val scheduler = TestCoroutineScheduler()
     val now get() = scheduler.currentTime
@@ -167,12 +167,20 @@ internal class Sim(
         private val copy = mutableMapOf<String, El>()
 
         fun forget() = copy.clear()
+        private var ignoredAt = -1_000_000L
+        /** Nothing is still on its way. */
+        var whole = false
+            private set
+        val content get() = model.content(shownKind, ::blockedNow)
+        fun tabKey(kind: Kind) = model.tabKeys(variant)[model.tabs.indexOf(kind)]
+        /** It did what Dimmer pressed, so there was no reason to close it. */
+        val obeys get() = !homeIsDead && now - ignoredAt > 30_000
 
         fun reset() { tab = model.start; stack.clear() }
 
         fun input(by: String, stage: Boolean = true, effect: () -> Unit) {
             val r = react()
-            if (r.ignored) return say("${model.name} ignores it")
+            if (r.ignored) { ignoredAt = now; return say("${model.name} ignores it") }
             val start = maxOf(now, stalledUntil)
             fun run(then: Long) {
                 val old = top
@@ -188,6 +196,7 @@ internal class Sim(
 
         fun show(how: Drawing = Drawing(), mine: Int = ++drawing) {
             val kind = top
+            if (kind != shownKind) reportsAfterPage.forEach { wait -> after(wait) { if (front == this) reportWindow() } }
             val under = stack.getOrNull(stack.size - 2) ?: tab
             val page = model.page(kind, under, tab, variant).filterNotNull()
             if (kind in model.ownWindow || shownKind in model.ownWindow && kind != shownKind) { windowId = nextWindow++; windowsChanged() }
@@ -198,7 +207,8 @@ internal class Sim(
                 wait += how.oldPageStays
             }
             val late = if (how.lateFor > 0) how.late(page.flatMap { it.all() }.filter { it.id != null }.map { it.key }.distinct()) else emptySet()
-            fun full() = set(page, kind, how.stale, how.windowEvent)
+            fun full() { set(page, kind, how.stale, how.windowEvent); whole = true }
+            whole = false
             if (late.isEmpty()) { if (wait == 0L) full() else after(wait) { if (mine == drawing) full() }; return }
             fun partly() { say("${model.name} still lacks $late"); set(page.mapNotNull { it.edit { e -> e.takeUnless { e.key in late } } }, kind, how.stale, how.windowEvent) }
             if (wait == 0L) partly() else after(wait) { if (mine == drawing) partly() }
@@ -223,10 +233,13 @@ internal class Sim(
             fun y(v: Int) = window.top + v * window.height / SCREEN.height
             root = El("root", SCREEN, *plain.toTypedArray(), id = null).edit { it.copy(it.kids, Bounds(x(it.bounds.left), y(it.bounds.top), x(it.bounds.right), y(it.bounds.bottom))) }!!
             live = root.all().associateBy { it.key }
+            born = live.keys.associateWith { born[it] ?: version }
             perNode = 1.0 / live.size
             version++
         }
         private var perNode = 0.02
+        /** In which [version] each element came. */
+        private var born = emptyMap<String, Int>()
 
         fun report(windowEvent: Boolean = false) {
             if (!isOpen || !screenOn) return
@@ -313,16 +326,21 @@ internal class Sim(
                     stack.isNotEmpty() -> stack.removeLast()
                     tab != model.start && model == Model.SNAPCHAT -> tab = model.start
                     tab != model.home && model != Model.SNAPCHAT -> tab = model.home
-                    else -> { val closed = "$before"; reset(); goHome(); say("${model.name} closed by $by"); if (by == "Dimmer") closedBy(closed) }
+                    else -> { val closed = "$before"; reset(); goHome(); say("${model.name} closed by $by"); if (by == "Dimmer") { closedBy(closed); if (obeys) fail("LEFT THE APP", "$model by Back from $closed") } }
                 }
             }
         }
         private fun closedBy(from: String) { if (!homeIsDead && homeSince.let { it != null && now - it > 1_500 }) fail("CLOSED THE APP", "$model by Back from $from although Home was there") }
 
-        fun leaves(kind: Kind) = model.sections[kind]?.let { it in LEFT && blockedNow(it) } == true
+        /** A video opened in a chat. */
+        val isSentVideo get() = top == Kind.SHARED && stack.getOrNull(stack.size - 2) == Kind.CHAT && model.sent != null
+
+        fun leaves(kind: Kind) = model.sections[kind]?.let { it in LEFT && blockedNow(it) } == true || kind == Kind.SHARED && isSentVideo && blockedNow(model.sent!!)
 
         /** [app] is what Android knows, and asking for more takes time. */
         inner class Node(private var el: El) : UiNode {
+            /** An element that was away is another one, although it looks the same. */
+            private val since = born[el.key]
             override val resourceName get() = el.id?.let { "$packageName:id/$it" }
             override val className get() = el.cls
             override val label get() = el.label
@@ -336,7 +354,7 @@ internal class Sim(
             val key get() = el.key
             override fun child(index: Int): UiNode? = ask(el.kids[index].key)
             override fun refresh(): Boolean { answer(); return look() }
-            fun look() = live[el.key]?.also { el = it; copy[el.key] = it } != null
+            fun look() = live[el.key]?.takeIf { born[el.key] == since }?.also { el = it; copy[el.key] = it } != null
         }
         private fun answer() {
             if (!onReader()) return
@@ -389,6 +407,15 @@ internal class Sim(
         if (front == null) add(app(other ?: LAUNCHER, display, 10, focus, id = if (other == null) 51 else 50))
     }.map { if (it.kind == WindowKind.APP && it.id >= 100 && it.id !in named) it.copy(packageName = null, unnamed = true) else it }
 
+    /** When an app that opens a page reports a new window, though there is none. */
+    var reportsAfterPage = emptyList<Long>()
+    /** The same all the time, or null. */
+    var reportsEvery: (() -> Long)? = null
+    private fun reportWindow() { if (front?.isOpen == true && screenOn) session.onWindows(fresh = true) }
+    private fun keepReporting() {
+        after(reportsEvery?.invoke() ?: 1_000) { if (reportsEvery != null) reportWindow(); keepReporting() }
+    }
+
     fun windowsChanged() {
         frontSince = now
         val wait = eventDelay()
@@ -432,6 +459,10 @@ internal class Sim(
 
     private var level = Listening.NOTHING
     val reads = mutableListOf<Long>()
+    /** When each read began that is over. */
+    val finished = ArrayDeque<Long>()
+    /** Reads that don't all take the same time, or null. */
+    var nextRead: (() -> Long)? = null
     val presses = mutableListOf<Long>()
     var backs = 0; var homes = 0; var taps = 0; var scrolls = 0
     /** Also tells what every read found. */
@@ -457,11 +488,12 @@ internal class Sim(
         }
         override fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading? {
             reads += now
+            nextRead?.let { readMillis = it() }
             val app = apps.firstOrNull { it.windowId == window.id }
             val from = now
             return SnapshotReader({ clock.elapsed() }).readWindow(
                 fresh, { top(window, it) }, window.packageName, null, window.bounds, app?.let { it.model.classOf(it.shownKind) }, keepGoing,
-            ).also { if (verbose) say("   read from $from ${if (fresh) "fresh" else "copy"} ${it?.let { r -> "complete=${r.snapshot.complete} gaps=${r.hasGaps} ${rules.detect(r.snapshot).map { d -> d.section }}" }}") }?.also { kept = window.id to it.kept.filterIsInstance<App.Node>() }
+            ).also { if (verbose) say("   read from $from ${if (fresh) "fresh" else "copy"} ${it?.let { r -> "complete=${r.snapshot.complete} gaps=${r.hasGaps} ${rules.detect(r.snapshot).map { d -> d.section }}" }}") }.also { finished += from; if (finished.size > 40) finished.removeFirst() }?.also { kept = window.id to it.kept.filterIsInstance<App.Node>() }
         }
         override fun forgetScreen(packageName: String) { kept = null }
         override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
@@ -504,6 +536,7 @@ internal class Sim(
             if (split) fail("PRESSED ELSEWHERE", "Home closes a split screen")
             if (!app.leaves(app.top)) app.harm(app.Pressed(), "the phone's Home")
             if (!app.homeIsDead && homeSince.let { it != null && now - it > 1_500 }) fail("CLOSED THE APP", "${app.model} by Home from ${app.top} although its Home button was there for ${now - homeSince!!} ms")
+            if (app.obeys) fail("LEFT THE APP", "${app.model} by the phone's Home from ${app.top}")
             goHome()
             return true
         }
@@ -546,7 +579,7 @@ internal class Sim(
     }
     val session: AppSession = AppSession(graph, Overlays(cover), phone, clock, ScreenCaptureSink.None, newScope(), newScope(), reader)
 
-    fun start() = apply { known = liveWindows(); session.start(); video(); pass(0) }
+    fun start() = apply { known = liveWindows(); session.start(); video(); keepReporting(); pass(0) }
     fun stop() { session.stop(); scheduler.runCurrent(); reader.stop() }
 
     private fun video() {
@@ -586,7 +619,10 @@ internal class Sim(
     fun openPage(kind: Kind): Boolean {
         val app = front ?: return false
         val b = boundsOf(app)
-        if (!screenOn || shade || dialog || keyboard || app.shownKind != app.top || !touch(b.left + b.width / 2, b.top + b.height / 2)) return false
+        if (!screenOn || shade || dialog || keyboard || app.shownKind != app.top) return false
+        // Stories are opened from the row at the top of the feed.
+        val tray = app.model == Model.INSTAGRAM && app.top == Kind.HOME && kind == Kind.STORY
+        if (!touch(b.left + b.width / 2, b.top + if (tray) 450 * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
         val from = app.top
         app.input("user") { if (app.top == from) app.stack += kind }
@@ -619,7 +655,13 @@ internal class Sim(
     val leftFor = mutableMapOf<String, MutableList<Long>>()
     var openLimit = Long.MAX_VALUE; var bareLimit = Long.MAX_VALUE; var wrongLimit = Long.MAX_VALUE; var strayLimit = Long.MAX_VALUE
 
+    /** The app in front, unless something lies over it. */
+    fun inSight() = front.takeIf { screenOn && !shade && !dialog && !keyboard && !split && !landscape }
+    val promises = Promises(this)
+    var note: (String) -> Unit = {}
+
     private fun check() {
+        promises.check()
         val app = front.takeIf { screenOn && !shade && !dialog && !keyboard && !split }
         val truth = app?.truth().orEmpty()
         val page = truth.firstOrNull { it.escape == Escape.GO_BACK && blockedNow(it.section) }
