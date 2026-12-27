@@ -86,6 +86,24 @@ internal class TapSearch(private val now: () -> Long) {
     fun isStill(node: UiNode, target: TapTarget): Boolean =
         node.refresh() && node.visible && node.isLike(target) && target.label.let { it == null || node.says(it) }
 
+    /**
+     * Asks whether pressing [tab] has led away from the page with these [landmarks]: the tab has become the open one,
+     * or a landmark is gone. That shows even if the user is back before the next read.
+     */
+    fun leaving(tab: UiNode, landmarks: List<UiNode>, window: Bounds): () -> Boolean {
+        fun UiNode.isThere() = refresh() && visible && bounds.fillsMostOf(window)
+        val wasOpen = isOpen(tab)
+        val there = landmarks.filter { it.isThere() }
+        return { !wasOpen && isOpen(tab) || there.any { !it.isThere() } }
+    }
+
+    private fun isOpen(tab: UiNode): Boolean {
+        var left = MOST_IN_BUTTON
+        fun UiNode.hasSelected(): Boolean =
+            --left >= 0 && refresh() && visible && (selected || (0 until childCount).any { child(it)?.hasSelected() == true })
+        return tab.hasSelected()
+    }
+
     private fun UiNode.isLike(target: TapTarget) = bounds == target.bounds && clickable && className == target.className &&
         resourceName?.substringAfter(":id/") == target.viewId
 

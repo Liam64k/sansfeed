@@ -466,20 +466,24 @@ internal class Sim(
         override fun forgetScreen(packageName: String) { kept = null }
         override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
             val search = TapSearch { clock.elapsed() }
-            kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target) }
+            kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target, window, landmarks) }
             val root = top(window, fresh = true) ?: return Found.Nothing
             val result = search.find(root, target, landmarks, window.bounds)
             val found = result.node ?: return Found.Nothing
-            return if (result.hasLandmarks) button(found, target) else Found.OtherPage
+            return if (result.hasLandmarks) button(found, target, window, landmarks) else Found.OtherPage
         }
         override fun findList(window: AppWindow, region: Bounds): Found {
             val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
             return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; true }
         }
-        private fun button(node: App.Node, target: TapTarget) = Found.Button {
-            val app = front
-            if (app == null || !TapSearch { clock.elapsed() }.isStill(node, target)) false
-            else { say("Dimmer presses ${node.key}"); taps++; pressed(); app.click(node.key, "Dimmer") }
+        private fun button(node: App.Node, target: TapTarget, window: AppWindow, landmarks: Set<String>): Found.Button {
+            val search = TapSearch { clock.elapsed() }
+            val onPage = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks }
+            return Found.Button(search.leaving(node, onPage, window.bounds)) {
+                val app = front
+                if (app == null || !search.isStill(node, target)) false
+                else { say("Dimmer presses ${node.key}"); taps++; pressed(); app.click(node.key, "Dimmer") }
+            }
         }
         override fun back(): Boolean {
             backs++; pressed()

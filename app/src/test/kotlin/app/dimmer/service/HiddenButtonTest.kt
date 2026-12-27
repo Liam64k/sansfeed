@@ -63,10 +63,10 @@ class HiddenButtonTest {
         for (settings in listOf(hidden(INSTAGRAM_REELS), blocked(INSTAGRAM_REELS))) {
             val h = Harness(settings).openWithButton()
             h.show(REELS_WITH_HOME, REELS_BUTTON); h.play(20_000)
-            assertEquals(listOf(1, 2, 1), listOf(h.phone.homeTaps, h.phone.backs, h.phone.homes))
-            assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+            assertEquals(listOf(2, 2, 1), listOf(h.phone.homeTaps, h.phone.backs, h.phone.homes))
+            assertEquals("The page is empty when Home does nothing", listOf(button + INSTAGRAM_REELS), h.cover.log)
             h.show(REELS_BUTTON); h.play(5_000)
-            assertTrue("${h.cover.log}", h.cover.log.isEmpty())
+            assertEquals(listOf(button + INSTAGRAM_REELS, button), h.cover.log)
         }
     }
 
