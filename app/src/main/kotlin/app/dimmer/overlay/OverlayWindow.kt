@@ -16,7 +16,7 @@ import app.dimmer.core.screen.Bounds
  *
  * [onGone] runs if the system takes the window away before [close] is called.
  */
-internal class OverlayWindow(service: AccessibilityService, private val onGone: () -> Unit) {
+internal class OverlayWindow(service: AccessibilityService, var onGone: () -> Unit) {
     private val windowManager: WindowManager? = attempt("Window manager") { service.getSystemService(WindowManager::class.java) }
     private var opened = false
     private var closed = false
@@ -65,6 +65,10 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
     }
 
     companion object {
+        fun flagsOf(touchable: Boolean): Int =
+            LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                if (touchable) 0 else LayoutParams.FLAG_NOT_TOUCHABLE
+
         /**
          * Takes the touches inside it and nothing else, or none if it isn't [touchable]. Translucent even for a flat colour: another
          * format would make Android replace the surface, which flickers, when a cover becomes invisible.
@@ -74,8 +78,7 @@ internal class OverlayWindow(service: AccessibilityService, private val onGone: 
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.MATCH_PARENT,
                 LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    if (touchable) 0 else LayoutParams.FLAG_NOT_TOUCHABLE,
+                flagsOf(touchable),
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 title = "Dimmer"

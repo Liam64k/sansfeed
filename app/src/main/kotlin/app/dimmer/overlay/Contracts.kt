@@ -9,6 +9,12 @@ interface CoverOverlay {
     /** Replaces what is covered now. Regions are screen pixels. One section may have several areas. */
     fun show(areas: List<CoverArea>, over: CoveredApp)
     fun hide()
+
+    /** A watched app came to the front, and something in it may have to be covered soon. Nothing is seen of this. */
+    fun prepare() = Unit
+
+    /** The app was left. Nothing of Dimmer may stay on screen. */
+    fun leave() = hide()
 }
 
 /**

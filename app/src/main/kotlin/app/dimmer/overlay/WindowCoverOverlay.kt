@@ -41,6 +41,10 @@ class WindowCoverOverlay(
     private var over: CoveredApp? = null
     private var dark = false
     private val media = MediaPause(service)
+    private val spares = SpareWindows(HandlerLater(), open = ::openSpare, close = OverlayWindow::close)
+    /** Taking a picture can wait until new covers are drawn. */
+    private val looking: Later = HandlerLater()
+    private var opensNew = false
     private val picture = ColourPicture(service)
 
     override fun show(areas: List<CoverArea>, over: CoveredApp) {
@@ -48,6 +52,8 @@ class WindowCoverOverlay(
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
         val visible = areas.map { it.copy(region = it.region.within(screen)) }.filterNot { it.region.isEmpty }
+            // Buttons first: a tap that gets through opens what is blocked.
+            .sortedBy { !it.isButton }
         noteChanges(visible, over)
         val before = covers
         val reused = reuse(before.map { it.area }, visible)
@@ -68,7 +74,8 @@ class WindowCoverOverlay(
         coverAroundBar(visible, screen)
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
-        lookAtColours()
+        if (opensNew) looking.run(DRAW_MILLIS, ::lookAtColours) else lookAtColours()
+        opensNew = false
     }
 
     /** Takes no touches: the bar is in the middle of it. */
@@ -89,6 +96,22 @@ class WindowCoverOverlay(
     /** Only for covers that Android really put on screen. */
     private fun matchSound() = if (covers.any { it.isOpen && it.section.playsVideo }) media.start() else media.stop()
 
+    override fun prepare() = spares.prepare()
+
+    override fun leave() = try {
+        hide()
+    } finally {
+        spares.release()
+    }
+
+    /** One pixel that shows nothing and takes no touches. */
+    private fun openSpare(): OverlayWindow? {
+        val screen = OverlayWindow.usableScreen(service) ?: return null
+        val new = OverlayWindow(service, onGone = {})
+        new.onGone = { spares.lost(new) }
+        return new.takeIf { it.open(OverlayWindow.params(touchable = false).apply { place(Bounds(screen.left, screen.top, screen.left + 1, screen.top + 1)) }) }
+    }
+
     override fun hide() {
         val old = covers
         covers = emptyList()
@@ -98,8 +121,10 @@ class WindowCoverOverlay(
         aroundBar = null
         settling.cancel()
         settle()
+        looking.cancel()
         colours.stopLooking()
         media.stop()
+        spares.refill()
     }
 
     /**
@@ -211,6 +236,8 @@ class WindowCoverOverlay(
 
         fun open() = retry.open(
             open = {
+                opensNew = true
+                if (takeSpare()) return@open true
                 val new = OverlayWindow(service, onGone = ::drop)
                 window = new
                 paint()
@@ -218,6 +245,18 @@ class WindowCoverOverlay(
             },
             refused = ::drop,
         )
+
+        private fun takeSpare(): Boolean {
+            val spare = spares.take() ?: return false
+            window = spare
+            paint()
+            spare.update(params)
+            // Closed if Android refused the change.
+            if (!spare.isOpen) return false
+            spare.onGone = ::drop
+            matchSound()
+            return true
+        }
 
         private fun drop() {
             covers = covers - this
@@ -264,6 +303,7 @@ private const val DARK_PRESS = 0x14000000
 
 /** Time for a new window to be drawn. */
 private const val SETTLE_MILLIS = 150L
+private const val DRAW_MILLIS = 150L
 
 internal val CoverArea.isBlank get() = style == CoverStyle.BLANK
 private val CoverArea.isButton get() = section.kind == SectionKind.BUTTON
