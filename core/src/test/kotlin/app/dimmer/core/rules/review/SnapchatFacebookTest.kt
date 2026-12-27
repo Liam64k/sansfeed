@@ -165,4 +165,14 @@ class SnapchatFacebookTest {
         assertNothing("a friend's story over the page of stories", screen(snapchat, node(null, row(253, 2117), node("df_large_story", Bounds(28, 1282, 531, 2110)), type = RECYCLER, scrollable = true), snapTabs, snap))
         assertNothing("a new snap", screen(snapchat, snapTabs, node("preview_frame", PHONE), node("send_to_send_button", Bounds(900, 2100, 1060, 2260))))
     }
+
+    // Scroll-Sloth's capture of 583 doesn't say which tab is selected.
+    @Test fun `Home is known by its stories when no tab says that it is selected`() {
+        val found = screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(-1)).only(Section.FACEBOOK_FEED)
+        assertEquals(row(1151, 2270), found.region)
+        assertEquals(row(333, 2270), found.whole)
+        assertNothing("another tab is selected", screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(3)))
+        assertNothing("a list without stories", screen(FACEBOOK, feed(empty, composer, post), topBar, fbTabs(-1)))
+        assertNothing("parts of the page are missing", screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(-1)).copy(complete = false))
+    }
 }
