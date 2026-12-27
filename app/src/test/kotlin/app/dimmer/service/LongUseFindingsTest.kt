@@ -158,9 +158,24 @@ class LongUseFindingsTest {
             }
             sim.stop()
             println("SIM sent, reads $read, ${if (gaps) "gaps" else "whole"}, a window every $every ms: open $open ms, in sight $bare ms, again $again ms")
-            Triple("$read $gaps $every", bare <= 500 + 2 * read, again)
+            Triple("$read $gaps $every", bare <= 200 + read, again)
         } } }
         assertTrue("$seen", seen.all { it.second && it.third == 0L })
+    }
+
+    @Test fun `the chat stays free when they are back in it before a slow read of the video is over`() {
+        val over = listOf(700L, 1_100, 1_570).flatMap { read -> (100L..read step 100).map { stays ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+            sim.open(0, Kind.INBOX); sim.pass(12_000)
+            sim.openPage(Kind.CHAT); sim.pass(6_000)
+            sim.openPage(Kind.SHARED); sim.pass(stays); sim.back()
+            var covered = 0L
+            repeat(400) { sim.pass(25); if (sim.front?.shownKind == Kind.CHAT && sim.cover.areas.isNotEmpty()) covered += 25 }
+            val inChat = sim.front?.top == Kind.CHAT
+            sim.stop()
+            Triple("$read, back after $stays", covered, inChat)
+        } }
+        assertTrue("$over", over.all { it.second == 0L && it.third })
     }
 
     // PromisesTest: a feed without its row is scrolled back, and the search for its list took longer than the cover lasted.
