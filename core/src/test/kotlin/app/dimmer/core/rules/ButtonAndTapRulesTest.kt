@@ -134,6 +134,22 @@ class ButtonAndTapRulesTest {
         for (name in listOf("Following", "Favorites")) assertEquals(name, null, found(home(node("action_bar_title_view", title, node("title_text", title, label = name), clickable = true))))
     }
 
+    @Test fun `Instagram's Home is never taken for the followed feed without its name`() {
+        val title = Bounds(300, 132, 780, 279)
+        fun page(name: String?, scrollable: Boolean, tabs: Boolean) = screen(INSTAGRAM,
+            node("sticky_header_list", row(132, 2211), node("list", row(132, 2211), scrollable = scrollable)),
+            node("main_feed_action_bar", row(132, 279), node("action_bar_title_view", title, node("title_text", title, label = name), clickable = true)),
+            *if (tabs) arrayOf(node("tab_bar", row(2211, 2337), node("feed_tab", Bounds(0, 2211, 216, 2337), selected = true))) else emptyArray())
+        for ((scrollable, tabs) in listOf(false to true, true to false, false to false)) {
+            for (name in listOf(null, "For you")) {
+                val found = page(name, scrollable, tabs).detect().associateBy { it.section }
+                assertEquals("$name, scrollable $scrollable, tabs $tabs", Escape.COVER, found[Section.INSTAGRAM_SUGGESTED]?.escape)
+                assertEquals(found.getValue(Section.INSTAGRAM_FEED).region, found[Section.INSTAGRAM_SUGGESTED]?.region)
+            }
+            assertEquals(listOf(Section.INSTAGRAM_FEED), page("Following", scrollable, tabs).detect().map { it.section })
+        }
+    }
+
     @Test fun `the stories row stays above an empty suggested feed`() {
         val title = Bounds(300, 132, 780, 279)
         for (named in listOf(true, false)) {
