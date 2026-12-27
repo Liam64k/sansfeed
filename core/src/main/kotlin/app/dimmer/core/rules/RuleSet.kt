@@ -63,6 +63,13 @@ internal data class AppRules(
             require(entry.rules.isNotEmpty()) { "${entry.section} has no rules" }
             require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
             entry.rules.forEach { it.validate() }
+            entry.fromChat.forEach { it.validate() }
+            entry.rules.forEach { rule ->
+                val spared = rule.region?.spares ?: return@forEach
+                require(rule.escape != Escape.GO_BACK) { "${entry.section} is left, so no row of it can stay" }
+                require(spared.section.app == app && spared.section != entry.section && spared.section.kind == SectionKind.PAGE) { "${entry.section} can't spare a row of ${spared.section}" }
+            }
+            require(entry.fromChat.isEmpty() || entry.rules.all { it.escape == Escape.GO_BACK }) { "${entry.section} is not a page to go back from, so there is no chat to go back to" }
             if (entry.rules.any { it.escape == Escape.TAP }) {
                 require(entry.section.kind == SectionKind.SUGGESTED) { "${entry.section} is not a suggested feed, so nothing is pressed to leave it" }
             }
@@ -79,6 +86,8 @@ internal data class SectionRules(
     val proven: Boolean = false,
     /** Where the element names come from. */
     val evidence: List<String>,
+    /** Any of these on screen means that the page was opened in a chat. Only for pages with [Escape.GO_BACK]. */
+    val fromChat: List<NodeMatch> = emptyList(),
     /** The section is on screen when any of these matches. */
     val rules: List<Rule>,
 )
@@ -95,7 +104,7 @@ internal data class Rule(
     /** What to press to leave. The element itself or the one around it that takes the press. */
     val tap: NodeMatch? = null,
     val tapStep: TapStep = TapStep.ONLY,
-    /** Only [unless] tells this page from one to leave alone, such as a video from a message. So it doesn't match when a part of the screen is missing. */
+    /** Only [unless] tells this page from one to leave alone, such as a video opened from a list. So it doesn't match when a part of the screen is missing. */
     val needsWhole: Boolean = false,
 ) {
     fun validate() {
@@ -111,6 +120,9 @@ internal data class Rule(
 }
 
 /**
+ * [tiles] are the pictures of a grid in the area. The cover shows them in black.
+ * [floats] are the buttons of a bar that can float over the page, which then goes on behind and beside it.
+ *
  * The area to cover: the largest element matching [of], cut off below and above other elements so that they
  * stay usable. There is no region when a [below] or [above] element is missing. The "IfShown" ones may be missing.
  */
@@ -121,9 +133,16 @@ internal data class RegionRule(
     val above: List<NodeMatch> = emptyList(),
     val belowIfShown: List<NodeMatch> = emptyList(),
     val aboveIfShown: List<NodeMatch> = emptyList(),
+    val spares: Spared? = null,
+    val tiles: NodeMatch? = null,
+    val floats: NodeMatch? = null,
 ) {
-    fun validate() = (below + above + belowIfShown + aboveIfShown + of).forEach { it.validate() }
+    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row, tiles, floats)).forEach { it.validate() }
 }
+
+/** A [row] at the top of the area, which is covered only below it, unless [section] is blocked too. Nothing may lie above the row that has to be covered. */
+@Serializable
+internal data class Spared(val section: Section, val row: NodeMatch)
 
 /**
  * Describes one visible element. Every condition given has to hold. Sizes and positions are shares, from 0 to 1,
@@ -169,6 +188,8 @@ internal data class NodeMatch(
     val has: List<NodeMatch> = emptyList(),
     /** It is drawn within the area of an element that matches, which doesn't have to be around it in the tree. */
     val over: NodeMatch? = null,
+    /** It comes later in the tree than all of an element that matches, as a page does that opened on top of another. */
+    val after: NodeMatch? = null,
     /** The element itself also matches at least one of these. */
     val any: List<NodeMatch> = emptyList(),
 ) {
@@ -181,7 +202,7 @@ internal data class NodeMatch(
         require(listOfNotNull(minChildren, maxChildren).all { it > 0 }) { "a number of children starts at 1" }
         require(listOfNotNull(minWidth, maxWidth, minHeight, maxHeight, maxLeft, minRight, minTop, maxBottom).all { it in 0.0..1.0 }) { "sizes go from 0 to 1" }
         any.forEach { it.validate(says = false) }
-        (has + listOfNotNull(parent, inside, outside, over)).forEach { it.validate() }
+        (has + listOfNotNull(parent, inside, outside, over, after)).forEach { it.validate() }
     }
 
     private val saysWhatItIs: Boolean

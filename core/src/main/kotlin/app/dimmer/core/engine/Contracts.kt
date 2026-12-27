@@ -3,6 +3,7 @@ package app.dimmer.core.engine
 import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section
 import app.dimmer.core.model.SocialApp
+import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.TapTarget
@@ -22,15 +23,25 @@ enum class CoverStyle {
     GUARD,
 }
 
-data class CoverArea(val section: Section, val region: Bounds, val style: CoverStyle = CoverStyle.BLANK)
+/**
+ * [tiles] are black on a blank cover, so that a grid of pictures stays a grid. In screen pixels, like [region].
+ * [behindBar] is to be blank as well, except for the bar in it, and must let every touch through.
+ */
+data class CoverArea(
+    val section: Section,
+    val region: Bounds,
+    val style: CoverStyle = CoverStyle.BLANK,
+    val tiles: List<Bounds> = emptyList(),
+    val behindBar: BehindBar? = null,
+)
 
 /** What to do about the page on screen. Whatever it doesn't mention must be hidden. */
 sealed interface Action {
     data object None : Action
     /** A page is never covered. [home] is the app's own Home button, when it is on screen. [region] is where the page is. */
     data class Leave(val section: Section, val home: TapTarget? = null, val region: Bounds? = null) : Action
-    /** [fallback] is what to cover if pressing [target] doesn't leave the section. */
-    data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds? = null) : Action
+    /** [fallback] is what to cover if pressing [target] doesn't leave the section, together with [behindBar]. */
+    data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds? = null, val behindBar: BehindBar? = null) : Action
     data class Cover(val areas: List<CoverArea>) : Action
 }
 

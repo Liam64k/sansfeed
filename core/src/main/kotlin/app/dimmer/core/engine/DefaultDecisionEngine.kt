@@ -11,7 +11,8 @@ class DefaultDecisionEngine : DecisionEngine {
 
     override fun decide(input: EngineInput): Decision {
         val settings = input.settings ?: return Decision.NOTHING
-        val blocked = input.detections.filter { settings.blocks(it.section) }.groupBy { it.section.kind }
+        val blocked = input.detections.filter { settings.blocks(it.section) }
+            .map { if (it.spares?.let(settings::blocks) == true) it.copy(region = it.whole ?: it.region) else it }.groupBy { it.section.kind }
         val pages = blocked[SectionKind.PAGE].orEmpty()
 
         val action = pages.firstOrNull { it.escape == Escape.GO_BACK }?.let { Action.Leave(it.section, it.tap, it.region) }
@@ -41,12 +42,12 @@ class DefaultDecisionEngine : DecisionEngine {
         val tap = found.tap
         return when {
             found.escape == Escape.GO_BACK -> Action.Leave(found.section, found.tap, found.region)
-            tap != null -> Action.Tap(found.section, tap, found.region)
+            tap != null -> Action.Tap(found.section, tap, found.region, found.behindBar)
             else -> covers(listOf(found)).takeIf { it.isNotEmpty() }?.let(Action::Cover)
         }
     }
 
     private fun covers(found: List<Detection>, style: CoverStyle = CoverStyle.BLANK): List<CoverArea> = found.mapNotNull { detection ->
-        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style) }
+        detection.region?.takeUnless { it.isEmpty }?.let { CoverArea(detection.section, it, style, detection.tiles, detection.behindBar) }
     }
 }
