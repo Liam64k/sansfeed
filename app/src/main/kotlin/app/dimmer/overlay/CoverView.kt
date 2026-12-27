@@ -8,11 +8,14 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.view.MotionEvent
 import android.view.View
+import app.dimmer.core.screen.Bounds
 
 /** What a cover looks like: one [colour], or a colour for each of its [rows] of pixels. */
 internal data class Face(
     val colour: Int = Color.TRANSPARENT,
     val rows: List<Int> = emptyList(),
+    /** Black, on top of [colour]. In pixels of the cover. */
+    val tiles: List<Bounds> = emptyList(),
     /** For a button that can still be seen: the colour of the breath of shade that answers a touch. */
     val press: Int = Color.TRANSPARENT,
 )
@@ -46,6 +49,8 @@ internal open class CoverView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         canvas.fill(face.colour, 0, height)
         for ((from, to, colour) in face.rows.runs()) canvas.fill(colour, from, to)
+        paint.color = Color.BLACK
+        for (it in face.tiles) canvas.drawRect(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat(), paint)
         if (pressed > 0f && face.press != Color.TRANSPARENT) {
             paint.color = face.press
             paint.alpha = (Color.alpha(face.press) * pressed).toInt()

@@ -135,12 +135,12 @@ class WindowCoverOverlay(
         )
     }
 
-    private fun faceOf(area: CoverArea): Face {
+    private fun faceOf(area: CoverArea, occupied: Bounds): Face {
         val app = area.section.app
         return when {
             !area.isBlank -> pressable(app)
             area.isButton -> colours.bar(app, dark, area.section, area.region.height)?.let { Face(rows = it) } ?: pressable(app)
-            else -> Face(colours.page(app, dark))
+            else -> Face(colours.page(app, dark), tiles = tilesOn(occupied, area.tiles))
         }
     }
 
@@ -193,16 +193,19 @@ class WindowCoverOverlay(
         }
 
         fun paint() {
-            window?.paint(faceOf(area), OverlayText.of(area))
+            window?.paint(faceOf(area, occupied), OverlayText.of(area))
         }
 
         fun change(area: CoverArea, gently: Boolean) {
             this.area = area
-            paint()
             moveTo(if (gently) occupied.around(area.region) else area.region)
+            paint()
         }
 
-        fun settle() = moveTo(area.region)
+        fun settle() {
+            moveTo(area.region)
+            paint()
+        }
 
         private fun moveTo(region: Bounds) {
             if (region == occupied) return
