@@ -40,6 +40,7 @@ class ReplicaActivity : Activity(), ReplicaHost {
     private val stack = ArrayDeque<String>()
     private lateinit var view: ReplicaView
     private var popup: PopupWindow? = null
+    private var seen = false
     private val detector by lazy { RuleDetector(RuleSet.bundled()) }
     private var lastFound: String? = null
     private var popupView: ReplicaView? = null
@@ -56,6 +57,16 @@ class ReplicaActivity : Activity(), ReplicaHost {
         }
         stack += saved?.getStringArrayList("stack") ?: listOf(intent.getStringExtra("page") ?: journey.start)
         show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Again after another window was in front of this one.
+        if (seen) {
+            note("back on ${stack.last()}")
+            view.postDelayed({ settled() }, 250)
+        }
+        seen = true
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -81,7 +92,6 @@ class ReplicaActivity : Activity(), ReplicaHost {
     }
 
     private fun opened(name: String) {
-        lastFound = null
         shown++
         note("page $shown $name")
     }
@@ -138,9 +148,13 @@ class ReplicaActivity : Activity(), ReplicaHost {
         val number = shown
         val name = popupView?.page?.name ?: stack.last()
         val views = listOfNotNull(view, popupView)
-        val found = views.joinToString("; ") { it.sections(detector) }
-        if (found != lastFound) note("the rules find $found")
-        lastFound = found
+        val snapshots = views.map { it.snapshot() }
+        // Not on the main thread: Dimmer would have to wait for it.
+        files.execute {
+            val found = "$number: " + snapshots.joinToString("; ") { shown -> detector.detect(shown).joinToString { it.section.name }.ifEmpty { "nothing" } }
+            if (found != lastFound) note("the rules find on page $found")
+            lastFound = found
+        }
         val pictures = views.map { shown -> Picture().also { shown.paintPage(it.beginRecording(shown.window.width(), shown.window.height())); it.endRecording() } }
         val places = views.map { it.window.left.toFloat() to it.window.top.toFloat() }
         val targets = JSONObject()

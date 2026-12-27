@@ -2,7 +2,8 @@
 
   replica.py bundle <app>                 converts every capture that the app's journeys name, into lab's assets
   replica.py convert <capture> <file>     converts one, such as Hush/explore_grid
-  replica.py join <out.png> <title> <picture and its caption>...
+  replica.py film <video>                 when the page and its top bar changed, in milliseconds since the first change
+  replica.py join <out.png> <title> <what went wrong, or nothing> <picture and its caption>...
 
 The captures are in D:/AndroidDev/captures, outside git, because some hold names and messages. What is converted has only
 the names, classes, places and flags of elements. A label is kept if it is a word of the app itself, else it becomes "Text".
@@ -150,7 +151,7 @@ def bundle(app):
                 print(app, page[key])
 
 
-def join(out, title, *parts):
+def join(out, title, fault, *parts):
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype("C:/Windows/Fonts/segoeui.ttf", 26)
     pictures = [(Image.open(path).convert("RGB"), caption) for path, caption in zip(parts[::2], parts[1::2])]
@@ -159,6 +160,9 @@ def join(out, title, *parts):
     sheet = Image.new("RGB", (gap + sum(p.width + gap for p, _ in pictures), head + max(p.height for p, _ in pictures) + gap), "#8a8a8a")
     draw = ImageDraw.Draw(sheet)
     draw.text((gap, 10), title, font=font, fill="black")
+    if fault:
+        draw.rectangle([0, 0, sheet.width, 52], fill="#d00000")
+        draw.text((gap, 10), f"{fault}   ({title})", font=font, fill="white")
     x = gap
     for picture, caption in pictures:
         draw.text((x, 54), caption, font=font, fill="white")
@@ -168,6 +172,36 @@ def join(out, title, *parts):
     sheet.save(out)
 
 
+def film(path):
+    import re
+    import subprocess
+    wide, high = 90, 200
+    run = subprocess.run(["ffmpeg", "-hide_banner", "-i", path, "-fps_mode", "passthrough", "-vf", f"showinfo,scale={wide}:{high}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True)
+    times = [float(t) for t in re.findall(rb"pts_time:([\d.]+)", run.stderr)]
+    size = wide * high * 3
+    before, start = None, None
+    for i, time in enumerate(times):
+        frame = run.stdout[i * size:(i + 1) * size]
+        def colours(top, bottom):
+            return [frame[(y * wide + x) * 3:(y * wide + x) * 3 + 3] for y in range(round(top * high), round(bottom * high), 3) for x in range(3, wide - 3, 6)]
+        def differs(a, b):
+            return sum(max(abs(p - q) for p, q in zip(one, two)) > 24 for one, two in zip(a, b)) > len(a) * 0.02
+        parts = {"top bar": colours(0.05, 0.11), "stories": colours(0.13, 0.25), "page": colours(0.38, 0.85), "behind the tabs": colours(0.9, 0.99)}
+        if before:
+            changed = []
+            for name, part in parts.items():
+                if differs(before[name], part):
+                    usual = max(set(part), key=part.count)
+                    flat = sum(max(abs(p - q) for p, q in zip(one, usual)) <= 12 for one in part) > 0.97 * len(part)
+                    changed.append(f"{name} {'one colour ' + usual.hex() if flat else 'has content'}")
+                    before[name] = part
+            if changed:
+                start = time if start is None else start
+                print(f"  film +{round((time - start) * 1000)} ms: {', '.join(changed)}")
+        else:
+            before = parts
+
+
 if __name__ == "__main__":
     command, *rest = sys.argv[1:] or [""]
     if command == "bundle":
@@ -175,6 +209,8 @@ if __name__ == "__main__":
             bundle(app)
     elif command == "convert":
         write(pathlib.Path(rest[1]), convert(rest[0], {}))
+    elif command == "film":
+        film(*rest)
     elif command == "join":
         join(*rest)
     else:

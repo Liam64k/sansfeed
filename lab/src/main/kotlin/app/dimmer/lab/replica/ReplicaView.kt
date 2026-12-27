@@ -10,8 +10,6 @@ import android.view.accessibility.*
 import android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID
 import android.view.inputmethod.*
 import android.widget.OverScroller
-import app.dimmer.core.model.*
-import app.dimmer.core.rules.RuleDetector
 import app.dimmer.core.screen.*
 import app.dimmer.lab.replica.Painter.Companion.isBar
 import kotlin.math.abs
@@ -164,7 +162,13 @@ internal class ReplicaView(
 
     // Looks
 
+    private var drawn = false
+
     override fun onDraw(canvas: Canvas) {
+        if (!drawn) {
+            drawn = true
+            host.note("first frame of ${page.name}")
+        }
         paintPage(canvas)
         mark?.let { (at, colour) ->
             marker.color = colour
@@ -198,8 +202,8 @@ internal class ReplicaView(
             return true
         }
         override fun onSingleTapUp(event: MotionEvent): Boolean {
-            val hit = placed.asReversed().firstOrNull { it.visible && it.shown.contains(event.x.toInt(), event.y.toInt()) && (it.shape.clickable || it.shape.isBar) }
-            press(hit?.takeIf { it.shape.clickable }, PointF(event.x, event.y), "touch")
+            val hit = placed.asReversed().firstOrNull { it.visible && it.shown.contains(event.x.toInt(), event.y.toInt()) && (page.leads(it.shape) || it.shape.isBar) }
+            press(hit?.takeIf { page.leads(it.shape) }, PointF(event.x, event.y), "touch")
             return true
         }
         override fun onScroll(first: MotionEvent?, now: MotionEvent, dx: Float, dy: Float): Boolean {
@@ -214,7 +218,8 @@ internal class ReplicaView(
         override fun onFling(first: MotionEvent?, now: MotionEvent, vx: Float, vy: Float): Boolean {
             val moved = row
             flung = moved
-            if (moved != null) {
+            if (moved == null && !decided && vx < -1_000 && page.aside != null) host.follow(page.aside)
+            else if (moved != null) {
                 scroller.fling(sideways[moved] ?: 0, 0, -vx.toInt(), 0, 0, 20_000, 0, 0)
                 postInvalidateOnAnimation()
             } else if (!decided) return true
@@ -340,8 +345,26 @@ internal class ReplicaView(
     // What Dimmer reads
 
     private val provider = object : AccessibilityNodeProvider() {
+        private var asked = 0
+        private var from = 0L
+        private val finished = Runnable {
+            host.note("a read of the page has ended, $asked questions in ${SystemClock.uptimeMillis() - 60 - from} ms")
+            asked = 0
+        }
+
+        /** Tells when Dimmer looks. Android asks for several elements at once, so there are fewer questions than elements. */
+        private fun noteRead() {
+            if (asked++ == 0) {
+                from = SystemClock.uptimeMillis()
+                host.note("a read of the page starts")
+            }
+            removeCallbacks(finished)
+            postDelayed(finished, 60)
+        }
+
         @Suppress("DEPRECATION")
         override fun createAccessibilityNodeInfo(key: Int): AccessibilityNodeInfo? {
+            noteRead()
             val item = if (key == HOST_VIEW_ID) placed.first() else byKey[key] ?: return null
             val host = item === placed.first()
             val view = this@ReplicaView
@@ -422,14 +445,12 @@ internal class ReplicaView(
             val at = Point(item.shown.centerX() + window.left, item.shown.centerY() + window.top)
             item.shape.id?.let { putIfAbsent(it, at) }
             item.shape.label?.let { putIfAbsent("=$it", at) }
-            item.parent?.shape?.let { parent ->
-                (parent.id ?: parent.parent?.id)?.let { putIfAbsent("$it#${parent.children.indexOf(item.shape)}", at) }
-            }
+            item.shape.place?.let { putIfAbsent(it, at) }
         }
     }
 
-    /** What the rules find on the page as it is now, before Android and Dimmer's service come into it. */
-    fun sections(detector: RuleDetector): String {
+    /** The page as Dimmer should read it now. */
+    fun snapshot(): ScreenSnapshot {
         fun node(item: Placed): ScreenNode = ScreenNode(
             viewId = item.shape.id?.substringAfter(":id/"),
             className = item.shape.type,
@@ -444,7 +465,7 @@ internal class ReplicaView(
             children = item.children.map(::node),
         )
         val bounds = Bounds(window.left, window.top, window.right, window.bottom)
-        return detector.detect(ScreenSnapshot(journey.packageName, window = bounds, root = node(placed.first()))).joinToString { it.section.name }.ifEmpty { "nothing" }
+        return ScreenSnapshot(journey.packageName, window = bounds, root = node(placed.first()))
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(window.width(), window.height())

@@ -9,7 +9,7 @@
   },
   "pages": {
     "feed": {
-      "capture": "Hush/home_with_hidden_profile_nodes", "upwards": "Hush/home_overlay_stories_row", "tab": true, "plays": true,
+      "capture": "Hush/home_with_hidden_profile_nodes", "upwards": "Hush/home_overlay_stories_row", "tab": true, "aside": "reels", "plays": true,
       "once": ["gap_binder_group", "reels_tray_container"], "hides": ["main_feed_action_bar"],
       "rows": [
         ["app-blocker/ig_feed_scroll_2", [1, 2]], ["app-blocker/ig_feed_scroll_3", [2]], ["app-blocker/ig_feed_scroll_4", [1, 2]],
@@ -28,9 +28,10 @@
     },
     "search": { "capture": "Hush/search_focused_recent_results", "keyboard": true, "links": { "row_search_user_container": "profile_other" } },
     "inbox": { "capture": "Hush/dm_inbox", "tab": true, "links": { "*": "chat" } },
-    "chat": { "capture": "Hush/dm_chat", "window": true, "links": { "message_content": "chat_reel" } },
+    "chat": { "capture": "Hush/dm_chat", "window": true, "links": { "message_list#2": "chat_reel", "message_list#7": "chat_post" } },
     "chat_reel": { "capture": "Hush/reel_from_dm_reply_box", "window": true, "dark": true, "plays": true, "next": "chat_reel_next" },
     "chat_reel_next": { "capture": "Hush/reel_reply_box_hidden", "dark": true, "plays": true, "next": "chat_reel_next" },
+    "chat_post": { "capture": "screenlimit/post_list", "window": true, "links": { "action_bar_button_back": "back" } },
     "story": { "capture": "Hush/story_viewer", "dark": true, "plays": true },
     "profile": { "capture": "Hush/profile_own", "tab": true, "links": { "grid_card_layout_container": "reel" } },
     "profile_other": { "capture": "Hush/profile_other" },

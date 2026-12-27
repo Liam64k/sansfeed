@@ -5,8 +5,9 @@
 #   tools/replica.sh instagram feed tap:clips_tab back       a journey: each step gives a picture
 #   tools/replica.sh instagram odisej/explore                any capture in D:/AndroidDev/captures
 # Steps: tap:<name of an element>, tap:<x>,<y>, back, down or up (scroll), down:5,
-# drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), type:<word>,
-# open:<page>, journey:<name>, light, dark, home, app (from the home screen back into it), wait:<seconds>.
+# drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), type:<word>, aside (swipe to the left over the page),
+# open:<page>, journey:<name>, light, dark, home, app (from the home screen back into it), wait:<seconds>, block:<pages, extras, none or sections with a + between them>,
+# cold (the app starts anew), film:<any step> (a video of it, and when the page and its top bar changed).
 # BLOCK="instagram_reels instagram_feed" chooses what is blocked, BLOCK=pages (default), extras or none. DARK=1. VIDEO=1.
 # JOURNEY=floating takes lab/src/main/assets/replica/<app>/floating.json: Instagram 459, whose tab bar floats.
 set -euo pipefail
@@ -26,11 +27,14 @@ lab=app.dimmer.lab.$app
 work=$(cygpath -m "$(mktemp -d)")
 out=/d/AndroidDev/shots-v4/$app/$(date +%H%M%S)${JOURNEY:+-$JOURNEY}${DARK:+-dark}
 install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk" || fail 'install'
-case ${BLOCK:-pages} in
-    pages|extras) block "${BLOCK:-pages}" "$app" ;;
-    none) block only "$app" ;;
-    *) block only "$app" $BLOCK ;;
-esac
+set_blocks() {
+    case ${BLOCK:-pages} in
+        pages|extras) block "${BLOCK:-pages}" "$app" ;;
+        none) block only "$app" ;;
+        *) block only "$app" $BLOCK ;;
+    esac
+}
+set_blocks
 device 10 shell cmd uimode night "$([[ ${DARK:-0} == 1 ]] && echo yes || echo no)" >/dev/null
 
 inside() { device 10 shell "run-as $lab $1"; }
@@ -50,17 +54,35 @@ open_page() {
     fi
     device 20 shell am start -W -f 0x10008000 -n "$lab/app.dimmer.lab.replica.ReplicaActivity" --es page "$name" --es journey "${JOURNEY:-journey}" >/dev/null
 }
+film() {
+    device 15 shell screenrecord --time-limit 9 /data/local/tmp/film.mp4 &
+    local recording=$!
+    sleep 2
+    step "$1"
+    wait "$recording" || true
+    timeout 60 "$adb" -s emulator-5554 pull /data/local/tmp/film.mp4 "$work/film.mp4" >/dev/null
+    cp "$work/film.mp4" "$out-$(printf %02d "$number")-film.mp4"
+    python tools/replica.py film "$work/film.mp4" || true
+}
 step() {
     local what=${1%%:*} with= count i x y
     [[ $1 == *:* ]] && with=${1#*:}
     case $what in
         open) open_page "$with" ;;
         journey) JOURNEY=$with; open_page feed ;;
+        cold) device 10 shell am force-stop "$lab"; open_page feed ;;
+        film) film "$with" ;;
+        block)
+            BLOCK=${with//+/ }
+            set_blocks
+            # Killed for its new settings, it takes a while until it is as fast as in daily use.
+            sleep 15 ;;
+        aside) device 10 shell input swipe 1000 1300 100 1300 120 ;;
         light) device 10 shell cmd uimode night no >/dev/null ;;
         dark) device 10 shell cmd uimode night yes >/dev/null ;;
         tap)
             if [[ $with == *,* ]]; then read -r x y <<< "${with/,/ }"
-            else read -r x y <<< "$(at "$with")" || true; [[ -n ${y:-} ]] || { printf 'FAIL no %s on this page\n' "$with"; failed=1; return; }; fi
+            else read -r x y <<< "$(at "$with")" || true; [[ -n ${y:-} ]] || { fault="FAIL: no $with on this page"; printf '%s\n' "$fault"; failed=1; return; }; fi
             device 10 shell input tap "$x" "$y" ;;
         back) device 10 shell input keyevent BACK ;;
         home) device 10 shell input keyevent HOME ;;
@@ -70,7 +92,7 @@ step() {
         swipe) device 10 shell input swipe 540 1700 540 500 120 ;;
         drag|left|right)
             read -r x y <<< "$(at "$with")" || true
-            [[ -n ${y:-} ]] || { printf 'FAIL no %s on this page\n' "$with"; failed=1; return; }
+            [[ -n ${y:-} ]] || { fault="FAIL: no $with on this page"; printf '%s\n' "$fault"; failed=1; return; }
             case $what in
                 drag) device 10 shell input swipe "$x" "$y" "$x" "$((y > 500 ? y - 400 : 100))" 400 ;;
                 left) device 10 shell input swipe 900 "$y" 250 "$y" 300 ;;
@@ -87,8 +109,8 @@ device 10 shell input keyevent HOME
 failed=0 number=0 lines=0
 for each in "open:$page" "$@"; do
     number=$((number + 1))
-    before=$(last_page)
-    [[ $each == open:* || $each == journey:* ]] && before=-1
+    before=$(last_page) fault=
+    [[ $each =~ ^(film:)?(open|journey|cold) ]] && before=-1
     step "$each"
     # At once, for what shows only for a moment, and when everything has come to rest.
     picture "screencap -p" "$work/soon.png"
@@ -100,8 +122,12 @@ for each in "open:$page" "$@"; do
         [[ $(inside "ls files" 2>/dev/null) == *"replica-$after.png"* ]] && break
         sleep 0.5
     done
+    if [[ -z $fault && $each =~ ^(film:)?tap: && $(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1))) != *'touch on'* ]]; then
+        fault='The touch did not reach the app'
+        printf '%s\n' "$fault"
+    fi
     parts=()
-    [[ $each == open:* || $each == journey:* ]] && before=$((after - 1))
+    [[ $each =~ ^(film:)?(open|journey|cold) ]] && before=$((after - 1))
     # Every page that was open during the step. Without a new one, the page as it is now.
     first=$((before + 1)); (( first > after )) && first=$after
     for (( n = first; n <= after; n++ )); do
@@ -111,12 +137,12 @@ for each in "open:$page" "$@"; do
         parts+=("$work/$n.png" "without Dimmer: $(inside 'cat files/replica-log.txt' | awk -v n="$n" '$2 == "page" && $3 == n { print $4 }' | tail -1)")
     done
     file=$out-$(printf %02d "$number")-$(tr -c 'A-Za-z0-9_\n' - <<< "$each").png
-    python tools/replica.py join "$(cygpath -m "$file")" "$app  $number  $each   blocked: ${BLOCK:-pages}" "${parts[@]}" \
+    python tools/replica.py join "$(cygpath -m "$file")" "$app  $number  $each   blocked: ${BLOCK:-pages}" "$fault" "${parts[@]}" \
         "$work/soon.png" 'with Dimmer, at once' "$work/rest.png" 'with Dimmer, 2.5 s later' || failed=1
     printf 'SHOT %s\n' "$(cygpath -m "$file")"
     log=$(inside 'cat files/replica-log.txt' 2>/dev/null || true)
     # The time in milliseconds since the line before it.
-    [[ $each == open:* || $each == journey:* ]] && lines=0
+    [[ $each =~ ^(film:)?(open|journey|cold) ]] && lines=0
     awk -v from="$lines" 'NR > 1 { gap = $1 - last } { last = $1; $1 = ""; if (NR > from) printf "  +%d ms%s\n", gap, $0 }' <<< "$log"
     lines=$(grep -c . <<< "$log" || true)
 done

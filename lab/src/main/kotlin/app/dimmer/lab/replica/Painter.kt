@@ -9,11 +9,13 @@ import kotlin.math.min
  */
 internal class Painter(private val density: Float, private val font: Typeface) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val written = mutableListOf<Rect>()
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val words = "A few plain words stand here instead of what somebody wrote on this page once upon a time".split(' ')
 
     fun draw(canvas: Canvas, placed: List<Placed>, background: Int, ink: Int, seed: Int, screen: Rect) {
         canvas.drawColor(background)
+        written.clear()
         for (item in placed) if (item.shape.visible && !item.shown.isEmpty) {
             canvas.save()
             canvas.clipRect(item.shown)
@@ -48,7 +50,7 @@ internal class Painter(private val density: Float, private val font: Typeface) {
             shape.isBar -> { paint.shader = null; paint.color = background; canvas.drawRect(at, paint) }
             AVATAR.containsMatchIn(name) && leaf || leaf && shape.kind == "ImageView" && shape.upwards.take(3).any { AVATAR.containsMatchIn(it.id.orEmpty()) } ->
                 avatar(canvas, at, pictureSeed)
-            MEDIA.containsMatchIn(name) && share > 0.01f || leaf && share > 0.02f && shape.kind in PICTURES ->
+            (shape.isMedia) && share > 0.01f || leaf && share > 0.02f && shape.kind in PICTURES ->
                 if (shape.upwards.drop(1).none { it.isMedia && it.at == shape.at }) picture(canvas, at, pictureSeed)
             shape.kind == "EditText" || shape.kind == "AutoCompleteTextView" || FIELD.containsMatchIn(name) -> {
                 field(canvas, at, ink)
@@ -66,7 +68,7 @@ internal class Painter(private val density: Float, private val font: Typeface) {
     private fun floats(bar: Placed): Boolean = bar.children.any { it.visible } && bar.children.filter { it.visible }.minOf { it.full.left } > bar.full.left + 8 * density &&
         bar.parent?.children.orEmpty().none { it.shape.id == "tab_bar_shadow" && it.visible }
 
-    private val Shape.isMedia get() = MEDIA.containsMatchIn(id.orEmpty())
+    private val Shape.isMedia get() = MEDIA.containsMatchIn(id.orEmpty()) || id == "layout_container" && parent?.id == "recycler_view"
 
     private fun picture(canvas: Canvas, at: Rect, seed: Int) {
         val hue = Math.floorMod(seed * 47, 360).toFloat()
@@ -113,6 +115,9 @@ internal class Painter(private val density: Float, private val font: Typeface) {
 
     private fun text(canvas: Canvas, at: Rect, ink: Int, seed: Int) {
         if (at.height() < 6 * density || at.width() < 8 * density) return
+        // Several elements can stand for the same words.
+        if (written.any { Rect.intersects(it, at) }) return
+        written += at
         paint.shader = null
         paint.typeface = font
         paint.color = ink

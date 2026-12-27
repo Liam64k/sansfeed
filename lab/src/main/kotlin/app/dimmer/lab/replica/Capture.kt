@@ -20,6 +20,8 @@ internal class Shape(
     val kind = type.substringAfterLast('.')
     val all: Sequence<Shape> get() = sequence { yield(this@Shape); children.forEach { yieldAll(it.all) } }
     val upwards get() = generateSequence(this) { it.parent }
+    /** The nearest name above it and which child it is, such as message_list#2. */
+    val place: String? get() = parent?.let { parent -> parent.upwards.firstNotNullOfOrNull { it.id }?.let { "$it#${parent.children.indexOf(this)}" } }
     fun has(ids: Collection<String>) = all.any { it.id in ids }
 }
 
@@ -73,6 +75,8 @@ internal class Page(val name: String, private val json: JSONObject, private val 
     val plays = json.optBoolean("plays")
     /** Where a swipe up leads. */
     val next: String? = json.optString("next").ifEmpty { null }
+    /** Where a swipe to the left leads. */
+    val aside: String? = json.optString("aside").ifEmpty { null }
     /** Elements that go away while scrolling down. */
     val hides = names("hides")
     /** Rows of the list that don't come again further down. */
@@ -82,15 +86,17 @@ internal class Page(val name: String, private val json: JSONObject, private val 
         shape.id?.let { id -> links.optString(id).ifEmpty { null }?.let { return it } }
         // X puts the name of a tab on the picture inside it.
         (shape.label ?: shape.takeIf { it.clickable }?.children?.firstNotNullOfOrNull { it.label })?.let { label -> links.optString("=$label").ifEmpty { null }?.let { return it } }
-        val parent = shape.parent ?: return null
-        val name = parent.id ?: parent.parent?.id ?: return null
-        return links.optString("$name#${parent.children.indexOf(shape)}").ifEmpty { null }
+        return shape.place?.let { links.optString(it).ifEmpty { null } }
     }
+
+    private val own = json.optJSONObject("links") ?: JSONObject()
+    private val shared = app.optJSONObject("links") ?: JSONObject()
+
+    /** It can be pressed, whatever the capture says. Real apps also follow fingers without saying so. */
+    fun leads(shape: Shape) = shape.clickable || (find(shape, own) ?: find(shape, shared)) != null
 
     /** Where a press on [shape] leads: a page, "back", or null. */
     fun link(shape: Shape): String? {
-        val own = json.optJSONObject("links") ?: JSONObject()
-        val shared = app.optJSONObject("links") ?: JSONObject()
         return shape.upwards.firstNotNullOfOrNull { find(it, own) ?: find(it, shared) } ?: own.optString("*").ifEmpty { null }
     }
 }
