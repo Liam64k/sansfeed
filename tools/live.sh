@@ -31,7 +31,7 @@ my_turn() {
 }
 # Both locks or neither, so that the phone is never held while a build goes first. Busy phone: the next build may pass.
 until my_turn && mkdir "$builds" 2>/dev/null; do
-    (( SECONDS < 1800 )) || fail 'no turn within 30 minutes'
+    (( SECONDS < 7200 )) || fail 'no turn within two hours'
     if my_turn; then sleep 0.5; else sleep 3; fi
     if [[ -d $lock ]] && my_turn; then
         next=$(ls "$queue" | sed -n 2p)
