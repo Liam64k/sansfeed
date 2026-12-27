@@ -1623,7 +1623,7 @@
             "bottom_nav_home_icon selected with home_feed_container, home_feed_greeting_header_view, home_feed_view_pager_tab_layout_container and bottom_nav_bar: four Home screens in the Kobiton benchmark (Apache-2.0) from October 2026, version not given",
             "Home stays selected on updates and boards, and a sheet can open over the feed (lego_modal_container, draggable_sheet): the same benchmark",
             "closeup_back_button on an opened pin: HushPinterest audit, 14.38.0",
-            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins show beside, between and under them: the benchmark's screenshots"
+            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins show beside, between and under them: the benchmark's screenshots. They are three rounded squares of 157 px with 22 px between them, 42 px above the edge of the page, at 420 dpi"
           ],
           "rules": [
             {
@@ -1638,7 +1638,8 @@
               "region": {
                 "of": { "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}] },
                 "below": [{"ids": ["home_feed_greeting_header_view"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             },
             {
@@ -1653,7 +1654,8 @@
               "region": {
                 "of": { "ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["home_feed_greeting_header_view", "home_feed_view_pager_tab_layout_container"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]
@@ -1679,7 +1681,8 @@
               "region": {
                 "of": { "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["static_search_bar"]}] },
                 "below": [{"ids": ["static_search_bar"], "maxBottom": 0.5}],
-                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}]
+                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]

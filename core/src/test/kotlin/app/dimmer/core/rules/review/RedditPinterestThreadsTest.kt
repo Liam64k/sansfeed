@@ -48,6 +48,24 @@ class RedditPinterestThreadsTest {
         assertEquals(row(296, 2075), pinterestSearch().region(Section.PINTEREST_EXPLORE))
     }
 
+    @Test fun `the strip behind Pinterest's floating buttons is known`() {
+        val buttons = Bounds(282, 2075, 797, 2232)
+        for ((name, page) in listOf("feed" to pinterestHome(), "search page" to pinterestSearch())) {
+            val found = page.detect().single().behindBar
+            assertEquals(name, buttons, found?.buttons)
+            assertEquals("$name: beside and under them", Bounds(0, 2075, 1080, 2274), found?.area?.copy(bottom = 2274))
+        }
+    }
+
+    // Assumption: some accounts have more buttons, HushPinterest's audit counts five kinds. None of them may be painted over.
+    @Test fun `a button that isn't known counts as part of Pinterest's bar`() {
+        fun extra(left: Int) = node("some_new_tab", Bounds(left, 2075, left + 157, 2232), clickable = true)
+        fun home(vararg more: ScreenNode) = pinterestHome().let { page ->
+            page.copy(root = page.root.edit { if (it.viewId == "bottom_nav_bar") it.copy(children = it.children + more) else it })
+        }.detect().single().behindBar?.buttons
+        assertEquals(Bounds(103, 2075, 976, 2232), home(extra(103), extra(819)))
+    }
+
     // Assumption: the list can't be scrolled before anything is in it.
     @Test fun `Pinterest's search page is empty while it loads`() =
         assertEquals(row(296, 2075), pinterestSearch(loaded = false).region(Section.PINTEREST_EXPLORE))
