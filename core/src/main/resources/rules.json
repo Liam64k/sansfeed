@@ -128,7 +128,8 @@
             "search_tab, explore_action_bar, recycler_view, grid_card_layout_container, tab_bar: public screen dumps of 410 and 447 in taktik-bot",
             "explore_action_bar_container in explore_action_bar: 11 of 12 captures of Explore, the other one still loading, and no other page. The bar is there before the grid, whose list then doesn't scroll and has no tiles: Hush capture",
             "the tiles are the children of recycler_view: grid_card_layout_container and layout_container in three columns with 3 to 6 pixels between them, some over two columns or two rows",
-            "without its bar (app-blocker capture) Explore's search field is a Button. On every search page it is an EditText",
+            "the closed search box is a Button, but an EditText in explore_action_bar in all 4 captures of 410. On every search page the field is an EditText in action_bar_container, with action_bar_button_back",
+            "search page: row_search_user_container and row_search_keyword_title in its lists, tabbed_pager around its results, none of them on Explore. No capture shows it together with explore_action_bar, so that is an assumption for the moment it opens",
             "a floating bar: screenlimit 459.1 and slowth 459.0 have the list run to the bottom of the screen, tab_bar over its end and the buttons 63 to 84 pixels from the sides. In all other captures the list ends at tab_bar or the buttons fill it",
             "feed_tab can still be selected on Explore, with the feed itself out of sight: Hush capture",
             "screens left out (inbox, conversation, profile, new post, Back button): their names are in the same dumps, never together with this section"
@@ -142,7 +143,8 @@
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager", "row_search_user_container", "row_search_keyword_title"] },
+                { "className": "android.widget.EditText", "outside": {"ids": ["explore_action_bar", "explore_action_bar_container"]} }
               ],
               "region": {
                 "of": { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
@@ -161,7 +163,7 @@
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
-                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager"] },
+                { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back", "action_bar_container", "tabbed_pager", "row_search_user_container", "row_search_keyword_title"] },
                 { "className": "android.widget.EditText" }
               ],
               "region": {
