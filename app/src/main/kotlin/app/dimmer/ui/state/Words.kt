@@ -24,6 +24,8 @@ object Words {
     const val NOTHING_SET = "Everything allowed"
     const val FOLLOWING_ONLY = "Following only"
     const val ALL_APPS = "Change every app at once"
+    /** Under the switch that hides a button, while Dimmer takes no pictures. */
+    const val STAYS_VISIBLE = "Stays visible but blocked"
     /** Letters that always fit two lines next to an icon on a phone 320 dp wide. A shortened line breaks less evenly. */
     private const val WHOLE_LINE = 57
     private const val SHORTENED_LINE = 54
