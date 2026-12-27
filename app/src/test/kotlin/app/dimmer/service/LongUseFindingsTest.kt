@@ -107,6 +107,38 @@ class LongUseFindingsTest {
         assertTrue("$took", took.all { it.third <= 1_000 + 4 * it.first })
     }
 
+    // PromisesTest: seen in all five apps with a page that only Back leaves.
+    @Test fun `FAILS a blocked page is left while Android reports windows`() {
+        val took = listOf(false, true).flatMap { gaps -> listOf(60L, 250, 700, 1_570).flatMap { read -> listOf(null, 300L, 450, 600, 1_000).map { every ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_STORIES, read)
+            if (gaps) sim.apps[0].ghosts = setOf("story3")
+            sim.open(0); sim.pass(12_000)
+            sim.reportsEvery = every?.let { { it } }
+            sim.openPage(Kind.STORY)
+            val opened = sim.now
+            while (sim.presses.isEmpty() && sim.now < opened + 30_000) sim.pass(25)
+            sim.stop()
+            Triple(read, "${if (gaps) "with gaps" else "whole"}, a window every $every ms", sim.now - opened)
+        } } }
+        took.forEach { println("SIM leave, reads ${it.first}, ${it.second}: ${it.third} ms") }
+        assertTrue("$took", took.all { it.third <= 3_500 + 4 * it.first })
+    }
+
+    // PromisesTest: the cover of the feed is still there after a tap on Messages, and takes the touches.
+    @Test fun `FAILS the cover of a feed goes soon after a tap on messages`() {
+        val took = listOf(60L, 250, 400, 700, 1_100, 1_570).map { read ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_FEED, read)
+            sim.open(0); sim.pass(12_000)
+            sim.tapTab(Kind.INBOX)
+            val opened = sim.now
+            while (sim.cover.areas.isNotEmpty() && sim.now < opened + 30_000) sim.pass(25)
+            sim.stop()
+            read to sim.now - opened
+        }
+        took.forEach { println("SIM messages, reads ${it.first}: free after ${it.second} ms") }
+        assertTrue("$took", took.all { it.second <= 1_000 })
+    }
+
     @Test fun `the same with an app that takes a second is fine`() {
         for (stalls in listOf(true, false)) for (model in listOf(Model.INSTAGRAM, Model.YOUTUBE, Model.FACEBOOK)) {
             val sim = phone(model, model.sections.getValue(Kind.SHORTS))

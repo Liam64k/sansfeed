@@ -53,6 +53,8 @@ private const val FB_TAB = "android.app.ActionBar\$Tab"
 private const val TAB_HOST = "android.widget.TabHost"
 private const val LINEAR = "android.widget.LinearLayout"
 private fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)
+/** The row of stories at the top of Instagram's feed. */
+private val STORIES = Bounds(0, 279, 1080, 624)
 private fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
 private fun fill(of: String, top: Int = 400) = Array(40) { El("$of$it", Bounds(20, top + it * 10, 200, top + 10 + it * 10), id = null) }
 
@@ -345,6 +347,42 @@ internal enum class Model(
         TIKTOK -> Section.TIKTOK_SUGGESTED; X -> Section.X_FOR_YOU; REDDIT -> Section.REDDIT_SUGGESTED
         else -> null
     }
+
+    /** Where the pictures of a page to cover are. What lies above and below it belongs to the app's bars. */
+    private val pictures: Map<Kind, Bounds> get() = when (this) {
+        INSTAGRAM -> mapOf(Kind.HOME to row(624, 2211), Kind.EXPLORE to row(279, 2211))
+        YOUTUBE -> mapOf(Kind.HOME to row(367, 2211))
+        SNAPCHAT -> mapOf(Kind.HOME to row(200, 2211))
+        FACEBOOK -> mapOf(Kind.HOME to row(322, 2276))
+        TIKTOK -> mapOf(Kind.HOME to row(284, 2211), Kind.FOLLOWING to row(284, 2211))
+        X -> mapOf(Kind.HOME to row(360, 2211), Kind.FOLLOWING to row(360, 2211))
+        REDDIT -> mapOf(Kind.HOME to row(390, 2178), Kind.FOLLOWING to row(390, 2178))
+        THREADS -> mapOf(Kind.HOME to row(230, 2211))
+        PINTEREST -> mapOf(Kind.HOME to row(254, 2075), Kind.EXPLORE to row(380, 2075))
+    }
+
+    /** What must not be seen on this page, or null. */
+    fun content(kind: Kind, blocked: (Section) -> Boolean): Bounds? {
+        val area = pictures[kind] ?: return null
+        if (sections[kind]?.let(blocked) != true && !(kind == Kind.HOME && suggested?.let(blocked) == true)) return null
+        return if (this == INSTAGRAM && kind == Kind.HOME && blocked(Section.INSTAGRAM_STORIES)) area.copy(top = STORIES.top) else area
+    }
+
+    /** What must stay usable on this page, by name. */
+    fun free(kind: Kind, blocked: (Section) -> Boolean): List<Pair<String, Bounds>> = when {
+        kind == Kind.CHAT || kind == Kind.INBOX -> listOf("MESSAGES" to SCREEN)
+        kind == Kind.COMMENTS || kind == Kind.MENU || kind == Kind.FOLLOWING -> emptyList()
+        this == INSTAGRAM && kind == Kind.HOME -> if (blocked(Section.INSTAGRAM_STORIES)) emptyList() else listOf("STORIES" to STORIES)
+        this == INSTAGRAM && kind == Kind.EXPLORE -> listOf("SEARCH" to row(132, 279))
+        kind in sections -> emptyList()
+        else -> listOf("ALLOWED PAGE" to SCREEN)
+    }
+
+    /** A tab that can't be blocked. */
+    val quiet get() = tabs.filterNotNull().last { it !in sections }
+
+    /** The section of a video that someone sent. Snapchat's snaps can't be told from it, and the others have no chats with videos. */
+    val sent get() = when (this) { INSTAGRAM -> Section.INSTAGRAM_REELS; TIKTOK -> Section.TIKTOK_FEED; else -> null }
 
     abstract fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?>
 

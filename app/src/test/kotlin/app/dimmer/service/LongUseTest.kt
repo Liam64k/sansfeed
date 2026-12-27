@@ -12,14 +12,14 @@ import kotlin.random.Random
 
 /**
  * Long random use of apps that behave like apps, on phones from quick to very slow. What must always hold is checked
- * every 25 ms by [Sim]. `SIM_SEEDS=0-999` in the environment runs other phones, `SIM_READ=2500` makes them all read that slowly, and `SIM_TRACE=file` keeps what happened.
+ * every 25 ms by [Sim]. `SIM_SEEDS=0-999` in the environment runs other phones, `SIM_READ=2500` makes them all read that slowly and `SIM_READ=A23` as unevenly as a real one, and `SIM_TRACE=file` keeps what happened.
  */
 class LongUseTest {
     /** One phone and one person. */
     private class Use(val seed: Int, val model: Model) {
         val random = Random(seed * 31 + model.ordinal)
         val second = Model.entries.take(4).filter { it != model }.random(random)
-        val readMillis = listOf(20L, 40, 60, 100, 150, 250, 400, 700, 1_100, 1_500).random(random).let { System.getenv("SIM_READ")?.toLong() ?: it }
+        val readMillis = listOf(20L, 40, 60, 100, 150, 250, 400, 700, 1_100, 1_500).random(random).let { System.getenv("SIM_READ")?.toLongOrNull() ?: it }
         /** How rough this phone is. A third of them always react within the limits that Dimmer counts on. */
         val rough = seed % 3
         val sections = if (Kind.SHORTS in model.sections) some() + model.sections.getValue(Kind.SHORTS) + listOfNotNull(model.suggested.takeIf { random.nextInt(5) == 0 })
@@ -27,6 +27,7 @@ class LongUseTest {
             else if (model.suggested != null && random.nextBoolean()) some() - model.sections.getValue(Kind.HOME) + model.suggested!!
             else some() + model.sections.getValue(Kind.HOME)
         val sim = Sim(listOf(model, second), mapOf(model.app to blocked(*sections.toTypedArray()), second.app to AppSettings()), readMillis, Model.Variant(random.nextBoolean()))
+        val reports = listOf("none", "on every page", "a burst after a page", "all the time")[seed / 3 % 4]
         private fun some() = model.sections.values.toSet().filter { random.nextInt(3) > 0 }.toSet()
         val video = listOf(null, 50L, 200, 500).random(random)
         var steps = 0
@@ -35,6 +36,15 @@ class LongUseTest {
             if (random.nextInt(6) == 0) sim.apps[0].ghosts = setOf("post3", "clip3", "story3", "grid3", "message3", "home3", "reel3", "spot3", "opera3", "item3")
             if (rough == 2 && random.nextInt(5) == 0) sim.apps[0].homeIsDead = true
             sim.videoEvery = video
+            // Apps differ in what they report as a new window.
+            val often = Random(seed)
+            when (reports) {
+                "on every page" -> sim.reportsAfterPage = listOf(40)
+                "a burst after a page" -> sim.reportsAfterPage = (0L..500 step 100).toList()
+                "all the time" -> sim.reportsEvery = { often.nextLong(200, 600) }
+            }
+            // A real Galaxy A23 took 70 to 1570 ms for one and the same app.
+            if (System.getenv("SIM_READ") == "A23") sim.nextRead = { listOf(70L, 110, 180, 260, 400, 650, 1_000, 1_570).random(random) }
             sim.react = {
                 val longest = when (random.nextInt(20)) { in 0..12 -> 300; in 13..17 -> 1_000; else -> if (rough == 0) 1_000 else 2_000 }
                 Reaction(random.nextLong(0, longest.toLong()), random.nextBoolean(), rough == 2 && random.nextInt(30) == 0)
@@ -50,7 +60,7 @@ class LongUseTest {
                 )
             }
             // One read to see it, one that began too early, one to be sure and one to press. Slow reads need 2.4 s of proof.
-            val reads = readMillis * 14 / 10
+            val reads = (if (System.getenv("SIM_READ") == "A23") 1_570 else readMillis) * 14 / 10
             sim.openLimit = 9_000 + 6 * reads
             sim.pressLimit = 1_500 + 4 * reads + if (reads > 400) 2_400 else 0
             sim.bareLimit = 1_000 + 4 * reads
@@ -94,7 +104,7 @@ class LongUseTest {
 
         /** Nothing happens any more. */
         fun rest(): String? {
-            sim.videoEvery = null
+            sim.videoEvery = null; sim.reportsEvery = null
             sim.pass(60_000, step = 100)
             val reads = sim.reads.size; val presses = sim.presses.size
             sim.pass(60_000, step = 100)
@@ -111,7 +121,7 @@ class LongUseTest {
         val given = System.getenv("SIM_SEEDS")?.split("-")?.map { it.toInt() }
         val seeds = if (given != null) given[0]..given[1] else 0..19
         val broken = mutableListOf<Pair<Use, Sim.Broken>>()
-        val open = mutableListOf<Long>(); val bare = mutableListOf<Long>(); val first = mutableListOf<Long>()
+        val open = mutableListOf<Long>(); val bare = mutableListOf<Long>(); val inSight = mutableListOf<Long>(); val over = mutableListOf<Long>(); val first = mutableListOf<Long>()
         val free = mutableListOf<Long>(); val left = mutableMapOf<String, MutableList<Long>>()
         var scrolls = 0; var steps = 0; var presses = 0; var hours = 0L; var reads = 0; val pressedBy = IntArray(3); var races = 0; var lates = 0
         val out = System.getenv("SIM_TRACE")?.let { File("$it-$model.txt").printWriter() }
@@ -122,7 +132,7 @@ class LongUseTest {
             repeat(120) { use.step() }
             use.rest()?.let { broken += use to Sim.Broken("NO REST", use.sim.now, it) }
             broken += use.sim.broken.map { use to it }
-            open += use.sim.openFor; bare += use.sim.bareFor; first += use.sim.firstPress; free += use.sim.freeFor
+            inSight += use.sim.promises.bareFor; over += use.sim.promises.overFor; open += use.sim.openFor; bare += use.sim.bareFor; first += use.sim.firstPress; free += use.sim.freeFor
             use.sim.leftFor.forEach { (why, all) -> left.getOrPut(why) { mutableListOf() } += all }
             scrolls += use.sim.scrolls; steps += use.steps; presses += use.sim.presses.size; hours += use.sim.now; reads += use.sim.reads.size
             pressedBy[0] += use.sim.taps; pressedBy[1] += use.sim.backs; pressedBy[2] += use.sim.homes
@@ -133,9 +143,10 @@ class LongUseTest {
         println("SIM $model: ${seeds.count()} phones, $steps steps, ${hours / 60_000} min, $reads reads, $presses presses (own Home ${pressedBy[0]}, Back ${pressedBy[1]}, phone's Home ${pressedBy[2]}), $races crossed with the user, $lates just too late, $scrolls scrolls back")
         println("SIM $model: blocked page open ms (50/90/99/100%) ${open.spread()} of ${open.size}; first press after ${first.spread()}; feed uncovered ${bare.spread()} of ${bare.size}")
         println("SIM $model: button free ${free.spread()} of ${free.size}; covers " + left.entries.joinToString { "${it.key} ${it.value.spread()} of ${it.value.size}" })
+        println("SIM $model: blocked pictures in sight ms (50/90/99/100%) ${inSight.spread()} of ${inSight.size}; a cover over something else ${over.spread()} of ${over.size}")
         for ((rule, all) in broken.groupBy { it.second.rule }) {
             println("SIM $model $rule: ${all.size} times on ${all.map { it.first.seed }.distinct().size} phones, ${all.count { it.first.rough == 0 }} times on a phone that isn't rough")
-            all.sortedBy { it.first.rough }.take(12).forEach { (use, b) -> println("SIM    seed ${use.seed} rough ${use.rough} at ${b.at}: ${b.what}") }
+            all.sortedBy { it.first.rough }.take(12).forEach { (use, b) -> println("SIM    seed ${use.seed} rough ${use.rough} windows ${use.reports} at ${b.at}: ${b.what}") }
         }
         out?.use { file ->
             for ((use, b) in broken) {

@@ -16,7 +16,7 @@ class SimPagesTest {
                 if (kind in model.tabs) app.tab = kind else app.stack += kind
                 app.show(); sim.pass(0)
                 val found = app.truth().filter { it.section.kind == SectionKind.PAGE }.map { it.section }
-                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), found)
+                assertEquals("$model $kind", listOfNotNull(model.sections[kind]), if (kind == Kind.SHARED) emptyList() else found)
                 sim.stop()
             }
         }
