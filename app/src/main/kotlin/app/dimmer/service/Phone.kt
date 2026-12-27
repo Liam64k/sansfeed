@@ -38,8 +38,11 @@ internal interface Phone {
 }
 
 internal sealed interface Found {
-    /** [press] runs on the main thread and is false if the app wouldn't take it. */
-    class Button(val press: () -> Boolean) : Found
+    /**
+     * [press] runs on the main thread and is false if the app wouldn't take it. After it, [hasWorked] asks the app
+     * whether it has left the page, on the thread that reads. False can also mean that nothing shows it.
+     */
+    class Button(val hasWorked: () -> Boolean = { false }, val press: () -> Boolean) : Found
     data object Nothing : Found
     /** A landmark is gone, so this is another page than the one that was read. */
     data object OtherPage : Found

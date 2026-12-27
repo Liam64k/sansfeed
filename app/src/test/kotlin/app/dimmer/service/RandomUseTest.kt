@@ -111,13 +111,15 @@ class RandomUseTest {
             }
             follow()
         }
+        var homeDidNothing = false
         h.phone.onTap = { target: TapTarget ->
             if (target == MENU) menuAt = h.now()
             assertTrue("Tap outside the app, seed $seed", if (target == HOME_TAB) mayPressHomeButton() else mayAct())
             assertTrue("Tap on ${h.phone.sections}, seed $seed",
                 h.phone.sections.any { it.escape != Escape.COVER && it.tap == target && blockedNow(it.section) })
             follow()
-            if (target == HOME_TAB) assertTrue("The Home button again, seed $seed", ++stay.homeButton <= 1)
+            if (target == HOME_TAB) assertTrue("The Home button again, seed $seed", ++stay.homeButton <= 2)
+            if (stay.homeButton == 2) homeDidNothing = true
             when (random.nextInt(4)) {
                 0 -> h.show()
                 1 -> h.show(SUGGESTED.copy(tap = FOLLOWING_ROW))
@@ -182,7 +184,8 @@ class RandomUseTest {
         assertTrue("Counted ${h.usage.total()} of $inFront, seed $seed", h.usage.total() <= inFront)
         assertTrue(h.cover.areas.isEmpty())
         val pagesCovered = h.cover.log.flatten().filter { it == Section.INSTAGRAM_REELS || it == Section.INSTAGRAM_STORIES }
-        assertTrue("A page was covered, seed $seed", pagesCovered.isEmpty() || h.phone.backs + h.phone.taps + h.phone.homes >= 6)
+        val mayRest = h.phone.backs + h.phone.taps + h.phone.homes >= 6
+        assertTrue("A page was covered, seed $seed", pagesCovered.all { mayRest || homeDidNothing && it == Section.INSTAGRAM_REELS })
         val done = h.phone.backs + h.phone.tapsTried.size + h.phone.homes
         h.pass(600_000)
         assertEquals(done, h.phone.backs + h.phone.tapsTried.size + h.phone.homes)

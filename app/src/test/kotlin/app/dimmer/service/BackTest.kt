@@ -142,17 +142,17 @@ class BackTest {
         assertTrue(h.cover.log.isEmpty())
     }
 
-    @Test fun `a Home button that does nothing is followed by two Backs and the phone's home`() {
+    @Test fun `a Home button that does nothing is pressed again and followed by two Backs and the phone's home`() {
         val h = Harness(blockReels).start()
         val log = mutableListOf<Pair<String, Long>>()
         h.phone.onTap = { log += "tap" to h.now() }
         h.phone.onBack = { log += "back" to h.now() }
         h.phone.onHome = { log += "home" to h.now(); h.open(LAUNCHER) }
         h.open(); h.pass(5_000); h.show(REELS_WITH_HOME); h.play(20_000)
-        assertEquals(listOf("tap", "back", "back", "home"), log.map { it.first })
+        assertEquals(listOf("tap", "tap", "back", "back", "home"), log.map { it.first })
         val waits = log.map { it.second }.zipWithNext { a, b -> b - a }
-        assertTrue("$waits", waits[0] in 1_100..1_300 && waits[1] in 1_400..1_700 && waits[2] in 1_400..1_700)
-        assertTrue(h.cover.log.isEmpty())
+        assertTrue("$waits", waits[0] in 500..700 && waits[1] in 1_700..1_900 && waits[2] in 1_400..1_700 && waits[3] in 1_400..1_700)
+        assertEquals("Empty once the second press was needed", listOf(setOf(Section.INSTAGRAM_REELS), emptySet()), h.cover.log)
     }
 
     @Test fun `a Home button that the app doesn't let be pressed is tried twice, and Back waits a moment`() {
@@ -357,11 +357,11 @@ class BackTest {
             h.phone.onHome = { times += h.now() }
             h.open(); h.pass(5_000); h.show(REELS_WITH_HOME)
             if (events) h.play(125_000) else h.pass(125_000)
-            assertEquals("events: $events", 1, h.phone.homeTaps)
+            assertEquals("events: $events", 2, h.phone.homeTaps)
             assertEquals("events: $events", 2, h.phone.backs)
-            assertEquals("events: $events, $times", 5, times.size)
+            assertEquals("events: $events, $times", 4, times.size)
             assertTrue("$times", times.zipWithNext { a, b -> b - a }.min() >= 30_000)
-            assertTrue(h.cover.log.isEmpty())
+            assertEquals("Empty, without a gap", listOf(setOf(Section.INSTAGRAM_REELS)), h.cover.log)
         }
     }
 
@@ -397,6 +397,7 @@ class BackTest {
 
     @Test fun `losing and finding the page by turns leads to a few presses and then hardly any, never the phone's home`() {
         val h = Harness(blockReels).start()
+        h.phone.showsLeaving = false
         h.open(); h.pass(5_000)
         for (page in listOf(REELS_WITH_HOME, REELS)) {
             val before = h.phone.homeTaps + h.phone.backs
@@ -752,14 +753,14 @@ class BackTest {
             h.phone.sections = listOf(page)
             h.windows(*besideChrome)
             h.play(60_000)
-            assertEquals(if (page == REELS) 0 else 1, h.phone.homeTaps)
+            assertEquals(if (page == REELS) 0 else 2, h.phone.homeTaps)
             assertEquals("They would go to the other app", 0, h.phone.backs + h.phone.homes)
             assertTrue(h.cover.log.isEmpty())
             // Going back there by using this half works as usual.
             h.show(); h.windows(app(INSTAGRAM, TOP_HALF), app(CHROME, BOTTOM_HALF, layer = 2, focused = false))
             h.play(4_000)
             h.show(page); h.play(500)
-            assertEquals(if (page == REELS) 1 else 2, h.phone.backs + h.phone.homeTaps)
+            assertEquals(if (page == REELS) 1 else 3, h.phone.backs + h.phone.homeTaps)
         }
     }
 

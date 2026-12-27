@@ -170,11 +170,11 @@ internal class AndroidPhone(
 
     override fun find(window: AppWindow, target: TapTarget, landmarks: Set<String>): Found {
         val search = TapSearch(SystemClock::elapsedRealtime)
-        kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target) }
+        kept?.takeIf { it.first == window.id }?.let { search.findKept(it.second, target, landmarks, window.bounds) }?.let { return button(it, target, window, landmarks) }
         val result = search.find(freshTop(window) ?: return Found.Nothing, target, landmarks, window.bounds)
         val found = result.node ?: return Found.Nothing
         if (!result.hasLandmarks) return Found.OtherPage
-        return button(found, target)
+        return button(found, target, window, landmarks)
     }
 
     private fun freshTop(window: AppWindow): AndroidNode? {
@@ -188,8 +188,12 @@ internal class AndroidPhone(
     }
 
     /** It may be pressed some time after it was found. */
-    private fun button(found: AndroidNode, target: TapTarget) = Found.Button {
-        TapSearch(SystemClock::elapsedRealtime).isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    private fun button(found: AndroidNode, target: TapTarget, window: AppWindow, landmarks: Set<String>): Found.Button {
+        val search = TapSearch(SystemClock::elapsedRealtime)
+        val onPage = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks }
+        return Found.Button(search.leaving(found, onPage, window.bounds)) {
+            search.isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        }
     }
 
     /**

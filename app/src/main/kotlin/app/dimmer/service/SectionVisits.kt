@@ -134,9 +134,11 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     private var pressed: Exit? = null
     private var pressedAt = 0L
     /** Since the page was last away, as everything below. */
-    var homeTried = false
-        private set
+    private var homePresses = 0
     private var homeFails = 0
+    /** The app has shown that its Home button worked, but the page hasn't been seen gone since. */
+    private var leaving = false
+    private var homeIsOpen = false
     var backTries = 0
         private set
     /** The app may still be drawing its Home button. */
@@ -147,18 +149,28 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     /** Not before this. */
     var phoneHomeAgainAt = 0L
     fun nextExit(hasHomeButton: Boolean): Exit = when {
-        hasHomeButton && !homeTried -> Exit.HOME_BUTTON
+        // An app that is slow to show its Home would be closed by Back, so the button is pressed twice.
+        hasHomeButton && homePresses < MOST_HOME_PRESSES && homeFails < MOST_HOME_FAILS -> Exit.HOME_BUTTON
         backTries < arrival.mostBackTries && backRefusals < MOST_REFUSALS -> Exit.BACK
         else -> Exit.PHONE_HOME
     }
     fun pressed(exit: Exit, at: Long) {
         pressed = exit
         pressedAt = at
-        if (exit == Exit.HOME_BUTTON) homeTried = true
+        leaving = false
+        if (exit == Exit.HOME_BUTTON) homePresses++
         if (exit == Exit.BACK) backTries++
     }
     /** It wasn't there, or the app wouldn't take the press. It may have moved while the page was drawn. */
-    fun homeFailed() { if (++homeFails == MOST_HOME_FAILS) homeTried = true }
+    fun homeFailed() { homeFails++ }
+    /** The Home button had time to work, and the page was still there. */
+    val resists: Boolean get() = homePresses == MOST_HOME_PRESSES
+    /** When the Home button may be pressed, if [slow] is when even a slow app has left the page and [again] when most have. */
+    fun homeFrom(again: Long, slow: Long): Long = when {
+        leaving && homeIsOpen -> slow
+        pressed == Exit.HOME_BUTTON -> again
+        else -> 0L
+    }
     /** How often the app's own way out was pressed. */
     var taps = 0
     fun mayTap(times: Int): Boolean = taps + times <= MOST_TAPS
@@ -180,6 +192,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         if (!sighting.complete) interrupted()
         else if (sighting.fresh) freshFinds.keep(sighting.readAt)
         finds.keep(sighting.readAt)
+        homeIsOpen = detection.tap?.let(sighting.isOpen) == true
         detection.region?.takeUnless { it.isEmpty }?.let {
             region = it
             regionAt = sighting.endedAt
@@ -210,12 +223,22 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
             if (pressed == Exit.HOME_BUTTON && leftFor) presses.lastWorked()
             pressWorked()
         }
+        if (pressed == null) leaving = false
     }
+
+    /** The app itself showed that its Home button led away, though no read has. */
+    fun homeWorked(presses: Presses) {
+        presses.lastWorked()
+        pressWorked()
+        leaving = true
+    }
+    /** Whether it isn't known yet if the last press did anything. */
+    fun awaits(at: Long): Boolean = pressed == Exit.HOME_BUTTON && pressedAt == at
 
     /** The user can be back within a moment, by swiping or opening the next video. All ways out are open again. */
     private fun pressWorked() {
         pressed = null
-        homeTried = false
+        homePresses = 0
         homeFails = 0
         backTries = 0
         backRefusals = 0
@@ -233,6 +256,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         const val MOST_TAPS = 3
         const val MOST_REFUSALS = 3
         const val MOST_HOME_FAILS = 2
+        const val MOST_HOME_PRESSES = 2
         const val BUTTON_COMES_MILLIS = 700L
         const val MOST_FINDS = 40
         /** For pages with gaps, where a missing section proves little. */

@@ -21,7 +21,9 @@ class TapSearchTest {
     ) : UiNode {
         override val label: String? = null
         override val editable = false
-        override val selected = false
+        override var selected = false
+        var gone = false
+        override fun refresh() = !gone
         override val scrollable = false
         override val childCount get() = children.size
         override fun child(index: Int): Node? = children[index]
@@ -56,6 +58,21 @@ class TapSearchTest {
         )
         for ((what, other) in others) assertNull(what, find(page(other)))
         assertNull(find(page()))
+    }
+
+    @Test fun `a press has worked when the tab opens or a landmark goes`() {
+        val large = Bounds(0, 100, 1080, 2200)
+        fun worked(tab: Node, landmark: Node = Node("pager", large), after: () -> Unit): Boolean =
+            TapSearch { now }.leaving(tab, listOf(landmark), SCREEN).also { assertFalse("Too early", it()); after() }()
+        val tab = tab()
+        assertFalse(worked(tab) {})
+        assertTrue(worked(tab) { tab.selected = true })
+        assertFalse("It was the open one already", worked(tab) {})
+        val icon = Node()
+        assertTrue("In its icon", worked(Node(children = listOf(icon))) { icon.selected = true })
+        val page = Node("pager", large)
+        assertTrue(worked(tab(), page) { page.gone = true })
+        assertFalse("It was gone before", worked(tab(), page) {})
     }
 
     @Test fun `a landmark counts when it is large and visible, also after the button`() {

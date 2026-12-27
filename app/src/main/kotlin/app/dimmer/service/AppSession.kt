@@ -114,6 +114,8 @@ internal class AppSession(
         var barTries = 0
         /** Before this Back and the phone's Home would come on top of a press that is still at work. */
         var backFrom = 0L
+        /** The same for pressing the Home button again. */
+        var homeAgainFrom = 0L
         /** The app's Home button, when finding it took so long that the page has to be read again before it is pressed. */
         var foundHome: FoundHome? = null
         var nextRead: Job? = null
@@ -568,6 +570,7 @@ internal class AppSession(
         } finally {
             visit.reading = false
         }
+        heldUp(visit, read.cost, usual = maxOf(visit.read?.cost ?: 0L, visit.freshTook))
         if (fresh) visit.freshTook = if (read.snapshot == null) 0L else read.cost
         // Android 12 and older can't always do it.
         if (fresh && read.snapshot != null && !read.fresh) visit.freshAt = freshBefore
@@ -913,7 +916,7 @@ internal class AppSession(
         Wanted.Nothing, Wanted.CloseMenu -> showCover(visit, emptyList(), scene)
         is Wanted.Cover -> showCover(visit, wanted.areas.map { withWayOut(visit, it) }, scene)
         is Wanted.Leave ->
-            if (wanted.home != null && visit.sections[wanted.section]?.homeTried == false) leave(visit, wanted, scene, justRead)
+            if (wanted.home != null && visit.sections[wanted.section]?.nextExit(hasHomeButton = true) == Exit.HOME_BUTTON) leave(visit, wanted, scene, justRead)
             else showCover(visit, emptyList(), scene)
         is Wanted.Tap -> showCover(visit, areaOf(wanted.section, wanted.fallback), scene)
     }
@@ -1131,6 +1134,12 @@ internal class AppSession(
             val coverFrom = stay.foundSince?.takeIf { cover.isEmpty() && visit.sections.presses.resting }?.let { it + REST_COVER_AFTER_MILLIS }
             return requestRead(visit, minOf(from, coverFrom ?: from))
         }
+        // Android's copy can lag behind an app that left the page late, and the next press would then hit another one.
+        if (visit.freshAt < (if (exit == Exit.HOME_BUTTON) from else visit.backFrom)) {
+            showCover(visit, cover, scene)
+            visit.confirming = true
+            return requestRead(visit, atOnce = true)
+        }
         // At worst the Home button opens the app's Home from the page after it, so one recent read is enough. Back can leave too far.
         if (surelyIn(visit, leave.section, null, scene, justRead, if (exit == Exit.HOME_BUTTON) Proof.ONE_READ else Proof.SURE_DESPITE_GAPS, cover) == null) return
         when (exit) {
@@ -1140,6 +1149,11 @@ internal class AppSession(
                 if (pressed) pressed(visit, stay, exit) else stay.backRefusals++
                 val settles = if (pressed) settles(visit, SETTLE_AFTER_BACK_MILLIS) else SETTLE_MILLIS
                 visit.settledAt = clock.elapsed() + settles
+                if (pressed) {
+                    visit.backFrom = visit.settledAt
+                    // Shows whether the app is frozen, and then the wait gets longer.
+                    requestRead(visit)
+                }
                 readWhenSettled(visit, settles)
             }
             Exit.PHONE_HOME -> {
@@ -1155,12 +1169,12 @@ internal class AppSession(
     }
 
     /**
-     * The page is empty while Dimmer may not press, with the app's bars free, and then until it is gone. Not at once,
-     * or it would flash with a detector that finds and loses the page.
+     * The page is empty while Dimmer may not press or the Home button does nothing, with the app's bars free, and then
+     * until it is gone. Not at once, or it would flash with a detector that finds and loses the page.
      */
     private fun coverAtRest(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here): List<CoverArea> {
         val foundFor = (visit.read?.startedAt ?: 0L) - (stay.foundSince ?: Long.MAX_VALUE)
-        if (leave.section !in visit.covered && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
+        if (leave.section !in visit.covered && !stay.resists && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
         val region = leave.region ?: return emptyList()
         val window = scene.window.bounds
         val fills = region.top <= window.top && region.bottom >= window.bottom
@@ -1173,7 +1187,7 @@ internal class AppSession(
         val foundSince = stay.foundSince ?: clock.elapsed()
         presses.onPage(clock.elapsed(), foundSince)
         val from = when (exit) {
-            Exit.HOME_BUTTON -> 0L
+            Exit.HOME_BUTTON -> stay.homeFrom(again = visit.homeAgainFrom, slow = visit.backFrom)
             Exit.BACK -> maxOf(visit.backFrom, stay.backFrom)
             Exit.PHONE_HOME -> maxOf(visit.backFrom, stay.phoneHomeAgainAt)
         }
@@ -1187,19 +1201,31 @@ internal class AppSession(
         visit.sections.presses.add(clock.elapsed())
     }
 
+    /** A frozen app hasn't dealt with the last press either, so the waits after that go on when it answers again. */
+    private fun heldUp(visit: Visit, took: Long, usual: Long) {
+        val held = took - usual - QUICK_READ_MILLIS
+        if (held <= 0) return
+        val since = clock.elapsed() - took
+        if (visit.settledAt > since) visit.settledAt += held
+        if (visit.homeAgainFrom > since) visit.homeAgainFrom += held
+        if (visit.backFrom > since) visit.backFrom += held
+    }
+
     /** An app that is slow to answer is slow to change its page as well. */
     private fun settles(visit: Visit, usual: Long): Long = maxOf(usual, 3 * (visit.read?.cost ?: 0L))
 
     private fun pressHomeButton(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here) {
         // The user may have gone on since the page was read. If that seems so again and again, it is the landmarks that change.
         val landmarks = if (stay.pageGone < MOST_PAGE_GONE) visit.read?.landmarks.orEmpty() else emptySet()
-        press(visit, leave.section, leave.home!!, scene, landmarks) { result ->
+        press(visit, leave.section, leave.home!!, scene, landmarks) { result, button ->
             when (result) {
                 // What opens is read at once, but the page that is left can take a while to go.
                 Press.DONE -> {
                     pressed(visit, stay, Exit.HOME_BUTTON)
                     visit.settledAt = clock.elapsed() + SETTLE_IN_APP_MILLIS
+                    visit.homeAgainFrom = clock.elapsed() + settles(visit, HOME_AGAIN_MILLIS)
                     visit.backFrom = clock.elapsed() + settles(visit, SETTLE_AFTER_HOME_MILLIS)
+                    watchHomeButton(visit, stay, leave.section, button as Found.Button)
                 }
                 Press.OTHER_PAGE -> { stay.pageGone++; visit.settledAt = 0L }
                 Press.FAILED -> {
@@ -1220,11 +1246,31 @@ internal class AppSession(
         }
     }
 
+    /** The user can be back on the page before a read has seen it gone. Back would then leave the app. */
+    private fun watchHomeButton(visit: Visit, stay: SectionVisit, section: Section, button: Found.Button) {
+        val pressedAt = clock.elapsed()
+        visit.scope.launch {
+            while (clock.elapsed() < visit.backFrom) {
+                val (worked, took) = withContext(readContext) {
+                    val began = clock.elapsed()
+                    attempt("Checking a tab", false) { button.hasWorked() } to clock.elapsed() - began
+                }
+                heldUp(visit, took, usual = 0L)
+                if (visit.sections[section] !== stay || !stay.awaits(pressedAt)) return@launch
+                if (worked) {
+                    stay.homeWorked(visit.sections.presses)
+                    return@launch requestRead(visit)
+                }
+                delay(HOME_CHECK_MILLIS)
+            }
+        }
+    }
+
     /** Presses the app's own way out, such as its Following tab. */
     private fun tap(visit: Visit, tap: Wanted.Tap, scene: Scene.Here, justRead: Boolean) {
         val stay = surelyIn(visit, tap.section, tap.fallback, scene, justRead) ?: return
         stay.taps++
-        press(visit, tap.section, tap.target, scene, landmarks = emptySet()) { result ->
+        press(visit, tap.section, tap.target, scene, landmarks = emptySet()) { result, _ ->
             if (result == Press.DONE) pressed(visit, tap, scene.window.id)
             // A slow app takes the press late, and what was read until then says nothing.
             visit.settledAt = clock.elapsed() + SETTLE_MILLIS
@@ -1246,15 +1292,20 @@ internal class AppSession(
 
     /** Finds [target] again and presses it, unless something has happened by then. */
     private fun press(
-        visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, landmarks: Set<String>, then: (Press) -> Unit,
+        visit: Visit, section: Section, target: TapTarget, scene: Scene.Here, landmarks: Set<String>, then: (Press, Found) -> Unit,
     ) {
         val isHome = target.step == TapStep.ONLY && visit.sections[section]?.detection?.escape == Escape.GO_BACK
         val found = visit.foundHome?.takeIf { isHome && it.window == scene.window && it.target == target && it.page == visit.page && it.turn == visit.turn }
         visit.foundHome = null
-        if (found != null) return then(if (attempt("Pressing a tab", false) { found.button.press() }) Press.DONE else Press.FAILED)
+        if (found != null) {
+            visit.pressing = true
+            val taken = attempt("Pressing a tab", false) { found.button.press() }
+            visit.pressing = false
+            return pressEnded(visit) { then(if (taken) Press.DONE else Press.FAILED, found.button) }
+        }
         act(visit, section, scene, isHome, { phone.find(scene.window, target, landmarks) }) { result, button ->
             if (result == Press.LATER) visit.foundHome = FoundHome(scene.window, target, button as Found.Button, visit.page, visit.turn)
-            then(result)
+            then(result, button)
         }
     }
 
@@ -1272,23 +1323,26 @@ internal class AppSession(
             val found = withContext(readContext) {
                 attempt("Finding a tab", Found.Nothing) { if (visit.tapStands) find() else Found.Nothing }
             }
-            visit.pressing = false
             // Looking for it takes a moment, in which anything can have happened.
             val same = visit === this@AppSession.visit && visit.tapStands &&
                 settingsNow(visit)?.blocks(section) == true && isUnchanged(visit, scene)
-            then(
-                when {
-                    !same -> Press.DROPPED
-                    found == Found.OtherPage -> Press.OTHER_PAGE
-                    // Another page can have the same button in the same place.
-                    isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> Press.LATER
-                    found is Found.Button && attempt("Pressing a tab", false) { found.press() } -> Press.DONE
-                    else -> Press.FAILED
-                },
-                found,
-            )
-            visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
+            val result = when {
+                !same -> Press.DROPPED
+                found == Found.OtherPage -> Press.OTHER_PAGE
+                // Another page can have the same button in the same place.
+                isHome && found is Found.Button && visit.change != change && clock.elapsed() - since > QUICK_READ_MILLIS -> Press.LATER
+                found is Found.Button && attempt("Pressing a tab", false) { found.press() } -> Press.DONE
+                else -> Press.FAILED
+            }
+            visit.pressing = false
+            pressEnded(visit) { then(result, found) }
         }
+    }
+
+    /** What the app reported during the press is only read after [then], which may first ask whether the press worked. */
+    private fun pressEnded(visit: Visit, then: () -> Unit) {
+        then()
+        visit.readAgainAt?.let { visit.readAgainAt = null; requestRead(visit, it) }
     }
 
     private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
@@ -1504,7 +1558,7 @@ internal class AppSession(
         /** Instagram takes 700 to 1000 ms to close a full-screen viewer, or more on a slow phone, and a second Back would leave too far. */
         const val SETTLE_AFTER_BACK_MILLIS = 1_400L
         /** The same after the app's own Home button, which changes the page faster. */
-        const val SETTLE_AFTER_HOME_MILLIS = 1_100L
+        const val SETTLE_AFTER_HOME_MILLIS = 1_700L
         /** Until something else on the page that it opened may be pressed. */
         const val SETTLE_IN_APP_MILLIS = 400L
         const val SECOND_READ_MILLIS = 150L
@@ -1536,6 +1590,8 @@ internal class AppSession(
         const val COVER_LASTS_MILLIS = 1_200L
         const val MISSING_LASTS_MILLIS = 700L
         const val MOST_PAGE_GONE = 2
+        const val HOME_CHECK_MILLIS = 50L
+        const val HOME_AGAIN_MILLIS = 500L
         const val REST_COVER_AFTER_MILLIS = 500L
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24

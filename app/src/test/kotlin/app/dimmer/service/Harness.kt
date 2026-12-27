@@ -215,6 +215,8 @@ internal class Harness(
         val homeTaps get() = tapsTried.count { it == HOME_TAB }
         /** What the app does when it is pressed. Nothing, unless a test says so. */
         var onTap: (TapTarget) -> Unit = {}
+        /** Asked right after a press, the app shows that its page is gone. */
+        var showsLeaving = true
         /** A slow app holds up the thread that reads. */
         var tapTakes = 0L
 
@@ -296,7 +298,7 @@ internal class Harness(
             // Like TapSearch, it presses only what is still there.
             if (windows.none { it.id == window.id } || (if (page != null) homeOnPage != target else sections.none { it.tap == target })) return Found.Nothing
             if (page == null && !ScreenSnapshot(window.packageName, null, window.bounds, true, screen).landmarks().containsAll(landmarks)) return Found.OtherPage
-            return Found.Button {
+            return Found.Button({ showsLeaving && page == null && sections.none { it.tap == target } }) {
                 log += "tap"
                 tapTimes += now()
                 onTap(target)
