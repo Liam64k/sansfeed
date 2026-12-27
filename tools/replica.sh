@@ -7,7 +7,7 @@
 # Steps: tap:<name of an element>, tap:<x>,<y>, back, down or up (scroll), down:5,
 # drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), slow:<name> (three slow drags down and back), fast:<name> (one quick drag), twice:<x>,<y> (two quick taps that may open nothing), type:<word>, aside (swipe to the left over the page),
 # open:<page>, journey:<name>, light, dark, tabs:late (for the pages opened after it, see TABS), home, app (from the home screen back into it), wait:<seconds>, block:<pages, extras, none or sections with a + between them>,
-# cold (the app starts anew), film:<any step> (a video of it, and when the page and its top bar changed).
+# cold (the app starts anew), trace:<any step> (Android's trace of it, next to the picture), film:<any step> (a video of it, and when the page and its top bar changed).
 # BLOCK="instagram_reels instagram_feed" chooses what is blocked, BLOCK=pages (default), extras or none. DARK=1. VIDEO=1.
 # TABS=late: a pressed tab is told as not selected yet. Without it, it is selected when Dimmer hears of the press.
 # JOURNEY=floating takes lab/src/main/assets/replica/<app>/floating.json: Instagram 459, whose tab bar floats.
@@ -65,6 +65,14 @@ film() {
     cp "$work/film.mp4" "$out-$(printf %02d "$number")-film.mp4"
     python tools/replica.py film "$work/film.mp4" || true
 }
+# What each process did during a step, by Android's own trace. Its clock marker gives the time of day, as in the page's log.
+trace() {
+    device 10 shell "atrace --async_start -b 16384 -a app.dimmer.debug,$lab view wm input" >/dev/null
+    step "$1"
+    sleep 1.5
+    device 30 shell "atrace --async_stop -b 16384 view wm input" > "$out-$(printf %02d "$number")-trace.txt" || true
+    inside 'cat files/replica-log.txt' > "$out-$(printf %02d "$number")-log.txt"
+}
 step() {
     local what=${1%%:*} with= count i x y
     [[ $1 == *:* ]] && with=${1#*:}
@@ -74,6 +82,7 @@ step() {
         tabs) TABS=$with ;;
         cold) device 10 shell am force-stop "$lab"; open_page feed ;;
         film) film "$with" ;;
+        trace) trace "$with" ;;
         block)
             BLOCK=${with//+/ }
             set_blocks
@@ -123,7 +132,7 @@ failed=0 number=0 lines=0
 for each in "open:$page" "$@"; do
     number=$((number + 1))
     before=$(last_page) fault=
-    [[ $each =~ ^(film:)?(open|journey|cold) ]] && before=-1
+    [[ $each =~ ^((film|trace):)?(open|journey|cold) ]] && before=-1
     step "$each"
     # At once, for what shows only for a moment, and when everything has come to rest.
     picture "screencap -p" "$work/soon.png"
@@ -135,21 +144,21 @@ for each in "open:$page" "$@"; do
         [[ $(inside "ls files" 2>/dev/null) == *"replica-$after.png"* ]] && break
         sleep 0.5
     done
-    if [[ -z $fault && $each =~ ^(film:)?tap: && $(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1))) != *'touch on'* ]]; then
+    if [[ -z $fault && $each =~ ^((film|trace):)?tap: && $(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1))) != *'touch on'* ]]; then
         fault='The touch did not reach the app'
         printf '%s\n' "$fault"
     fi
-    if [[ $each =~ ^(film:)?twice: ]] && inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | grep -q ', opens '; then
+    if [[ $each =~ ^((film|trace):)?twice: ]] && inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | grep -q ', opens '; then
         fault='FAIL: a tap reached the page behind'; printf '%s\n' "$fault"; failed=1
     fi
     # The page that the touch leads to has to have been opened, also if Dimmer has left it since.
     wanted=$(inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | sed -n 's/.* touch on .*, opens //p' | tail -1 || true)
-    if [[ -z $fault && $each =~ ^(film:)?tap: && -n $wanted && $wanted != back ]] &&
+    if [[ -z $fault && $each =~ ^((film|trace):)?tap: && -n $wanted && $wanted != back ]] &&
         ! inside 'cat files/replica-log.txt' | tail -n +$((lines + 1)) | grep -qE " page [0-9]+ $wanted\$"; then
         fault="FAIL: $wanted did not open"; printf '%s\n' "$fault"; failed=1
     fi
     parts=()
-    [[ $each =~ ^(film:)?(open|journey|cold) ]] && before=$((after - 1))
+    [[ $each =~ ^((film|trace):)?(open|journey|cold) ]] && before=$((after - 1))
     # Every page that was open during the step. Without a new one, the page as it is now.
     first=$((before + 1)); (( first > after )) && first=$after
     for (( n = first; n <= after; n++ )); do
@@ -178,7 +187,7 @@ for each in "open:$page" "$@"; do
     printf 'SHOT %s\n' "$(cygpath -m "$file")"
     log=$(inside 'cat files/replica-log.txt' 2>/dev/null || true)
     # The time in milliseconds since the line before it.
-    [[ $each =~ ^(film:)?(open|journey|cold) ]] && lines=0
+    [[ $each =~ ^((film|trace):)?(open|journey|cold) ]] && lines=0
     awk -v from="$lines" 'NR > 1 { gap = $1 - last } { last = $1; $1 = ""; if (NR > from) printf "  +%d ms%s\n", gap, $0 }' <<< "$log"
     lines=$(grep -c . <<< "$log" || true)
 done

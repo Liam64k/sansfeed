@@ -37,7 +37,8 @@ class StoriesDragTest {
         h.phone.onScroll = { show(top) }
         h.windows(app(FACEBOOK))
         h.play(6_000, packageName = FACEBOOK)
-        val belowStories = listOf(Bounds(0, 1151, 1080, 2270))
+        // The cover begins in the empty space under the stories, which end at 1145.
+        val belowStories = listOf(Bounds(0, 1145, 1080, 2270))
         assertEquals(belowStories, h.cover.areas.map { it.region })
         repeat(4) {
             show(scrolled)
