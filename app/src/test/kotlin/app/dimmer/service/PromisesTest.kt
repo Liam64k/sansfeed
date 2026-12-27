@@ -68,7 +68,7 @@ class PromisesTest {
         for (model in Model.entries.filter { it.sent != null }) everywhere(model, setOf(model.sent!!)) {
             open(0, Kind.INBOX); pass(12_000)
             openPage(Kind.CHAT); pass(6_000)
-            openPage(Kind.SHARED); pass(20_000)
+            openPage(model.sentKind); pass(20_000)
             must("back in the chat", front?.top == Kind.CHAT)
             must("one press", presses.size == 1)
         }
@@ -76,12 +76,27 @@ class PromisesTest {
     }
 
     @Test fun `stories stay usable when only the feed is blocked`() {
-        everywhere(Model.INSTAGRAM, setOf(Section.INSTAGRAM_FEED)) {
+        for (model in Model.entries.filter { it.tray != null }) everywhere(model, setOf(model.sections.getValue(Kind.HOME))) {
             open(0); pass(12_000)
             must("the row of stories can be touched", openPage(Kind.STORY)); pass(20_000)
             must("the story stays open", front?.top == Kind.STORY && presses.isEmpty())
             back(); pass(12_000)
             must("the feed is hidden", promises.isHidden)
+        }
+        allHeld()
+    }
+
+    @Test fun `a drag on the row of stories shows no post for long, and the row comes back`() {
+        for (model in Model.entries.filter { it.tray != null }) for (by in listOf(150, 300, 1_200)) everywhere(model, setOf(model.sections.getValue(Kind.HOME))) {
+            open(0); pass(12_000)
+            must("the row can be touched", dragRow(by)); pass(300)
+            val still = now
+            while (!promises.isHidden && now < still + 15_000) pass(25)
+            val whole = finished.count { it >= still }
+            println("SIM drag $model by $by, reads $readMillis: posts gone after ${now - still} ms, $whole reads")
+            must("posts gone after ${now - still} ms and $whole reads", now - still <= 25 || whole <= 1)
+            pass(8_000)
+            must("the row is back, still ${front!!.scrolled} away", front!!.scrolled == 0)
         }
         allHeld()
     }

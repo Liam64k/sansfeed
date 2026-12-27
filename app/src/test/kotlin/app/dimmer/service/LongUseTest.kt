@@ -96,7 +96,7 @@ class LongUseTest {
                     sim.settings.value = sim.settings.value.copy(schedules = listOf(new))
                 }
                 38 -> repeat(random.nextInt(2, 12)) { if (app != null) sim.windowsChanged(); sim.pass(random.nextLong(50, 600)) }
-                39 -> { val open = sim.front; repeat(5) { open?.report(); sim.pass(100) } }
+                39 -> if (random.nextBoolean() && sim.dragRow(random.nextInt(100, 1_500))) Unit else { val open = sim.front; repeat(5) { open?.report(); sim.pass(100) } }
             }
             sim.pass(when (random.nextInt(10)) { 0, 1 -> random.nextLong(20, 300); in 2..5 -> random.nextLong(300, 2_000); in 6..8 -> random.nextLong(2_000, 8_000); else -> random.nextLong(8_000, 25_000) })
         }
