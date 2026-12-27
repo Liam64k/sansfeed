@@ -70,6 +70,7 @@ class RuleSetTest {
         val cover = "{\"escape\":\"COVER\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]}}}"
         fun chat(match: String) = "\"fromChat\":[$match],"
         assertTrue(RuleSet.parse(file(back, extra = chat("{\"ids\":[\"b\"]}"))).supports(Section.INSTAGRAM_REELS))
+        assertTrue("one of its rules is enough", RuleSet.parse(file("$cover,$back", extra = chat("{\"ids\":[\"b\"]}"))).supports(Section.INSTAGRAM_REELS))
         rejects(file(cover, extra = chat("{\"ids\":[\"b\"]}")))
         rejects(file(back, extra = chat("{}")))
     }

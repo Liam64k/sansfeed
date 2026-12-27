@@ -138,4 +138,31 @@ class SnapchatFacebookTest {
         assertNothing("loading", screen(FACEBOOK, progress, windowClass = name))
         assertNothing("another page", screen(FACEBOOK, picture, progress))
     }
+
+    // Notifications has the same list. That its rows stay low and that it can put its bars away as Home does are assumptions.
+    @Test fun `scrolled notifications with a tall block of suggestions are not the feed`() {
+        val rows = Array(5) { node(null, row(91 + it * 240, 331 + it * 240), type = GROUP, clickable = true) }
+        assertNothing("notifications", screen(FACEBOOK, feed(*rows, node(null, row(1291, 2270)))))
+        assertFinds(Section.FACEBOOK_FEED, screen(FACEBOOK, feed(node(null, row(91, 300)), node(null, row(300, 1900)), node(null, row(1900, 2100)), node(null, row(2100, 2270)))))
+    }
+
+    // Marketplace has its own section. Groups puts its bars away as well: TimeHUD on 587, whose list has another name in whitelister's notes on 588.
+    @Test fun `Marketplace, Groups and Friends are left alone`() {
+        val items = node(null, row(91, 2270), node(null, row(335, 1500)), post, type = RECYCLER, scrollable = true)
+        assertNothing("Groups, scrolled", screen(FACEBOOK, items))
+        for (tab in 2..5) assertNothing("tab $tab", screen(FACEBOOK, items, topBar, fbTabs(tab)))
+        assertNothing("a photo in a group", screen(FACEBOOK, node(null, row(91, 2270), type = "android.widget.ImageView"), node(null, Bounds(948, 91, 1069, 212), type = BUTTON, clickable = true)))
+    }
+
+    // terminal-launcher, 14.31: the lists and the bar. No page is touched, whatever is blocked. Only the two hidden buttons are found there.
+    @Test fun `Snapchat's chats, camera and sending are left alone`() {
+        val chats = node(null, row(253, 2117), node("friend_card_frame", Bounds(11, 315, 299, 687)),
+            *Array(8) { node("ff_item", row(700 + it * 148, 845 + it * 148), type = VIEW, clickable = true) }, type = RECYCLER, scrollable = true)
+        assertNothing("list of chats", screen(snapchat, chats, snapTabs))
+        assertNothing("camera", screen(snapchat, node("camera_page", PHONE), snapTabs))
+        assertNothing("a snap over the list", screen(snapchat, chats, snapTabs, snap))
+        assertNothing("a snap over the chat, with a field to reply", screen(snapchat, snapTabs, *chat, snap, node(null, row(2200, 2330), type = EDIT_TEXT)))
+        assertNothing("a friend's story over the page of stories", screen(snapchat, node(null, row(253, 2117), node("df_large_story", Bounds(28, 1282, 531, 2110)), type = RECYCLER, scrollable = true), snapTabs, snap))
+        assertNothing("a new snap", screen(snapchat, snapTabs, node("preview_frame", PHONE), node("send_to_send_button", Bounds(900, 2100, 1060, 2260))))
+    }
 }

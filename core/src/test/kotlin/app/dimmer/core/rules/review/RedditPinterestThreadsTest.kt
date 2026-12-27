@@ -123,4 +123,27 @@ class RedditPinterestThreadsTest {
 
     @Test fun `search and menu stay free above Threads' feed`() =
         assertEquals(Bounds(0, 121, 576, 1180), threads().region(Section.THREADS_HOME))
+
+    // Names from public sources: ActivityFeedScreen and SettingsScreen (HushThreads, walk-app-core.ps1), the results' menu and
+    // the back button (taktik-bot). Assumption: the feed is still in the tree under them.
+    @Test fun `no other page of Threads is emptied with a feed that lies under it`() {
+        for (id in listOf("ActivityFeedScreen", "SettingsScreen", "ProfileScreen", "BdsSearchBar", "serp_navigation_bar_menu_button",
+            "navigation_bar_back_button", "messaging_message_box", "new_thread_screen_composer"))
+            assertNothing(id, threads(node(id, Bounds(0, 49, 576, 1180), type = VIEW)))
+    }
+
+    // inbox_screen: a script whose author names a phone of March 2026. Assumption: the feed is still in the tree under it.
+    @Test fun `no other page of Reddit is emptied with a feed that lies under it`() {
+        for (id in listOf("inbox_screen", "subreddit_screen_surface", "comment_lazy_column", "fbp_screen")) {
+            val home = redditHome()
+            assertNothing(id, home.copy(root = home.root.copy(children = home.root.children + node(id, Bounds(0, 83, 1080, 2010), type = VIEW))))
+        }
+    }
+
+    @Test fun `no other page of Pinterest is emptied with a feed or search page that lies under it`() {
+        for (id in listOf("user_profile", "board_host_view_container", "closeup_back_button", "fragment_news_hub_detail", "unified_inbox_toolbar_container",
+            "fragment_search_content", "fragment_search_typeahead", "lego_modal_container"))
+            for (page in listOf(pinterestHome(), pinterestSearch()))
+                assertNothing(id, page.copy(root = page.root.copy(children = page.root.children + node(id, row(128, 2274)))))
+    }
 }
