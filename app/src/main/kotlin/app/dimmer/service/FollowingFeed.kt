@@ -26,6 +26,7 @@ internal class FollowingFeed {
     private var absences = 0
     /** When the switch through a menu began. */
     private var switchingSince: Long? = null
+    private var firstPressAt: Long? = null
 
     /** Nothing more is pressed until the app is opened again. */
     var done = false
@@ -42,6 +43,8 @@ internal class FollowingFeed {
         if (leftAt.let { it != null && at - it >= AWAY_MILLIS }) renew()
         leftAt = null
         arriving = true
+        // Nothing came of it before they left, and the page is covered anew.
+        if (presses == 0) switchingSince = null
     }
 
     fun left(at: Long) { leftAt = at }
@@ -54,6 +57,7 @@ internal class FollowingFeed {
         led = false
         absences = 0
         switchingSince = null
+        firstPressAt = null
         done = false
         // What was seen then is no proof now.
         isFollowed = false
@@ -86,23 +90,31 @@ internal class FollowingFeed {
         window = windowId
     }
 
-    fun mayPress(step: TapStep): Boolean = !done && misses < MOST_MISSES && when (step) {
+    fun mayPress(step: TapStep, now: Long): Boolean = !done && misses < MOST_MISSES && when (step) {
         TapStep.ONLY -> presses < MOST_PRESSES
-        // Another menu would be one more than the user should notice.
-        TapStep.OPENS_MENU -> presses < MOST_PRESSES && rows == 0
+        // Another menu would be one more than the user should notice, and so would one that opens in plain sight.
+        TapStep.OPENS_MENU -> presses < MOST_PRESSES && rows == 0 && (switchingSince == null || isSwitching(now))
         TapStep.IN_MENU -> presses + rows <= MOST_PRESSES
     }
 
-    fun pressed(step: TapStep) {
+    fun pressed(step: TapStep, now: Long) {
+        if (firstPressAt == null) firstPressAt = now
         if (step == TapStep.IN_MENU) rows++ else presses++
         if (step != TapStep.OPENS_MENU) led = true
         absences = 0
     }
 
     /** Whether the page is still about to be left through a menu, which nobody is to see. */
-    fun isSwitching(now: Long): Boolean = !done && now < (switchingSince ?: now.also { switchingSince = it }) + SWITCH_MILLIS
+    fun isSwitching(now: Long): Boolean {
+        if (switchingSince == null) switchingSince = now
+        return !done && now < switchEnds()!!
+    }
 
-    fun switchEndsIn(now: Long): Long? = switchingSince?.takeIf { !done }?.let { it + SWITCH_MILLIS - now }
+    private fun switchEnds(): Long? = switchingSince?.let { since ->
+        maxOf(since + SWITCH_MILLIS, firstPressAt?.plus(AFTER_PRESS_MILLIS) ?: 0)
+    }
+
+    fun switchEndsIn(now: Long): Long? = switchEnds()?.takeIf { !done }?.let { it - now }
 
     /** [surely] it wasn't there any more or the app wouldn't take it. Else something came between. */
     fun missed(surely: Boolean = true) { misses += if (surely) 2 else 1 }
@@ -113,6 +125,8 @@ internal class FollowingFeed {
         const val MOST_PRESSES = 2
         /** A switch that takes longer than this gives the rest of the page back. */
         const val SWITCH_MILLIS = 4_000L
+        /** How long it may last after the first press, which can come late on a slow phone. */
+        const val AFTER_PRESS_MILLIS = 2_500L
         const val MOST_MISSES = 6
         private const val SURELY_AWAY = 2
         /** Whoever returns later than this opens the app anew. */

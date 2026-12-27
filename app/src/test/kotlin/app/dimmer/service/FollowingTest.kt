@@ -20,7 +20,7 @@ class FollowingTest {
     private val menuOpen = SUGGESTED.copy(region = null, tap = FOLLOWING_ROW)
     private val menuBounds = Bounds(300, 190, 780, 500)
 
-    private val SWITCH = listOf(SUGGESTED.region!!, Bounds(252, 100, 828, 200))
+    private val SWITCH = listOf(SUGGESTED.region!!, Bounds(260, 100, 820, 200))
     /** With a stories row that is spared. */
     private val withStories = titled.copy(region = Bounds(0, 500, 1080, 2200), whole = Bounds(0, 200, 1080, 2200), spares = INSTAGRAM_STORIES)
     private val belowStories = listOf(withStories.region!!)

@@ -1292,7 +1292,7 @@ internal class AppSession(
 
     /** While a menu is on its way, another press would close it again. */
     private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section] != null &&
-        visit.following.mayPress(tap.target.step) && (tap.target.step != TapStep.OPENS_MENU || visit.menu == null)
+        visit.following.mayPress(tap.target.step, clock.elapsed()) && (tap.target.step != TapStep.OPENS_MENU || visit.menu == null)
 
     private fun inOwnMenu(visit: Visit): Boolean = visit.menu?.window.let { it != null && it == (visit.scene as? Scene.Here)?.window?.id }
 
@@ -1540,9 +1540,12 @@ internal class AppSession(
         val page = visit.sections[tap.section]?.detection?.whole ?: feed
         if (!visit.following.isSwitching(clock.elapsed())) return null
         val title = tap.target.bounds
-        val margin = title.width / 10
+        // The menu is as wide as this in Instagram, and the title can be less than that or reach to the buttons beside it.
+        val half = maxOf(title.width / 2, scene.window.bounds.width * MENU_HALF_PERCENT / 100)
+        val middle = (title.left + title.right) / 2
+        val above = Bounds(middle - half, title.top, middle + half, page.top)
         return areaOf(tap.copy(fallback = page.copy(bottom = feed.bottom))) +
-            areaOf(tap.section, title.copy(left = title.left - margin, right = title.right + margin, bottom = page.top).within(scene.window.bounds))
+            areaOf(tap.section, above.within(scene.window.bounds))
     }
 
     /** They do something themselves, so nothing is pressed any more. */
@@ -1729,16 +1732,16 @@ internal class AppSession(
     }
 
     private fun countPress(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
-        TapStep.ONLY -> visit.following.pressed(TapStep.ONLY)
+        TapStep.ONLY -> visit.following.pressed(TapStep.ONLY, clock.elapsed())
         TapStep.OPENS_MENU -> {
-            visit.following.pressed(TapStep.OPENS_MENU)
+            visit.following.pressed(TapStep.OPENS_MENU, clock.elapsed())
             visit.menu = OwnMenu(clock.elapsed(), windowId, visit.page)
             // It can have opened during the press.
             followMenuWindow(visit, visit.scene)
         }
         TapStep.IN_MENU -> {
             // The menu is Dimmer's until it is gone, or it would stay open if this did nothing.
-            visit.following.pressed(TapStep.IN_MENU)
+            visit.following.pressed(TapStep.IN_MENU, clock.elapsed())
         }
     }
 
@@ -1971,6 +1974,7 @@ internal class AppSession(
         /** Most apps show the next page by then. */
         const val TAP_TAKES_MILLIS = 250L
         const val OWN_TAP_MILLIS = 500L
+        const val MENU_HALF_PERCENT = 26
         const val OWN_TAP_LATEST_MILLIS = 3_000L
         const val AFTER_TAP_MILLIS = 2_000L
         /** Reading afresh may take up about a tenth of the time. */
