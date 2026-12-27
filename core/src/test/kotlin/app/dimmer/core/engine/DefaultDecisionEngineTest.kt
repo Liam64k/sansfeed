@@ -81,7 +81,7 @@ class DefaultDecisionEngineTest {
     @Test fun `the row that a feed spares goes when its own section is blocked`() {
         val under = page.copy(top = 400)
         for (found in listOf(cover(INSTAGRAM_FEED, under), cover(INSTAGRAM_FEED, null)).map { it.copy(whole = page, spares = INSTAGRAM_STORIES) }) {
-            assertAction(found.region?.let { covered(INSTAGRAM_FEED to it) } ?: Action.None, blocking(INSTAGRAM_FEED), found)
+            assertAction(found.region?.let { Action.Cover(listOf(CoverArea(INSTAGRAM_FEED, it, whole = page))) } ?: Action.None, blocking(INSTAGRAM_FEED), found)
             assertAction(covered(INSTAGRAM_FEED to page), blocking(INSTAGRAM_FEED, INSTAGRAM_STORIES), found)
             assertAction(Action.None, blocking(INSTAGRAM_STORIES), found)
         }
