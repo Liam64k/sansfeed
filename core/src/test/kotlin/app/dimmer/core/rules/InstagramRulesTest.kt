@@ -169,6 +169,101 @@ class InstagramRulesTest {
         assertFinds(Section.INSTAGRAM_STORIES, story(resting))
     }
 
+    private fun ScreenSnapshot.renamed(vararg ids: String) =
+        copy(root = root.edit { if (it.viewId in ids) it.copy(viewId = "renamed") else it })
+
+    /** The layout of a Reel in captures of 410 to 459: the video in the pager, its buttons beside the video. */
+    private fun reel(vararg inVideo: ScreenNode) = node(
+        "clips_viewer_view_pager", row(132, 2179),
+        node("clips_media_component", row(132, 2179), *inVideo),
+        node("clips_ufi_component", Bounds(924, 900, 1080, 2150)), scrollable = true,
+    )
+
+    @Test fun `reels are still found when the pager has another name`() {
+        val paged = app(node("swipeable_tab_view_pager", row(132, 2211), reel(), reelHeader), tabBar("clips_tab"))
+        val fromProfile = app(reel(), reelHeader, addComment)
+        val next = app(reel(), node("suggested_title", Bounds(200, 150, 600, 210)))
+        for (page in listOf(paged, fromProfile, next)) {
+            val found = assertFinds(Section.INSTAGRAM_REELS, page.renamed("clips_viewer_view_pager"))
+            assertEquals(Escape.GO_BACK, found.escape)
+            assertEquals(page.detect().single().region, found.region)
+        }
+        assertNothing("could be a message", fromProfile.copy(hasGaps = true).renamed("clips_viewer_view_pager"))
+    }
+
+    @Test fun `with another name for the pager the same pages are left alone`() {
+        fun nothing(what: String, vararg extra: ScreenNode) = assertNothing(what, app(*extra).renamed("clips_viewer_view_pager"))
+        val sender = node("sender_username_or_fullname", Bounds(200, 150, 600, 210))
+        val reply = node("reply_bar_container", row(2179, 2337))
+        val paged = node("swipeable_tab_view_pager", row(132, 2211), reel())
+        nothing("sent in a message", reel(), sender, reply)
+        nothing("sender and a field for a comment", reel(), sender, addComment)
+        nothing("sender while paged", paged, sender)
+        nothing("the keyboard hides both for a moment", reel())
+        nothing("comments", paged, sheet)
+        nothing("typing", paged, node(null, row(1200, 1330), type = EDIT_TEXT))
+        nothing("messages are open", paged, tabBar("direct_tab"))
+        nothing("a small video in the feed", node("swipeable_tab_view_pager", row(132, 2211),
+            node("clips_media_component", row(600, 1500)), node("clips_ufi_component", row(1500, 1600))))
+    }
+
+    @Test fun `a text field in the video doesn't keep Reels open`() {
+        val question = node(null, Bounds(240, 900, 840, 1020), type = EDIT_TEXT)
+        for (page in listOf(
+            app(node("swipeable_tab_view_pager", row(132, 2211), reel(question)), tabBar("clips_tab")),
+            app(reel(question), tabBar("clips_tab")),
+            app(reel(question), addComment),
+        )) assertFinds(Section.INSTAGRAM_REELS, page)
+    }
+
+    /** The layout of a story in captures of 410 to 459. The field for a reply lies below the media. */
+    private fun fullStory(vararg stickers: ScreenNode, beside: List<ScreenNode> = emptyList()) = app(
+        node(
+            "reel_viewer_root", row(114, 2298),
+            node(
+                "reel_viewer_media_layout", row(150, 2070),
+                node("reel_viewer_media_container", row(150, 2070)),
+                node("reel_sticker_overlay_container", row(150, 2070), *stickers),
+                node("reel_viewer_header_container", row(150, 365), node("reel_viewer_progress_bar", row(174, 179), type = VIEW)),
+            ),
+            node("message_composer_container", Bounds(24, 2094, 792, 2238), type = BUTTON),
+            *beside.toTypedArray(),
+        ),
+    )
+
+    @Test fun `a question sticker doesn't keep a story open`() {
+        val field = node(null, Bounds(240, 1000, 840, 1120), type = EDIT_TEXT)
+        assertFinds(Section.INSTAGRAM_STORIES, fullStory(field), "message_composer_container")
+        assertNothing("a reply", fullStory(beside = listOf(field)))
+    }
+
+    @Test fun `stories are still found when one part has another name`() {
+        for (id in listOf("reel_viewer_root", "reel_viewer_media_container", "reel_viewer_media_layout", "reel_viewer_progress_bar"))
+            assertEquals(id, fullStory().detect(), fullStory().renamed(id).detect())
+        assertNothing("only the media", app(node("reel_viewer_media_layout", row(150, 2070), node("reel_viewer_media_container", row(150, 2070)))))
+    }
+
+    @Test fun `home is still found when the element around the feed has another name`() {
+        val list = node("list", row(132, 2211), node("row_feed_profile_header", row(700, 830)), type = RECYCLER, scrollable = true)
+        val around = node("sticky_header_list", row(132, 2211), node("refreshable_container", row(132, 2211), list))
+        val top = node("action_bar_LinearLayout", row(132, 279), node("main_feed_action_bar", row(132, 279)))
+        fun page(vararg parts: ScreenNode) = app(node("layout_container_swipeable", row(132, 2211), *parts), tabBar("feed_tab")).renamed("sticky_header_list")
+        for (section in listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED))
+            assertEquals(row(279, 2211), assertFinds(section, page(around, top), "main_feed_action_bar", "tab_bar").region)
+        assertNothing("a list of posts elsewhere", page(around))
+        assertNothing("posts of a profile", page(around, top, node("action_bar_button_back", Bounds(0, 132, 147, 279))))
+    }
+
+    @Test fun `explore is still found when its bar has another name`() {
+        val inner = node("explore_action_bar_container", Bounds(36, 132, 1044, 238))
+        val page = app(
+            node("recycler_view", row(132, 2211), node("grid_card_layout_container", Bounds(0, 280, 356, 636)), type = RECYCLER, scrollable = true),
+            node("explore_action_bar", row(132, 279), inner), tabBar("search_tab"),
+        )
+        assertEquals(row(279, 2211), assertFinds(Section.INSTAGRAM_EXPLORE, page, "explore_action_bar", "tab_bar").region)
+        assertFinds(Section.INSTAGRAM_EXPLORE, page.renamed("explore_action_bar"), "explore_action_bar_container", "tab_bar")
+    }
+
     @Test fun `neighbouring pages kept off screen don't count`() {
         val offScreenReels = pager.copy(bounds = Bounds(1080, 132, 2160, 2179))
         assertEquals(listOf(Section.INSTAGRAM_FEED, Section.INSTAGRAM_SUGGESTED), feed(offScreenReels).sections())
