@@ -91,6 +91,7 @@ enum class TapStep {
  * [fromChat] is true when a page to go back from shows that it was opened in a chat. Back leads to that chat, so [tap] is null.
  * [spares] is the section that a row at the top of a feed belongs to, such as Stories. [region] then starts under that row
  * and [whole] includes it, for when that section is blocked too. The two are equal while the row isn't there.
+ * [rowMargin] is the empty space at the bottom of that row, under its names.
  * [tiles] are the pictures of a grid inside [region] and [behindBar], on screen like it. All of [region] is covered, with or without them.
  * [behindBar] is set when the page goes on below [region], behind a bar that floats over it.
  * [around] floats over [region] and stays usable, so only what is around it is covered.
@@ -107,6 +108,7 @@ data class Detection(
     val whole: Bounds? = null,
     val behindBar: BehindBar? = null,
     val around: Bounds? = null,
+    val rowMargin: Int = 0,
 )
 
 /** The page shows in [area], below what is covered, around and between the [buttons] of the app's bar. The buttons have to stay usable.

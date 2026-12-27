@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
@@ -20,6 +21,7 @@ import java.util.concurrent.Executors
 /** Passes Android's events on to [AppSession], which holds all the rules. */
 class DimmerAccessibilityService : AccessibilityService() {
     private var running: Running? = null
+    private var configuration = Configuration()
 
     private inner class Running(provider: AppGraphProvider) {
         private val reader = Executors.newSingleThreadExecutor { Thread(it, "ScreenReader") }
@@ -90,6 +92,7 @@ class DimmerAccessibilityService : AccessibilityService() {
             Log.e("Dimmer", "The application doesn't provide an app graph")
             return
         }
+        configuration = Configuration(resources.configuration)
         running = Running(provider).also { it.start() }
     }
 
@@ -102,13 +105,21 @@ class DimmerAccessibilityService : AccessibilityService() {
                 running.phone.onWindowEvent(event.windowId, packageName, event.className?.toString())
                 running.session.onWindows(fresh = true)
             }
-            else -> running.session.onContent(packageName)
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> running.session.onTap(packageName) { running.phone.tapped(event) }
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                running.session.onScroll(packageName) { running.phone.scrolled(event) }
+                running.session.onContent(packageName)
+            }
+            else -> running.session.onContent(packageName, running.phone.placeOf(event))
         }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        running?.session?.onScreenChanged()
+        val changes = configuration.diff(newConfig)
+        configuration = Configuration(newConfig)
+        val session = running?.session ?: return
+        if (changes == ActivityInfo.CONFIG_UI_MODE) session.onShadeChanged() else session.onScreenChanged()
     }
 
     override fun onInterrupt() = Unit

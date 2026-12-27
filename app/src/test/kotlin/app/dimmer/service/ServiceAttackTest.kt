@@ -117,6 +117,24 @@ class ServiceAttackTest {
         assertTrue("$held ms, and $usual ms without a menu", held <= usual + 500)
     }
 
+    @Test fun `however slow the phone is, a menu doesn't keep messages covered longer than usual`() {
+        val late = mutableListOf<String>()
+        for (takes in listOf(0L, 300, 700, 1_500)) for (gaps in listOf(false, true)) for (reports in listOf(false, true)) {
+            fun freeAfter(menu: Boolean): Long {
+                val h = onEmptyFeed()
+                h.phone.readTakes = takes
+                if (menu) { h.menu(); h.play(4_000) } else h.play(4_000)
+                h.phone.hasGaps = gaps
+                if (menu) h.main() else h.show()
+                return h.longest(20_000, each = { if (reports) h.session.onWindows(fresh = true) }) { h.cover.areas.isNotEmpty() }
+            }
+            val held = freeAfter(menu = true); val usual = freeAfter(menu = false)
+            println("SIM menu, reads $takes, gaps $gaps, windows $reports: $held ms, $usual ms without a menu")
+            if (held > usual + 500) late += "$takes $gaps $reports: $held, $usual"
+        }
+        assertTrue("$late", late.isEmpty())
+    }
+
     // The top bar, under which the menu opens
 
     private fun barCovered(h: Harness) = h.cover.areas.any { it.region.top < feedOnly.top }
@@ -176,6 +194,16 @@ class ServiceAttackTest {
         h.change { blocked(INSTAGRAM_SUGGESTED) }
         h.main(titled); h.play(5_000)
         assertEquals(before + 2, h.phone.taps)
+    }
+
+    @Test fun `going in and out of the app all the time doesn't press for ever`() {
+        for (away in listOf(100L, 1_000, 5_000)) for (opens in listOf(false, true)) {
+            val h = Harness(blocked(INSTAGRAM_SUGGESTED)).start()
+            h.phone.sections = listOf(titled)
+            h.phone.onTap = { if (opens) { if (it == MENU) h.menu() else h.main(titled) } }
+            repeat(40) { h.main(titled); h.play(2_000); h.open(LAUNCHER); h.pass(away) }
+            assertTrue("away $away, menu opens $opens: ${h.phone.taps} presses", h.phone.taps <= 3)
+        }
     }
 
     // One window for two reads

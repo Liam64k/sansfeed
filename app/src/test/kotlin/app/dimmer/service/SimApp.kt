@@ -53,6 +53,9 @@ private const val FB_TAB = "android.app.ActionBar\$Tab"
 private const val TAB_HOST = "android.widget.TabHost"
 private const val LINEAR = "android.widget.LinearLayout"
 private fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)
+/** The row of stories at the top of Instagram's feed. */
+private val STORIES = Bounds(0, 279, 1080, 624)
+private val FB_STORIES = Bounds(0, 498, 1080, 1138)
 private fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
 private fun fill(of: String, top: Int = 400) = Array(40) { El("$of$it", Bounds(20, top + it * 10, 200, top + 10 + it * 10), id = null) }
 
@@ -181,7 +184,16 @@ internal enum class Model(
             val reels = El("fb_reels", row(80, 2150), El("fb_reel", row(81, 2150), *fill("reel"), id = null, cls = BUTTON), id = null, cls = RECYCLER, scrollable = true)
             val seek = El("fb_seek", row(2090, 2150), id = null, cls = "android.widget.SeekBar")
             return when (kind) {
-                Kind.HOME -> listOf(list("home"), header, bar)
+                Kind.HOME -> listOf(El("list.home", row(80, 2276),
+                    El("fb_top", row(322, 322), id = null),
+                    El("fb_composer", row(322, 498), El("fb_photo", Bounds(22, 355, 132, 465), id = null, cls = BUTTON, clickable = true),
+                        El("fb_write_post", Bounds(165, 363, 926, 458), id = null, cls = BUTTON, clickable = true), id = null, cls = GROUP),
+                    El("fb_stories", FB_STORIES, El("fb_story_list", FB_STORIES.copy(bottom = FB_STORIES.bottom - 6),
+                        El("fb_story0", Bounds(20, 498, 300, 1132), id = null, cls = BUTTON), id = null, cls = RECYCLER, scrollable = true), id = null, cls = GROUP).takeIf { v.stories },
+                    *Array(4) { i ->
+                        val top = (if (v.stories) FB_STORIES.bottom else FB_STORIES.top) + i * 280
+                        El("home$i", row(top, if (i == 3) 2276 else top + 280), *Array(8) { El("home$i.$it", Bounds(20, top + it * 30, 1000, top + 30 + it * 30), id = null, cls = BUTTON) }, id = null, cls = GROUP)
+                    }, id = "list", cls = RECYCLER, scrollable = true), header, bar)
                 Kind.SHORTS -> listOf(reels, seek, header, bar)
                 Kind.VIEWER -> listOf(reels, seek, header)
                 Kind.EXPLORE -> listOf(El("market", row(322, 2276), *fill("item"), id = null, cls = RECYCLER, scrollable = true), header, bar)
@@ -338,13 +350,54 @@ internal enum class Model(
     };
 
     /** What stays the same for one account or phone. */
-    class Variant(val swipeable: Boolean = true)
+    class Variant(val swipeable: Boolean = true, val stories: Boolean = true)
 
     val suggested get() = when (this) {
         INSTAGRAM -> Section.INSTAGRAM_SUGGESTED; YOUTUBE -> Section.YOUTUBE_SUGGESTED
         TIKTOK -> Section.TIKTOK_SUGGESTED; X -> Section.X_FOR_YOU; REDDIT -> Section.REDDIT_SUGGESTED
         else -> null
     }
+
+    /** Where the pictures of a page to cover are. What lies above and below it belongs to the app's bars. */
+    private val pictures: Map<Kind, Bounds> get() = when (this) {
+        INSTAGRAM -> mapOf(Kind.HOME to row(624, 2211), Kind.EXPLORE to row(279, 2211))
+        YOUTUBE -> mapOf(Kind.HOME to row(367, 2211))
+        SNAPCHAT -> mapOf(Kind.HOME to row(200, 2211))
+        FACEBOOK -> mapOf(Kind.HOME to row(1138, 2276))
+        TIKTOK -> mapOf(Kind.HOME to row(284, 2211), Kind.FOLLOWING to row(284, 2211))
+        X -> mapOf(Kind.HOME to row(360, 2211), Kind.FOLLOWING to row(360, 2211))
+        REDDIT -> mapOf(Kind.HOME to row(390, 2178), Kind.FOLLOWING to row(390, 2178))
+        THREADS -> mapOf(Kind.HOME to row(230, 2211))
+        PINTEREST -> mapOf(Kind.HOME to row(254, 2075), Kind.EXPLORE to row(380, 2075))
+    }
+
+    /** What must not be seen on this page, or null. */
+    fun content(kind: Kind, blocked: (Section) -> Boolean): Bounds? {
+        val area = pictures[kind] ?: return null
+        if (sections[kind]?.let(blocked) != true && !(kind == Kind.HOME && suggested?.let(blocked) == true)) return null
+        return when {
+            this == INSTAGRAM && kind == Kind.HOME && blocked(Section.INSTAGRAM_STORIES) -> area.copy(top = STORIES.top)
+            this == FACEBOOK && kind == Kind.HOME && blocked(Section.FACEBOOK_STORIES) -> area.copy(top = FB_STORIES.top)
+            else -> area
+        }
+    }
+
+    /** What must stay usable on this page, by name. */
+    fun free(kind: Kind, blocked: (Section) -> Boolean): List<Pair<String, Bounds>> = when {
+        kind == Kind.CHAT || kind == Kind.INBOX -> listOf("MESSAGES" to SCREEN)
+        kind == Kind.COMMENTS || kind == Kind.MENU || kind == Kind.FOLLOWING -> emptyList()
+        this == INSTAGRAM && kind == Kind.HOME -> if (blocked(Section.INSTAGRAM_STORIES)) emptyList() else listOf("STORIES" to STORIES)
+        this == FACEBOOK && kind == Kind.HOME -> if (blocked(Section.FACEBOOK_STORIES)) emptyList() else listOf("STORIES" to FB_STORIES)
+        this == INSTAGRAM && kind == Kind.EXPLORE -> listOf("SEARCH" to row(132, 279))
+        kind in sections -> emptyList()
+        else -> listOf("ALLOWED PAGE" to SCREEN)
+    }
+
+    /** A tab that can't be blocked. */
+    val quiet get() = tabs.filterNotNull().last { it !in sections }
+
+    /** The section of a video that someone sent. Snapchat's snaps can't be told from it, and the others have no chats with videos. */
+    val sent get() = when (this) { INSTAGRAM -> Section.INSTAGRAM_REELS; TIKTOK -> Section.TIKTOK_FEED; else -> null }
 
     abstract fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?>
 
@@ -356,5 +409,9 @@ internal enum class Model(
         else -> "MainActivity"
     }
     /** Pages on which a video plays. */
-    val playing get() = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED) + if (this == TIKTOK) setOf(Kind.HOME, Kind.FOLLOWING) else emptySet()
+    val playing get() = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED) + when (this) {
+        TIKTOK -> setOf(Kind.HOME, Kind.FOLLOWING)
+        INSTAGRAM, FACEBOOK -> setOf(Kind.HOME)
+        else -> emptySet()
+    }
 }

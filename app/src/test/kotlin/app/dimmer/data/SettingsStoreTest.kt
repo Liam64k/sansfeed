@@ -275,13 +275,13 @@ class SettingsStoreTest {
         open { store ->
             store.update { SettingsEdits.addApps(it, apps, supports) }
             (apps.map { app -> store.edit { SettingsEdits.editApp(it, app) { a -> a.copy(greyscale = GreyscaleMode.WHOLE_APP) } } } +
-                Section.entries.map { section -> store.edit { SettingsEdits.setSection(it, section, SectionMode.BLOCK) } } +
+                apps.flatMap { it.sections }.map { section -> store.edit { SettingsEdits.setSection(it, section, SectionMode.BLOCK) } } +
                 (1..5).map { id -> store.edit { SettingsEdits.putSchedule(it, Schedule(id)) } } +
                 store.edit { it.copy(theme = ThemeMode.DARK) }).joinAll()
         }
         val s = open { it.settings.first() }
         assertEquals(setOf(GreyscaleMode.WHOLE_APP), s.apps.values.mapTo(mutableSetOf()) { it.greyscale })
-        assertEquals(Section.entries.toSet(), s.apps.values.flatMapTo(mutableSetOf()) { it.sections.keys })
+        assertEquals(apps.flatMap { it.sections }.toSet(), s.apps.values.flatMapTo(mutableSetOf()) { it.sections.keys })
         assertEquals((1..5).toSet(), s.schedules.mapTo(mutableSetOf()) { it.id })
         assertEquals(ThemeMode.DARK, s.theme)
     }

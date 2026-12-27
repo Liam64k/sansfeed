@@ -68,6 +68,8 @@
     <item type="id" name="suggested_title" />
     <item type="id" name="tab_bar" />
     <item type="id" name="title_text" />
+    <item type="id" name="tabs_bar" />
+    <item type="id" name="tabs_bar_text_tab_view" />
     <item type="id" name="toolbar_container" />
     <item type="id" name="user_profile" />
     <item type="id" name="view_pager_layout_wrapper" />

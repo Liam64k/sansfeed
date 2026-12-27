@@ -1,6 +1,13 @@
 package app.dimmer.core.rules.review
 
+import app.dimmer.core.engine.Action
+import app.dimmer.core.engine.DefaultDecisionEngine
+import app.dimmer.core.engine.EngineInput
+import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionGroup
+import app.dimmer.core.model.SectionMode
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.rules.*
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
@@ -174,5 +181,50 @@ class SnapchatFacebookTest {
         assertNothing("another tab is selected", screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(3)))
         assertNothing("a list without stories", screen(FACEBOOK, feed(empty, composer, post), topBar, fbTabs(-1)))
         assertNothing("parts of the page are missing", screen(FACEBOOK, feed(empty, composer, stories, post), topBar, fbTabs(-1)).copy(complete = false))
+    }
+
+    /** The list with one of the elements in it missing, for each of them. */
+    private fun ScreenNode.withoutOne(): List<ScreenNode> = children.indices.flatMap { i ->
+        fun with(child: ScreenNode) = copy(children = children.toMutableList().also { it[i] = child })
+        listOf(with(ScreenNode(visible = false))) + children[i].withoutOne().map(::with)
+    }
+
+    @Test fun `with a part missing the stories stay free and the posts are covered`() {
+        val read = node(null, row(1151, 2270), node(null, row(1151, 1300)), node(null, row(1300, 2270)))
+        val pages = feed(empty, composer, stories, read).withoutOne()
+        for (list in pages) {
+            val region = screen(FACEBOOK, list, topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region
+            if (list.children[3].visible) assertEquals("$list", row(1151, 2270), region)
+            else assertTrue("$region for $list", region == null || region.top >= 1151)
+        }
+        val scrolled = node(null, row(91, 1000), node(null, row(91, 1000)))
+        val hole = ScreenNode(visible = false)
+        fun gappy(vararg items: ScreenNode) = screen(FACEBOOK, feed(*items), topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region
+        assertEquals("scrolled, the first post is missing", row(1151, 2270), gappy(hole, read))
+        assertEquals("the same with the next post close to the top", row(400, 2270), gappy(hole, read.copy(bounds = row(400, 2270))))
+        assertNull("nothing tells it from the top of the list", gappy(hole, hole, read))
+        assertEquals("scrolled", row(333, 2270), screen(FACEBOOK, feed(scrolled, read), topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region)
+    }
+
+    private val large = node(null, row(1227, 2065), node("df_large_story", Bounds(28, 1227, 531, 2065)))
+    private val friends = node(null, row(315, 687), node(null, row(315, 687), node("friend_card_frame", Bounds(11, 315, 299, 687)), type = RECYCLER, scrollable = true))
+    private fun storiesPage(vararg items: ScreenNode) = screen(snapchat, node(null, row(253, 2117), *items, type = RECYCLER, scrollable = true), snapTabs)
+    private fun covered(page: ScreenSnapshot, vararg blocked: Section) = DefaultDecisionEngine()
+        .decide(EngineInput(SocialApp.SNAPCHAT, AppSettings(blocked.associateWith { SectionMode.BLOCK }), page.detect()))
+        .let { (it.action as? Action.Cover)?.areas.orEmpty().map { area -> area.section to area.region } }
+
+    @Test fun `with Discover blocked its tiles are gone and the stories of friends stay`() {
+        val tiles = Section.SNAPCHAT_DISCOVER_TILES
+        val page = storiesPage(node(null, row(256, 315)), friends, node(null, row(687, 746)), large)
+        assertEquals("Discover", listOf(tiles to row(687, 2117)), covered(page, Section.SNAPCHAT_DISCOVER))
+        assertEquals("Stories", listOf(Section.SNAPCHAT_STORIES to row(253, 2117)), covered(page, Section.SNAPCHAT_STORIES))
+        assertEquals("both, one cover", listOf(Section.SNAPCHAT_STORIES to row(253, 2117)), covered(page, Section.SNAPCHAT_STORIES, Section.SNAPCHAT_DISCOVER))
+        assertEquals("neither", emptyList<Any>(), covered(page))
+        assertEquals("scrolled", listOf(tiles to row(253, 2117)), covered(storiesPage(large), Section.SNAPCHAT_DISCOVER))
+        assertEquals("the tiles haven't loaded", emptyList<Any>(), covered(storiesPage(friends), Section.SNAPCHAT_DISCOVER))
+        assertEquals("a part is missing", emptyList<Any>(), covered(page.copy(hasGaps = true), Section.SNAPCHAT_DISCOVER))
+        for (over in listOf(snap, spotlight, *chat))
+            assertEquals("${over.viewId} over it", emptyList<Any>(), covered(page.copy(root = page.root.copy(children = page.root.children + over)), Section.SNAPCHAT_DISCOVER))
+        assertTrue("never offered on its own", tiles !in SocialApp.SNAPCHAT.sections && SectionGroup.all.none { tiles in it.sections })
     }
 }

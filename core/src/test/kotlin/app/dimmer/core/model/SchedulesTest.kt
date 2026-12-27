@@ -316,7 +316,7 @@ class SchedulesTest {
         return Schedule(
             id, everyDay.filter { nextBoolean() }.toSet(), start, if (nextInt(5) == 0) start else minute(),
             if (nextBoolean()) null else SocialApp.entries.filter { nextBoolean() }.toSet(),
-            Section.entries.filter { nextInt(3) == 0 }.toSet(), nextBoolean(), nextInt(5) != 0,
+            SocialApp.entries.flatMap { it.sections }.filter { nextInt(3) == 0 }.toSet(), nextBoolean(), nextInt(5) != 0,
         )
     }
 
@@ -351,7 +351,7 @@ class SchedulesTest {
             val moments = List(4) { now.plusSeconds(random.nextLong(seconds + 1)) }.filter { it.isBefore(holds) } + holds.minusNanos(1)
             for (moment in moments) assertEquals("$label at $moment", answer.settings, Schedules.effective(schedules, app, settings, moment).settings)
 
-            for (section in Section.entries) {
+            for (section in SocialApp.entries.flatMap { it.sections }) {
                 if (settings.blocks(section)) assertTrue(label, answer.settings.blocks(section))
                 val added = answer.settings.blocks(section) && !settings.blocks(section)
                 assertEquals(label, added, section in answer.blockedUntil)

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
@@ -63,6 +64,35 @@ internal class AndroidPhone(
         if (packageName != null) owners.learn(windowId, packageName)
         // Other apps' screens are none of our business.
         if (AppPackages.appOf(packageName) != null) screen.onWindowEvent(windowId, packageName, className)
+    }
+
+    /** Null when what was pressed is gone already. */
+    fun tapped(event: AccessibilityEvent): Tapped? = attempt("Looking at a tab", otherwise = null) {
+        val pressed = event.source ?: return@attempt null
+        Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
+    }
+
+    /** Asks where something changed, later and on another thread. Gives null when it is gone already. */
+    @Suppress("DEPRECATION") // Android 12 and older use the event itself again for the next one.
+    fun placeOf(event: AccessibilityEvent): () -> Bounds? {
+        val change = AccessibilityEvent.obtain(event)
+        return {
+            // Only that element: its surroundings aren't needed.
+            val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) change.getSource(0) else change.source
+            source?.let { AndroidNode(it).bounds }
+        }
+    }
+
+    /** Null when what moved is gone already. */
+    fun scrolled(event: AccessibilityEvent): Scrolled? = attempt("Looking at a list", otherwise = null) {
+        val moved = event.source ?: return@attempt null
+        val sideways = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.scrollDeltaX !in -1..0 && event.scrollDeltaY in -1..0
+        Scrolled(AndroidNode(moved).bounds, upOrDown = !sideways)
+    }
+
+    override fun isLauncher(packageName: String): Boolean = attempt("Asking for the home screen", otherwise = false) {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
     }
 
     override fun forgetScreen(packageName: String) {
@@ -177,6 +207,15 @@ internal class AndroidPhone(
         return button(found, target, window, landmarks)
     }
 
+    override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
+        val page = (onPage(window, landmarks) + kept?.takeIf { it.first == window.id }?.second.orEmpty()
+            .filter { it.resourceName == null && it.bounds.fillsMostOf(window.bounds) }).ifEmpty { return null }
+        return { TapSearch(SystemClock::elapsedRealtime).hasGone(page, window.bounds) }
+    }
+
+    private fun onPage(window: AppWindow, landmarks: Set<String>): List<AndroidNode> =
+        kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks && it.bounds.fillsMostOf(window.bounds) }
+
     private fun freshTop(window: AppWindow): AndroidNode? {
         forgetWhatWasRead()
         return service.windows.firstOrNull { it.id == window.id }?.root?.takeIf { it.packageName?.toString() == window.packageName }?.let(::AndroidNode)
@@ -190,10 +229,15 @@ internal class AndroidPhone(
     /** It may be pressed some time after it was found. */
     private fun button(found: AndroidNode, target: TapTarget, window: AppWindow, landmarks: Set<String>): Found.Button {
         val search = TapSearch(SystemClock::elapsedRealtime)
-        val onPage = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks }
-        return Found.Button(search.leaving(found, onPage, window.bounds)) {
+        return Found.Button(search.leaving(found, onPage(window, landmarks), window.bounds)) {
             search.isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
+    }
+
+    override fun isOrdinaryApp(packageName: String): Boolean = attempt("Looking for the home screen", otherwise = false) {
+        val homes = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }
+        homes.isNotEmpty() && packageName !in homes && packageName !in setOf("android", "com.android.systemui")
     }
 
     /**
@@ -223,7 +267,8 @@ internal class AndroidPhone(
         /** Only for Android 12 and older. */
         private const val FORGET_EVERY_MILLIS = 500L
         const val WINDOW_EVENTS = AccessibilityEvent.TYPE_WINDOWS_CHANGED or AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED
+        const val SCREEN_EVENTS = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_VIEW_CLICKED
     }
 }
 

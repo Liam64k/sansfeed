@@ -44,7 +44,8 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = rule.escape == Escape.GO_BACK && entry.fromChat.any(screen::shows),
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
                         spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar,
-                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) })
+                        around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) },
+                        rowMargin = spares?.let { screen.marginOf(it.row) } ?: 0)
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -119,16 +120,35 @@ private class Screen(private val snapshot: ScreenSnapshot) {
      */
     fun under(row: NodeMatch, area: Bounds): Bounds? {
         val shown = find(row, maxOf(window.width, window.height)).maxOfOrNull { it.area.bottom }
-        val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area) ?: return null else area.top
+        val top = shown ?: if (snapshot.hasGaps || !snapshot.complete) firstItem(area, row.index) ?: return null else area.top
         return area.copy(top = maxOf(area.top, top)).takeUnless { it.isEmpty }
     }
 
-    /** Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read. */
-    private fun firstItem(area: Bounds): Int? {
+    /** The empty space under everything in [row]. None when something in it may be missing. */
+    fun marginOf(row: NodeMatch): Int {
+        if (snapshot.hasGaps || !snapshot.complete) return 0
+        val shown = find(row, maxOf(window.width, window.height)).maxByOrNull { it.area.bottom } ?: return 0
+        fun ScreenNode.lowest(): Int = when {
+            !visible || bounds.isEmpty -> 0
+            children.isEmpty() -> bounds.bottom
+            else -> children.maxOf { it.lowest() }
+        }
+        val content = shown.node.children.maxOfOrNull { it.lowest() } ?: 0
+        return if (content == 0) 0 else (shown.area.bottom - content).coerceIn(0, shown.area.height / 10)
+    }
+
+    /**
+     * Where the first item starts that was read in the list filling [area]. An empty place above it can be a row that couldn't be read.
+     * A row with a [place] in the list has other items above it, which aren't what lies below the row either. A list at its top begins
+     * with an item without a height there, and one that was scrolled doesn't. When that one is missing, the second tells it by where it starts.
+     */
+    private fun firstItem(area: Bounds, place: Int?): Int? {
         val list = elements.firstOrNull { it.node.scrollable && it.area.within(area).run { width * 10 >= area.width * 8 && height * 2 >= area.height } }
+        val items = elements.filter { it.parent === list && list != null && !it.area.isEmpty }
+        val scrolled = items.any { it.index == 0 || it.index == 1 && it.area.top > area.top + window.height / 100 }
+        val from = if (place == null || scrolled) 0 else place + 1
         // An item without anything in it may be the row, with its contents missing.
-        return elements.filter { it.parent === list && list != null && it.last > it.position && it.area.bottom > area.top && !it.area.isEmpty }
-            .minOfOrNull { it.area.top }
+        return items.filter { it.index >= from && it.last > it.position && it.area.bottom > area.top }.minOfOrNull { it.area.top }
     }
 
     /** What shows of the page below [covered], around the buttons of a bar that stands off both sides of it. With a button missing at one

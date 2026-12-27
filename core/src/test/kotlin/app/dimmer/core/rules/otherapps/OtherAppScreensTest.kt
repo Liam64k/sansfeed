@@ -62,7 +62,7 @@ class OtherAppScreensTest {
         }
 
         evidence(SNAPCHAT, SPOTLIGHT, SNAPCHAT_SPOTLIGHT)
-        evidence(SNAPCHAT, STORIES, SNAPCHAT_STORIES)
+        evidence(SNAPCHAT, STORIES, SNAPCHAT_STORIES, SNAPCHAT_DISCOVER_TILES)
         assumption(SNAPCHAT, PUBLIC_STORY) // Only English labels tell it from a private Snap in the same viewer.
         evidence(SNAPCHAT, PRIVATE_SNAP)
         assumption(SNAPCHAT, FRIEND_STORY)

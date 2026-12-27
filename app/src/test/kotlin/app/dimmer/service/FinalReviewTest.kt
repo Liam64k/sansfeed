@@ -288,16 +288,16 @@ class FinalReviewTest {
         assertEquals(0, h.phone.backs)
     }
 
-    @Test fun `a cover makes way when a pop-up in use overlaps only a corner of it`() {
+    @Test fun `a cover makes way for a pop-up in use, and stays around it`() {
         val video = REELS.copy(region = Bounds(0, 200, 1000, 2000))
-        fun coveredWith(popUp: Bounds): Boolean {
+        fun coverWith(popUp: Bounds): List<Bounds> {
             val h = Harness(blocked(INSTAGRAM_REELS)).apply { reelsEscape = Escape.COVER }.start()
             h.windows(app(CHROME, popUp, layer = 2), app(INSTAGRAM, focused = false))
             h.show(video); h.play(1_000)
-            return h.cover.areas.isNotEmpty()
+            return h.cover.areas.map { it.region }
         }
-        assertFalse("200 x 150 pixels", coveredWith(Bounds(800, 1850, 1080, 2300)))
-        assertTrue("only the edge", coveredWith(Bounds(0, 1990, 1080, 2400)))
+        assertEquals("200 x 150 pixels", listOf(Bounds(0, 200, 1000, 1850), Bounds(0, 1850, 800, 2000)), coverWith(Bounds(800, 1850, 1080, 2300)))
+        assertEquals("only the edge", listOf(video.region), coverWith(Bounds(0, 1990, 1080, 2400)))
     }
 
     @Test fun `in split screen a shared edge or rounded corner doesn't take the cover away`() {

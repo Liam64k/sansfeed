@@ -14,7 +14,7 @@ data class AppSettings(
     val sections: Map<Section, SectionMode> = emptyMap(),
     val greyscale: GreyscaleMode = GreyscaleMode.OFF,
 ) {
-    fun modeOf(section: Section): SectionMode = sections[section] ?: SectionMode.ALLOW
+    fun modeOf(section: Section): SectionMode = sections[section.partOf ?: section] ?: SectionMode.ALLOW
     fun blocks(section: Section): Boolean = modeOf(section) == SectionMode.BLOCK
 }
 
