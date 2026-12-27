@@ -80,6 +80,19 @@ class RuleDetectorTest {
         assertEquals("only what is on screen counts", false, found("[]").fromChat)
     }
 
+    @Test fun `what is covered never comes from a chat, also when the same section can be left`() {
+        fun found(covers: String, leaves: String) = RuleDetector(RuleSet.parse(
+            """{"apps":[{"app":"instagram","home":{"ids":["home"]},"sections":[{"section":"instagram_reels","evidence":["test"],"fromChat":[{"ids":["second"]}],
+            "rules":[{"escape":"COVER","all":[{"ids":["$covers"]}],"region":{"of":{"ids":["main_list"]}}},
+            {"escape":"GO_BACK","all":[{"ids":["$leaves"]}],"region":{"of":{"ids":["main_list"]}}}]}]}]}""",
+        )).detect(sample.copy(root = node(null, PHONE, sample.root, node("home", Bounds(0, 2200, 216, 2337), clickable = true)))).single()
+        val covered = found(covers = "first", leaves = "gone")
+        assertEquals(Escape.COVER to false, covered.escape to covered.fromChat)
+        val left = found(covers = "gone", leaves = "first")
+        assertEquals(Escape.GO_BACK to true, left.escape to left.fromChat)
+        assertNull("the chat is behind it, not Home", left.tap)
+    }
+
     @Test fun `unless stops a match and needs a complete screen`() {
         val rule = """{"escape":"GO_BACK","all":[{"ids":["first"]}],"unless":[{"ids":["second"]}]}"""
         val without = screen(INSTAGRAM, list.copy(children = list.children.take(1)))

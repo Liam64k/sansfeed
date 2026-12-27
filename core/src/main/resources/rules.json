@@ -541,6 +541,24 @@
             "on a wide screen the bar below floats and takes 0.73 of the width: amara capture of 47.0.3",
             "a story among the videos has neither name on 43.14, only the scrolling ViewPager that every video is in: the same dumps, 43.14 to 47.03. Profiles have such a pager too, so Home has to be selected"
           ],
+          "fromChat": [
+            {
+              "className": "android.widget.LinearLayout",
+              "clickable": true,
+              "index": 1,
+              "maxBottom": 0.35,
+              "parent": {
+                "className": "android.view.ViewGroup",
+                "minWidth": 0.9,
+                "minChildren": 3,
+                "has": [{"className": "android.widget.ImageView", "clickable": true, "index": 0, "maxLeft": 0.02}]
+              },
+              "has": [
+                {"className": "android.widget.ImageView", "index": 0},
+                {"className": "android.widget.TextView", "parent": {"className": "android.widget.LinearLayout", "index": 1}}
+              ]
+            }
+          ],
           "rules": [
             {
               "escape": "GO_BACK",
