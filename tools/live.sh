@@ -32,7 +32,7 @@ my_turn() {
 }
 # Both locks or neither, so that the phone is never held while a build goes first. Busy phone: the next build may pass.
 until my_turn && mkdir "$builds" 2>/dev/null; do
-    (( SECONDS < 7200 )) || fail 'no turn within two hours'
+    (( SECONDS < 28800 )) || fail 'no turn within eight hours'
     if my_turn; then sleep 0.5; else sleep 3; fi
     # Aside only while a build could run, and back to its own place after that.
     if [[ ! -d $lock && $ticket != "$given" ]]; then mv "$queue/$ticket" "$queue/$given"; ticket=$given; fi
@@ -42,6 +42,8 @@ until my_turn && mkdir "$builds" 2>/dev/null; do
     fi
 done
 echo $$ > "$builds/pid"
+# The time in the queue doesn't count.
+SECONDS=0
 until mkdir "$lock" 2>/dev/null; do
     (( SECONDS < 1800 )) || fail 'shared phone busy for 30 minutes'
     sleep 0.2

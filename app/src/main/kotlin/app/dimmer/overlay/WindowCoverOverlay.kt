@@ -41,13 +41,20 @@ class WindowCoverOverlay(
     private var over: CoveredApp? = null
     private var dark = false
     private val media = MediaPause(service)
+    /** Taking a picture can wait until new covers are drawn. */
+    private val looking: Later = HandlerLater()
+    private var opensNew = false
     private val picture = ColourPicture(service)
+    private val row = RowCover(HandlerLater(), ::openRow)
+    /** The one that [row] belongs to, and what is painted there. */
+    private var underRow: Cover? = null
+    private var rowPart: RowPart? = null
 
     override fun show(areas: List<CoverArea>, over: CoveredApp) {
         // Without a screen to measure there is nothing to put a window on either.
         val screen = OverlayWindow.usableScreen(service)
         if (areas.isEmpty() || screen == null) return hide()
-        val visible = areas.map { it.copy(region = it.region.within(screen)) }.filterNot { it.region.isEmpty }
+        val visible = areas.map { it.copy(region = it.region.within(screen), whole = it.whole?.within(screen)) }.filterNot { it.region.isEmpty }
         noteChanges(visible, over)
         val before = covers
         val reused = reuse(before.map { it.area }, visible)
@@ -59,6 +66,7 @@ class WindowCoverOverlay(
         }.filter { it.isWanted }
         // One that turned out to be gone is dropped, and comes back with the next decision.
         val (staying, going) = spare.partition { old -> old.section in pieces && covers.any { it.section == old.section } }
+        followRow(over)
         going.forEach { it.close() }
         leaving = leaving + staying
         if (!settles && (leaving.isNotEmpty() || covers.any { it.isSpread })) {
@@ -68,8 +76,19 @@ class WindowCoverOverlay(
         coverAroundBar(visible, screen)
         // The sound of a video would go on under its cover. Other pages may have the user's music playing over them.
         matchSound()
-        lookAtColours()
+        if (opensNew) looking.run(DRAW_MILLIS, ::lookAtColours) else lookAtColours()
+        opensNew = false
     }
+
+    /** Only over a page in one piece. */
+    private fun followRow(over: CoveredApp) {
+        val cover = covers.filter { it.area.isBlank && !it.area.isButton }.singleOrNull()
+        if (cover != underRow) row.close()
+        underRow = cover
+        cover?.run { row.follow(area.region, occupied, area.whole, over.menuTakesTouches, grow = ::grow) }
+    }
+
+    private fun openRow(place: Bounds): RowWindow? = RowPart(place).also { rowPart = it }.takeIf { it.open() }
 
     /** Takes no touches: the bar is in the middle of it. */
     private fun coverAroundBar(areas: List<CoverArea>, screen: Bounds) {
@@ -92,12 +111,15 @@ class WindowCoverOverlay(
     override fun hide() {
         val old = covers
         covers = emptyList()
+        row.close()
+        underRow = null
         over = null
         old.forEach { it.close() }
         aroundBar?.close()
         aroundBar = null
         settling.cancel()
         settle()
+        looking.cancel()
         colours.stopLooking()
         media.stop()
     }
@@ -157,13 +179,16 @@ class WindowCoverOverlay(
                 shades = listOf(usualBackground(over.app, dark = false), usualBackground(over.app, dark = true)),
                 buttons = buttons.associate { it.section to it.region },
                 known = buttons.mapNotNull { button -> colours.knownBar(at, button.section, button.region.height)?.let { button.section to it } }.toMap(),
-                covers = (covers + leaving + listOfNotNull(aroundBar)).filter { it.area.isBlank }.map { it.occupied },
+                covers = (covers + leaving + listOfNotNull(aroundBar)).filter { it.area.isBlank }.map { it.occupied } + listOfNotNull(row.hidden),
             ),
             now = SystemClock::elapsedRealtime,
             take = picture::take,
             // A picture of the whole screen may show another app if the user has just left this one.
             stillShown = { this.over == over && this.dark == at.dark },
-            learned = { (covers + listOfNotNull(aroundBar)).forEach { it.paint(fades = true) } },
+            learned = {
+                (covers + listOfNotNull(aroundBar)).forEach { it.paint(fades = true) }
+                rowPart?.paint(fades = true)
+            },
             again = ::lookAtColours,
         )
     }
@@ -198,7 +223,9 @@ class WindowCoverOverlay(
         /** Where the window is now. */
         var occupied = area.region
             private set
-        val isSpread: Boolean get() = occupied != area.region
+        val isSpread: Boolean get() = occupied != area.region && !hasRow
+        /** The rest of its area is covered by [row]. */
+        private var hasRow = false
 
         private val params = OverlayWindow.params(touchable).apply { place(area.region) }
         private val retry = WindowRetry()
@@ -213,6 +240,7 @@ class WindowCoverOverlay(
             letThrough()
             retry.open(
                 open = {
+                    opensNew = true
                     val new = OverlayWindow(service, onGone = ::drop)
                     window = new
                     paint()
@@ -239,18 +267,23 @@ class WindowCoverOverlay(
         fun change(area: CoverArea, gently: Boolean) {
             this.area = area
             letThrough()
-            moveTo(if (gently) occupied.around(area.region) else area.region)
+            hasRow = this == underRow && row.takes(area.region, occupied)
+            if (!hasRow) moveTo(if (gently) occupied.around(area.region) else area.region)
             paint()
         }
 
+        fun grow() {
+            hasRow = false
+            settle()
+        }
+
         fun settle() {
-            moveTo(area.region)
+            if (!hasRow) moveTo(area.region)
             paint()
         }
 
         private fun letThrough() {
-            val flags = if (touchable && over?.menuTakesTouches != true) params.flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-            else params.flags or LayoutParams.FLAG_NOT_TOUCHABLE
+            val flags = OverlayWindow.withTouches(params.flags, touchable && over?.menuTakesTouches != true)
             if (flags == params.flags) return
             params.flags = flags
             window?.update(params)
@@ -268,6 +301,41 @@ class WindowCoverOverlay(
             window?.close()
         }
     }
+
+    /** The window of [row]. */
+    private inner class RowPart(private val place: Bounds) : RowWindow {
+        private val params = OverlayWindow.params(touchable = false).apply { place(place) }
+        private val window = OverlayWindow(service, onGone = {})
+        private var line: Int? = null
+
+        override val isOpen: Boolean get() = window.isOpen
+
+        fun open(): Boolean {
+            paint()
+            return window.open(params)
+        }
+
+        override fun blankFrom(line: Int?) {
+            this.line = line
+            paint()
+        }
+
+        fun paint(fades: Boolean = false) {
+            val area = underRow?.area
+            val line = line
+            if (area == null || line == null) return window.paint(Face(), "", fades = false)
+            val tiles = tilesOn(area.region, area.tiles).map { it.from(Bounds(place.left - area.region.left, place.top - area.region.top, 0, 0)) }
+            val page = faceOf(area, place, holes = emptyList())
+            window.paint(page.copy(tiles = tiles, free = line - place.top), OverlayText.of(area), fades)
+        }
+
+        override fun takeTouches(on: Boolean) {
+            params.flags = OverlayWindow.withTouches(params.flags, on)
+            window.update(params)
+        }
+
+        override fun close() = window.close()
+    }
 }
 
 /** About a tenth of white or black. */
@@ -276,6 +344,7 @@ private const val DARK_PRESS = 0x14000000
 
 /** Time for a new window to be drawn. */
 private const val SETTLE_MILLIS = 150L
+private const val DRAW_MILLIS = 150L
 
 internal val CoverArea.isBlank get() = style == CoverStyle.BLANK
 private val CoverArea.isButton get() = section.kind == SectionKind.BUTTON

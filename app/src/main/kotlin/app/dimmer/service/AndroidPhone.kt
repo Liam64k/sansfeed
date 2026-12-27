@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
@@ -71,11 +72,27 @@ internal class AndroidPhone(
         Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
     }
 
+    /** Asks where something changed, later and on another thread. Gives null when it is gone already. */
+    @Suppress("DEPRECATION") // Android 12 and older use the event itself again for the next one.
+    fun placeOf(event: AccessibilityEvent): () -> Bounds? {
+        val change = AccessibilityEvent.obtain(event)
+        return {
+            // Only that element: its surroundings aren't needed.
+            val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) change.getSource(0) else change.source
+            source?.let { AndroidNode(it).bounds }
+        }
+    }
+
     /** Null when what moved is gone already. */
     fun scrolled(event: AccessibilityEvent): Scrolled? = attempt("Looking at a list", otherwise = null) {
         val moved = event.source ?: return@attempt null
         val sideways = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.scrollDeltaX !in -1..0 && event.scrollDeltaY in -1..0
         Scrolled(AndroidNode(moved).bounds, upOrDown = !sideways)
+    }
+
+    override fun isLauncher(packageName: String): Boolean = attempt("Asking for the home screen", otherwise = false) {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
     }
 
     override fun forgetScreen(packageName: String) {
@@ -215,6 +232,12 @@ internal class AndroidPhone(
         return Found.Button(search.leaving(found, onPage(window, landmarks), window.bounds)) {
             search.isStill(found, target) && found.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
+    }
+
+    override fun isOrdinaryApp(packageName: String): Boolean = attempt("Looking for the home screen", otherwise = false) {
+        val homes = service.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
+            .map { it.activityInfo.packageName }
+        homes.isNotEmpty() && packageName !in homes && packageName !in setOf("android", "com.android.systemui")
     }
 
     /**

@@ -15,6 +15,9 @@ internal interface Phone {
     /** Reads one window. Runs away from the main thread. Null when Android wouldn't hand it over. */
     fun capture(window: AppWindow, fresh: Boolean, keepGoing: () -> Boolean): Reading?
 
+    /** It is the app of the phone's home screen. */
+    fun isLauncher(packageName: String): Boolean
+
     /** The visit has ended, so nothing remembered about the app's screen may be used again. */
     fun forgetScreen(packageName: String)
 
@@ -38,6 +41,9 @@ internal interface Phone {
 
     /** Finds the list that fills [region] of [window]. Pressing it scrolls it back a page. Runs away from the main thread. */
     fun findList(window: AppWindow, region: Bounds): Found
+
+    /** Whether this is an app that a link can be in, not the home screen or a part of Android. False when it isn't known. */
+    fun isOrdinaryApp(packageName: String): Boolean
 
     /** False if Android refused, so it has to be asked again. */
     fun listen(level: Listening): Boolean

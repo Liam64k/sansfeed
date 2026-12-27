@@ -200,7 +200,7 @@ internal class Harness(
         val reads = mutableListOf<Long>()
         /** The reads that didn't use what Android remembers. */
         val freshReads = mutableListOf<Long>()
-        /** How long a fresh read of [screen] takes. */
+        /** How long a fresh read of [screen] or [shape] takes. */
         var readTakes = 0L
         /** Android has no way to throw away what it remembers. */
         var neverFresh = false
@@ -246,6 +246,7 @@ internal class Harness(
         ): Reading? {
             reads += scheduler.currentTime
             if (fresh) freshReads += scheduler.currentTime
+            if (fresh && readTakes > 0 && this@Harness.reader.isOwnThread) reader.sleep(readTakes)
             if (readable) shape?.let { shape ->
                 return SnapshotReader({ clock.elapsed() }).readWindow(
                     fresh, { ShapeNode(shape) }, window.packageName, null, window.bounds, windowClass, keepGoing,
@@ -256,13 +257,13 @@ internal class Harness(
                     fresh, { page.top(it, clock.elapsed()) }, window.packageName, null, window.bounds, windowClass, keepGoing,
                 )
             }
-            if (fresh && readTakes > 0 && this@Harness.reader.isOwnThread) reader.sleep(readTakes)
             // Like SnapshotReader: an invisible top element proves nothing.
             val snapshot = ScreenSnapshot(window.packageName, null, window.bounds, complete && screen.visible, screen, windowClass)
             detected = sectionsRemembered.takeUnless { fresh } ?: sections
             duringRead()
             return Reading(snapshot, hasGaps, fresh && !neverFresh).takeIf { readable }
         }
+        override fun isLauncher(packageName: String) = packageName == LAUNCHER
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         /** Android won't press them. */
         var refusesBack = false
@@ -314,6 +315,7 @@ internal class Harness(
         var onScroll: () -> Unit = {}
         override fun findList(window: AppWindow, region: Bounds): Found =
             if (!hasList) Found.Nothing else Found.Button { scrolls += now(); onScroll(); true }
+        override fun isOrdinaryApp(packageName: String) = packageName != LAUNCHER
         var refusesToListen = false
         override fun listen(level: Listening): Boolean {
             if (!refusesToListen) this.level = level

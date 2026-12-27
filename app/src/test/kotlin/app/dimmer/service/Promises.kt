@@ -12,6 +12,7 @@ import app.dimmer.core.screen.within
 internal class Promises(private val sim: Sim) {
     private var shown: Pair<Kind, Int>? = null
     private var landed = false
+    private var scrolled = 0
     private var bareSince: Long? = null
     private var overSince: Long? = null
     private var sentSince: Long? = null
@@ -39,9 +40,11 @@ internal class Promises(private val sim: Sim) {
         (kind to app.windowId).let { if (it != shown) { reset(); shown = it } }
         val blank = sim.cover.areas.filter { it.style == CoverStyle.BLANK && it.section.kind != SectionKind.BUTTON }.map { it.region }
 
-        val content = app.model.content(kind, sim::blockedNow)
+        val content = app.model.content(kind, app.scrolled, sim::blockedNow)
         if (content == null) landed = false
         val bareAt = content?.let { firstBare(it, blank) }
+        // What someone scrolls into sight themselves is no blinking.
+        if (app.scrolled != scrolled) { scrolled = app.scrolled; landed = false }
         if (app.whole && content != null) {
             if (landed && bareAt != null) { told -= "COVER BLINKS"; fail("COVER BLINKS", "${app.model} $kind bare at $bareAt again, covers $blank") }
             landed = bareAt == null
@@ -52,7 +55,7 @@ internal class Promises(private val sim: Sim) {
             if (overdue(since, 3, 1_000)) fail("STILL IN SIGHT", "${app.model} $kind at $barePlace ${reads(since)}, covers $blank")
         } else { bareSince?.let { bareFor += sim.now - it }; bareSince = null; told -= "STILL IN SIGHT" }
 
-        val over = app.model.free(kind, sim::blockedNow).firstNotNullOfOrNull { (name, area) ->
+        val over = app.model.free(kind, app.scrolled, sim::blockedNow).firstNotNullOfOrNull { (name, area) ->
             blank.firstOrNull { it.within(area).let { shared -> shared.width > 8 && shared.height > 8 } }?.let { name to it }
         }
         if (over != null) {
@@ -60,7 +63,7 @@ internal class Promises(private val sim: Sim) {
             if (overdue(since, 4, 1_500)) fail("${over.first} COVERED", "${app.model} $kind by ${over.second} ${reads(since)}")
         } else { overSince?.let { overFor += sim.now - it }; overSince = null }
 
-        if (app.isSentVideo && sim.blockedNow(app.model.sent!!) && app.shownKind == Kind.SHARED) {
+        if (app.isSentVideo && sim.blockedNow(app.model.sent!!) && app.shownKind == app.model.sentKind) {
             val since = sentSince ?: sim.now.also { sentSince = it }
             if (overdue(since, 4, 3_500)) fail("SENT VIDEO STAYS", "${app.model} ${reads(since)}")
         } else sentSince = null
