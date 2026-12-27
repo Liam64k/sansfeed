@@ -1,5 +1,5 @@
 {
-  "package": "com.reddit.frontpage", "bare": true, "light": "#ffffff", "dark": "#0e1113", "start": "feed",
+  "package": "com.reddit.frontpage", "bare": true, "silent": true, "light": "#ffffff", "dark": "#0e1113", "start": "feed",
   "links": { "=Back": "back" },
   "pages": {
     "feed": { "capture": "DPS/reddit_ui", "tab": true, "links": { "post_unit": "video", "promoted_post_unit": "comments" } },
