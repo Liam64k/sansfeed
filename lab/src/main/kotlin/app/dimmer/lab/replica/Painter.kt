@@ -33,9 +33,7 @@ internal class Painter(private val density: Float, private val font: Typeface) {
         val pictureSeed = seed * 7919 + shape.index * 31 + item.round * 977
         when {
             shape.id == "tab_bar" && floats(item) -> {
-                val buttons = item.children.filter { it.visible }.map { it.full }
-                val bar = RectF(buttons.minOf { it.left } - 8 * density, buttons.minOf { it.top } - 4 * density,
-                    buttons.maxOf { it.right } + 8 * density, buttons.maxOf { it.bottom } + 4 * density)
+                val bar = pill(item)
                 val clear = background and 0xffffff
                 paint.color = Color.BLACK
                 paint.shader = LinearGradient(0f, at.top.toFloat(), 0f, at.bottom.toFloat(), clear, clear or 0xbf000000.toInt(), Shader.TileMode.CLAMP)
@@ -59,6 +57,26 @@ internal class Painter(private val density: Float, private val font: Typeface) {
             !leaf -> Unit
             shape.kind == "ImageView" || shape.kind == "ImageButton" || ICON.containsMatchIn(name) -> icon(canvas, shape, at, ink)
             "Text" in shape.kind || shape.kind == "Button" || shape.label != null -> text(canvas, at, ink, pictureSeed)
+        }
+    }
+
+    private fun pill(item: Placed): RectF {
+        val buttons = item.children.filter { it.visible }.map { it.full }
+        return RectF(buttons.minOf { it.left } - 8 * density, buttons.minOf { it.top } - 4 * density,
+            buttons.maxOf { it.right } + 8 * density, buttons.maxOf { it.bottom } + 4 * density)
+    }
+
+    /** Red where nothing may be seen while this feed or grid is blocked: its list without the stories and without the bars. */
+    fun mask(canvas: Canvas, placed: List<Placed>, list: Shape) {
+        canvas.drawColor(Color.BLACK)
+        paint.shader = null
+        for (item in placed) if (item.visible) {
+            paint.color = if (item.shape === list) Color.RED else Color.BLACK
+            if (item.shape.id == "tab_bar" && floats(item)) {
+                // Its shadow belongs to it.
+                val bar = pill(item).apply { inset(-12 * density, -12 * density) }
+                canvas.drawRoundRect(bar, bar.height() / 2, bar.height() / 2, paint)
+            } else if (item.shape === list || item.shape.id == "reels_tray_container" || item.shape.isBar) canvas.drawRect(item.shown, paint)
         }
     }
 
