@@ -4,6 +4,8 @@ import app.dimmer.core.model.AppSettings
 import app.dimmer.core.model.Section.INSTAGRAM_FEED
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.Section.INSTAGRAM_STORIES
+import app.dimmer.core.model.Section.YOUTUBE_SHORTS
+import app.dimmer.core.model.SocialApp
 import app.dimmer.core.screen.Bounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,7 +17,7 @@ class ReturnTest {
     private val nameless = app(INSTAGRAM, id = 77).copy(packageName = null, layer = 5, unnamed = true)
 
     /** On the empty feed, and then on the phone's home screen. */
-    private fun left(millis: Long = 20_000): Harness = Harness(blocked(INSTAGRAM_FEED)).apply {
+    private fun left(millis: Long = 20_000): Harness = Harness(blocked(INSTAGRAM_FEED), mapOf(SocialApp.YOUTUBE to blocked(YOUTUBE_SHORTS))).apply {
         phone.sections = listOf(FEED)
         start(); open(); play(6_000)
         assertEquals(feed, cover.sections)
@@ -98,7 +100,7 @@ class ReturnTest {
             h.phone.readTakes = 2_000
             h.back()
             h.mainBusyUntil = h.now() + 3_000
-            h.pass(2_999); h.act(); h.pass(20)
+            h.pass(2_999); act(h); h.pass(20)
             assertTrue(h.cover.areas.isEmpty())
         }
     }
@@ -129,6 +131,28 @@ class ReturnTest {
         h.windows(shade(), app(INSTAGRAM, focused = false)); h.pass(100)
         h.windows(); h.pass(100)
         h.windows(app(LAUNCHER)); h.pass(5_000)
+        h.back()
+        assertEquals(feed, h.cover.sections)
+    }
+
+    /** The home screen was in front before YouTube, but it is YouTube that opens the chat. */
+    @Test fun `a chat that a link in another controlled app opens is never covered`() {
+        for (nameless in listOf(false, true)) {
+            val h = left()
+            h.phone.sections = emptyList()
+            h.windows(app(YOUTUBE)); h.play(6_000, packageName = YOUTUBE)
+            if (nameless) { h.windows(this.nameless, app(YOUTUBE, focused = false)); h.pass(100) }
+            h.back(); h.play(5_000)
+            assertEquals("nameless at first: $nameless", emptyList<Any>(), h.cover.log)
+        }
+    }
+
+    @Test fun `from the home screen the feed is empty at once, also with another controlled app in between`() {
+        val h = left()
+        h.phone.sections = emptyList()
+        h.windows(app(YOUTUBE)); h.play(6_000, packageName = YOUTUBE)
+        h.windows(app(LAUNCHER)); h.pass(3_000)
+        h.phone.sections = listOf(FEED)
         h.back()
         assertEquals(feed, h.cover.sections)
     }
