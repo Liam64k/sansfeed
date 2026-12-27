@@ -252,6 +252,53 @@ class ReplayTest {
         walk.assertStays("a video with a text field in it", feed)
     }
 
+    // Snapchat: terminal-launcher (14.31) and slowth (14.37). No capture has a Spotlight opened in a chat: the chat stays in the tree
+    // under it here, as the Stories page does under an open story.
+
+    private fun snapchat(vararg page: ScreenNode) = row(
+        null, 0, 2400,
+        row(null, 2138, 2296, *listOf("map", "chat", "camera", "community", "spotlight").mapIndexed { i, name ->
+            box("ngs_${name}_icon_container", i * 216, 2138, i * 216 + 216, 2296, clickable = true)
+        }.toTypedArray()),
+        *page,
+    )
+    private val chat = arrayOf(
+        row("chat_message_list", 200, 2100, type = RECYCLER, scrollable = true),
+        row("chat_input_text_field", 2114, 2272, type = "android.widget.EditText"),
+    )
+    private val spotlight = row("spotlight_container", 0, 2400, row("opera_viewer", 0, 2400, box("favorite", 948, 1405, 1066, 1564, clickable = true)))
+
+    @Test fun `Snapchat, a Spotlight in a chat goes back to the chat, a snap stays`() {
+        val walk = Walk(blocked(Section.SNAPCHAT_SPOTLIGHT, Section.SNAPCHAT_STORIES), SocialApp.SNAPCHAT, "com.snapchat.android", snapchat(row("camera_page", 0, 2138)))
+        walk.open(snapchat(*chat)).assertStays("chat")
+        walk.open(snapchat(*chat, spotlight.children.single()))
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertEquals("the Home button isn't pressed", emptyList<Any>(), walk.pressed)
+        walk.open(snapchat(*chat, row("opera_viewer", 0, 2400, row("base_image_layer_container", 0, 2400)))).assertStays("a friend's snap")
+    }
+
+    @Test fun `Snapchat, the Spotlight tab leads to the chats by the app's own button`() {
+        val walk = Walk(blocked(Section.SNAPCHAT_SPOTLIGHT), SocialApp.SNAPCHAT, "com.snapchat.android", snapchat(row("camera_page", 0, 2138)))
+        walk.open(snapchat(spotlight))
+        assertEquals(listOf<Pair<String?, Bounds>>("ngs_chat_icon_container" to Bounds(216, 2138, 432, 2296)), walk.pressed)
+    }
+
+    // Facebook: SingleD (587) for Home and the column of buttons, whitelister (588) for the page a reel from a message opens in.
+
+    @Test fun `Facebook, a reel from a message or link goes back`() {
+        val home = row(
+            null, 0, 2400, row("list", 91, 2270, type = RECYCLER, scrollable = true),
+            row(null, 212, 333, *Array(6) { box(null, it * 180, 212, it * 180 + 180, 333, type = "android.app.ActionBar\$Tab", selected = it == 0, clickable = true) }),
+        )
+        val column = box(null, 948, 1489, 1080, 2239, *Array(5) {
+            box(null, 948, 1489 + it * 150, 1080, 1639 + it * 150, type = "android.widget.Button", clickable = true)
+        }, type = "android.view.ViewGroup")
+        val reel = row(null, 0, 2400, row(null, 91, 2270, row(null, 91, 2270, column), type = RECYCLER, scrollable = true))
+        val walk = Walk(blocked(Section.FACEBOOK_REELS), SocialApp.FACEBOOK, "com.facebook.katana", home).open(reel)
+        assertEquals(listOf("back"), walk.h.phone.log)
+        assertEquals(emptyList<Any>(), walk.pressed)
+    }
+
     private companion object {
         const val RECYCLER = "androidx.recyclerview.widget.RecyclerView"
         const val TIKTOK = "com.zhiliaoapp.musically"
