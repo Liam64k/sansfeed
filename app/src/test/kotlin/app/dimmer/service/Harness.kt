@@ -343,12 +343,6 @@ internal class Harness(
             letsThrough = over.menuTakesTouches
             if (pages.lastOrNull() != over.page) pages += over.page
         }
-        /** Windows that wait to be used are open. */
-        var ready = false
-        /** How many were asked for, and whether that was before anything was shown. */
-        val prepared = mutableListOf<Boolean>()
-        override fun prepare() { ready = true; prepared += asked.none { it.isNotEmpty() } }
-        override fun leave() { ready = false; hide() }
         override fun hide() {
             if (failsToHide) throw IllegalStateException("window gone")
             set(emptyList())

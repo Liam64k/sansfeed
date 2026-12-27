@@ -16,7 +16,7 @@ import app.dimmer.core.screen.Bounds
  *
  * [onGone] runs if the system takes the window away before [close] is called.
  */
-internal class OverlayWindow(service: AccessibilityService, var onGone: () -> Unit) {
+internal class OverlayWindow(service: AccessibilityService, private val onGone: () -> Unit) {
     private val windowManager: WindowManager? = attempt("Window manager") { service.getSystemService(WindowManager::class.java) }
     private var opened = false
     private var closed = false
