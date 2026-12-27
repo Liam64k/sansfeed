@@ -55,7 +55,7 @@ trap 'rm -f "$lock/pid"; rmdir "$lock" 2>/dev/null' EXIT
 # Times measured on the virtual phone only count while nothing builds.
 if [ ${#small[@]} -gt 0 ]; then
   for _ in $(seq 600); do
-    grep -qaE 'e2e|phonerestart|replica|soak' "/proc/$(cat "$main/pid" 2>/dev/null)/cmdline" 2>/dev/null || break
+    grep -qaE 'e2e|phonerestart|replica|real.sh|soak' "/proc/$(cat "$main/pid" 2>/dev/null)/cmdline" 2>/dev/null || break
     sleep 1
   done
 fi
