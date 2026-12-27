@@ -1,0 +1,10 @@
+{
+  "package": "com.reddit.frontpage", "bare": true, "light": "#ffffff", "dark": "#0e1113", "start": "feed",
+  "links": { "=Back": "back" },
+  "pages": {
+    "feed": { "capture": "DPS/reddit_ui", "tab": true, "links": { "post_unit": "video", "promoted_post_unit": "comments" } },
+    "feed_large": { "capture": "veil/home-ad-actions" },
+    "video": { "capture": "DPS/reddit_detail", "dark": true, "plays": true },
+    "comments": { "capture": "veil/comments-ad" }
+  }
+}

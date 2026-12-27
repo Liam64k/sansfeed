@@ -1,0 +1,13 @@
+{
+  "package": "com.zhiliaoapp.musically", "light": "#000000", "dark": "#000000", "start": "feed",
+  "links": { "=Home": "feed", "=Inbox": "inbox", "=Friends": "friends", "=Profile": "profile", "=Back": "back" },
+  "pages": {
+    "feed": { "capture": "tolerance/video_47_5", "tab": true, "dark": true, "plays": true },
+    "friends": { "capture": "slowth/tiktok-friends", "tab": true, "dark": true, "plays": true },
+    "inbox": { "capture": "tolerance/dm_inbox_47_6", "tab": true, "links": { "*": "chat" } },
+    "chat": { "capture": "tolerance/dm_group_chat_47_6", "window": true, "links": { "u6v": "chat_video" } },
+    "chat_video": { "capture": "SingleD/tt_inbox_video", "window": true, "dark": true, "plays": true, "links": { "oyw": "back" } },
+    "profile": { "capture": "taktik-bot/tt4703_fr_own_profile_not_recommended", "tab": true },
+    "search": { "capture": "taktik-bot/tt4703_fr_search_top_results" }
+  }
+}

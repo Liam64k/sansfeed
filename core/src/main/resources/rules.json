@@ -138,14 +138,14 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
-                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
               ],
               "region": {
-                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
                 "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
                 "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
@@ -183,6 +183,7 @@
             "reels_tray_container, the stories row, is an item of list: slowth docs/view-ids.md, seen on 459.0.0.47.68. In all 45 captures of 410 to 459.1 that show it only gap_binder_group, as high as the top bar, comes before it, and the next item begins where it ends",
             "odisej 453, scrolled a little: the row is cut off at the top and main_feed_action_bar is 1 pixel high. Pulled down to refresh: no capture",
             "action_bar_container instead of main_feed_action_bar on some accounts: taktik-bot dump of 410, envoy captures",
+            "Home at rest without a tab bar: one capture of screenlimit 459.1. main_feed_action_bar shows on no page but Home and the sheets over it, so the second rule also stands in for the names feed_tab and list",
             "feed_switcher instead of feed_tab on some accounts: FeurStagram and Curbox notes, no capture",
             "after a cold start no tab is selected, so only another selected tab counts against Home: LightLock 457, OffTrack 458",
             "sticky_header_list is the whole page. overlay_stories_tray_container, a second stories row, lies over it: Hush capture",
@@ -221,6 +222,40 @@
                 },
                 "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["main_feed_action_bar"], "maxBottom": 0.35 },
+                { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root",
+                    "camera_preview",
+                    "cam_dest_story"
+                  ]
+                },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["main_feed_action_bar"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar"]}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                }
+              }
             }
           ]
         },
@@ -229,14 +264,62 @@
           "proven": false,
           "evidence": [
             "Home: see instagram_feed",
-            "action_bar_title_view opens a menu in its own window, context_menu_options_list with two context_menu_item, Following above Favorites: screen dumps of 447.0.0.55.81 and 456.1.0.56.78 in nudge and app-blocker, tried on a phone by the second",
+            "action_bar_title_view opens a menu in its own window, context_menu_options_list with two context_menu_item, Following above Favorites, each with its name as the label of the row and as the text of context_menu_item_label: screen dumps of 447.0.0.55.81 and 456.1.0.56.78 in nudge and app-blocker, tried on a phone by the second, and HushGram's capture",
+            "a picker with three rows, For you first: HushGram notes, no capture. So the row is only found by its name, and in a language that isn't listed nothing is pressed",
+            "names in other languages: German, Dutch and English from guides to the menu, the rest from the HushGram translations or assumed",
             "title_logo_chevron_container or text_title_chevron_container inside the element to press: the same, 453.0.0.57.79 and 459.1.0.56.68",
             "Following is a page of its own with a Back button and without sticky_header_list, so the rule stops matching there: the same",
-            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so Dimmer reads the text of this one element"
+            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so Dimmer reads the text of this one element and of the rows of the menu",
+            "the title scrolls away with the feed: home-scrolled of 456.1.0.56.78. Then the page can be either feed, which the rule with COVER says"
           ],
           "rules": [
             {
               "escape": "TAP",
+              "all": [{"ids": ["context_menu_options_list"]}],
+              "tapStep": "IN_MENU",
+              "tap": {
+                "ids": ["context_menu_item"],
+                "any": [{"labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注"]}, {"has": [{"ids": ["context_menu_item_label"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注"]}]}],
+                "inside": {"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 4}
+              }
+            },
+            {
+              "escape": "TAP",
+              "all": [
+                { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
+                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} },
+                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root"
+                  ]
+                },
+                { "ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"] }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "above": [{"ids": ["tab_bar", "feed_tab"]}],
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              },
+              "tapStep": "OPENS_MENU",
+              "tap": { "ids": ["action_bar_title_view", "title_logo_chevron_container", "text_title_chevron_container"], "maxBottom": 0.35 }
+            },
+            {
+              "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
                 { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
@@ -254,21 +337,18 @@
                     "reel_viewer_root"
                   ]
                 },
-                { "ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger"] }
+                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
               ],
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}]
-              },
-              "tapStep": "OPENS_MENU",
-              "tap": { "ids": ["action_bar_title_view", "title_logo_chevron_container", "text_title_chevron_container"], "maxBottom": 0.35 }
-            },
-            {
-              "escape": "TAP",
-              "all": [{"ids": ["context_menu_options_list"]}],
-              "tapStep": "IN_MENU",
-              "tap": { "ids": ["context_menu_item"], "index": 0, "inside": {"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 2} }
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
             }
           ]
         }
@@ -460,6 +540,24 @@
             "a notice over the row of tabs lies outside the TabHost: taktik-bot, 43.14 and 47.03",
             "on a wide screen the bar below floats and takes 0.73 of the width: amara capture of 47.0.3",
             "a story among the videos has neither name on 43.14, only the scrolling ViewPager that every video is in: the same dumps, 43.14 to 47.03. Profiles have such a pager too, so Home has to be selected"
+          ],
+          "fromChat": [
+            {
+              "className": "android.widget.LinearLayout",
+              "clickable": true,
+              "index": 1,
+              "maxBottom": 0.35,
+              "parent": {
+                "className": "android.view.ViewGroup",
+                "minWidth": 0.9,
+                "minChildren": 3,
+                "has": [{"className": "android.widget.ImageView", "clickable": true, "index": 0, "maxLeft": 0.02}]
+              },
+              "has": [
+                {"className": "android.widget.ImageView", "index": 0},
+                {"className": "android.widget.TextView", "parent": {"className": "android.widget.LinearLayout", "index": 1}}
+              ]
+            }
           ],
           "rules": [
             {
@@ -1012,7 +1110,7 @@
             "android:id/list is also on Notifications, so it is not enough alone: Unscroll captures",
             "read from right to left the first tab is on the right: how Android mirrors a row, no capture",
             "the stories row is the third child of the list, after an empty one and the one to write a post in, and nothing but one sideways list, while a row of reels has a title above it: SingleD capture of 587, Scroll-Sloth capture of 583; the title is an assumption",
-            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and rows of notifications are low: assumptions"
+            "scrolled down, both bars leave the tree, and only Home has android:id/list among the tabs, groups and profiles: whitelister on 588. A post opened by itself keeps a bar with a back button, and notifications are rows of an eighth of the screen or less, of which Home never has two: assumptions"
           ],
           "rules": [
             {
@@ -1156,7 +1254,16 @@
                   "classNames": ["android.widget.Button", "android.widget.ImageView", "android.widget.ImageButton", "android.view.View"],
                   "outside": {"ids": ["list"]}
                 },
-                {"className": "android.widget.ProgressBar", "maxBottom": 0.25}
+                {"className": "android.widget.ProgressBar", "maxBottom": 0.25},
+                {
+                  "parent": {"ids": ["list"]},
+                  "minWidth": 0.9,
+                  "minHeight": 0.04,
+                  "maxHeight": 0.12,
+                  "minTop": 0.1,
+                  "maxBottom": 0.9,
+                  "after": {"parent": {"ids": ["list"]}, "minWidth": 0.9, "minHeight": 0.04, "maxHeight": 0.12, "minTop": 0.1, "maxBottom": 0.9}
+                }
               ],
               "region": {
                 "of": {
@@ -1572,7 +1679,7 @@
     },
     {
       "app": "reddit",
-      "unless": [{"ids": ["comment_lazy_column"]}],
+      "unless": [{"ids": ["comment_lazy_column"]}, {"parent": {"ids": ["drawer_layout"]}, "minIndex": 1, "minWidth": 0.2}],
       "sections": [
         {
           "section": "reddit_home",
@@ -1586,12 +1693,12 @@
             {
               "escape": "COVER",
               "all": [{"ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}]}],
-              "unless": [{"ids": ["subreddit_screen_surface", "fbp_screen"]}, {"className": "android.widget.EditText"}],
+              "unless": [{"ids": ["subreddit_screen_surface", "fbp_screen", "inbox_screen"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
                   { "ids": ["home_revamp_m1_app_bar", "main_top_app_bar_search"] },
-                  { "minWidth": 0.9, "maxBottom": 0.25, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
+                  { "minWidth": 0.9, "maxBottom": 0.5, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
                 ],
                 "aboveIfShown": [{"ids": ["bottom_nav"]}]
               }
@@ -1610,12 +1717,12 @@
             {
               "escape": "TAP",
               "all": [{"ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}]}, {"ids": ["home_tab_following"], "clickable": true}],
-              "unless": [{"ids": ["home_tab_following"], "selected": true}, {"ids": ["subreddit_screen_surface", "fbp_screen"]}, {"className": "android.widget.EditText"}],
+              "unless": [{"ids": ["home_tab_following"], "selected": true}, {"ids": ["subreddit_screen_surface", "fbp_screen", "inbox_screen"]}, {"className": "android.widget.EditText"}],
               "region": {
                 "of": { "ids": ["home_screen_surface"], "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["feed_lazy_column"]}] },
                 "belowIfShown": [
                   { "ids": ["home_revamp_m1_app_bar", "main_top_app_bar_search"] },
-                  { "minWidth": 0.9, "maxBottom": 0.25, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
+                  { "minWidth": 0.9, "maxBottom": 0.5, "has": [{"ids": ["main_top_app_bar_navigation_icon"]}] }
                 ],
                 "aboveIfShown": [{"ids": ["bottom_nav"]}]
               },
@@ -1628,6 +1735,7 @@
           "proven": false,
           "evidence": [
             "fbp_vertical_pager: name list of 2026.33.2 in MobileAgentMCP; LibreAscent uses it for the video feed. No public capture shows it",
+            "a tap on a video opens it in the player where a swipe leads to more: Reddit on r/changelog, February 2022. So one opened from a post or a chat is left as well",
             "fbp_video, content_video_view, fbp_header: DPS capture of one opened video from March 2026, which had fbp_horizontal_pager instead",
             "fbp_comment_footer: name list of 2026.33.2",
             "no bottom_nav beside a video, so no way out but Back: DPS capture from March 2026"
@@ -1637,7 +1745,7 @@
               "escape": "GO_BACK",
               "all": [
                 {
-                  "ids": ["fbp_vertical_pager"],
+                  "ids": ["fbp_vertical_pager", "fbp_horizontal_pager"],
                   "minWidth": 0.8,
                   "minHeight": 0.5,
                   "has": [{"ids": ["fbp_video", "content_video_view"], "minHeight": 0.5}]
@@ -1645,7 +1753,7 @@
               ],
               "unless": [{"className": "android.widget.EditText"}],
               "region": {
-                "of": { "ids": ["fbp_vertical_pager"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["fbp_vertical_pager", "fbp_horizontal_pager"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["fbp_header"]}],
                 "aboveIfShown": [{"ids": ["fbp_comment_footer", "bottom_nav"]}]
               }
@@ -1664,14 +1772,14 @@
             "bottom_nav_home_icon selected with home_feed_container, home_feed_greeting_header_view, home_feed_view_pager_tab_layout_container and bottom_nav_bar: four Home screens in the Kobiton benchmark (Apache-2.0) from October 2026, version not given",
             "Home stays selected on updates and boards, and a sheet can open over the feed (lego_modal_container, draggable_sheet): the same benchmark",
             "closeup_back_button on an opened pin: HushPinterest audit, 14.38.0",
-            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins can show beside them: the benchmark's screenshots"
+            "the row of topics between header and feed is part of the feed. The bottom bar is as wide as the screen but its buttons are not, so pins show beside, between and under them: the benchmark's screenshots. They are three rounded squares of 157 px with 22 px between them, 42 px above the edge of the page, at 420 dpi"
           ],
           "rules": [
             {
               "escape": "COVER",
               "all": [{"ids": ["bottom_nav_home_icon"], "selected": true}, {"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["home_feed_greeting_header_view"]}],
               "unless": [
-                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["search_landing_bundle", "view_typeahead_search_bar_container", "fragment_search_content", "fragment_search_typeahead"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
@@ -1679,14 +1787,15 @@
               "region": {
                 "of": { "minWidth": 0.8, "minHeight": 0.5, "has": [{"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}] },
                 "below": [{"ids": ["home_feed_greeting_header_view"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             },
             {
               "escape": "COVER",
               "all": [{"ids": ["bottom_nav_home_icon"], "selected": true}, {"ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5}],
               "unless": [
-                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["closeup_back_button", "fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["search_landing_bundle", "view_typeahead_search_bar_container", "fragment_search_content", "fragment_search_typeahead"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
@@ -1694,7 +1803,8 @@
               "region": {
                 "of": { "ids": ["home_feed_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "belowIfShown": [{"ids": ["home_feed_greeting_header_view", "home_feed_view_pager_tab_layout_container"]}],
-                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}]
+                "above": [{"ids": ["bottom_nav_bar", "bottom_nav_home_icon"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]
@@ -1704,22 +1814,24 @@
           "proven": false,
           "evidence": [
             "menu_search selected with static_search_bar and bottom_nav_bar: Kobiton benchmark (Apache-2.0) from October 2026, version not given",
+            "pictures show around header_static_search_bar and the buttons of the bottom bar: the benchmark's screenshots 3a2f5b27 and 6c3680e2",
             "typing and results have fragment_search_typeahead and fragment_search_content instead: the same, and the HushPinterest audit of 14.38.0"
           ],
           "rules": [
             {
               "escape": "COVER",
-              "all": [{"ids": ["menu_search"], "selected": true}, {"ids": ["static_search_bar"], "maxBottom": 0.35}],
+              "all": [{"ids": ["menu_search"], "selected": true}, {"ids": ["static_search_bar"], "maxBottom": 0.5}],
               "unless": [
                 { "ids": ["fragment_search_typeahead", "fragment_search_content", "closeup_back_button", "search_src_text"] },
-                { "ids": ["fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text"] },
+                { "ids": ["fragment_news_hub_detail", "board_host_view_container", "user_profile", "message_edit_text", "unified_inbox_toolbar_container"] },
                 { "ids": ["lego_modal_container", "draggable_sheet"] },
                 { "className": "android.widget.EditText" }
               ],
               "region": {
-                "of": { "scrollable": true, "minWidth": 0.8, "minHeight": 0.4 },
-                "below": [{"ids": ["static_search_bar"], "maxBottom": 0.35}],
-                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}]
+                "of": { "minWidth": 0.8, "minHeight": 0.4, "has": [{"ids": ["static_search_bar"]}] },
+                "below": [{"ids": ["static_search_bar"], "maxBottom": 0.5}],
+                "above": [{"ids": ["bottom_nav_bar", "menu_search"]}],
+                "floats": { "clickable": true, "maxWidth": 0.35, "inside": {"ids": ["bottom_nav_bar"]} }
               }
             }
           ]
@@ -1734,8 +1846,10 @@
           "proven": false,
           "evidence": [
             "MainFeedScreen and barcelona_tab_main_feed in tabs_bottom_bar: taktik-bot captures from April 2026; HushThreads, December 2026",
+            "main_feed_menu_button in the feed's top bar, across from a search button that has no name in that build: taktik-bot, captures of 23 April 2026",
             "BdsSearchBar, ProfileScreen, new_thread_screen_composer, messaging_message_box: the same",
-            "a post opened from a link comes as this feed with that post on top: HushThreads notes. So it is covered as well"
+            "ActivityFeedScreen, SettingsScreen: HushThreads, walk-app-core.ps1. serp_navigation_bar_menu_button, navigation_bar_back_button: taktik-bot's captures of April 2026",
+            "a post opened from a link comes as this feed with that post on top: HushThreads notes. So it is covered as well, unless it has a back button, which no source says"
           ],
           "rules": [
             {
@@ -1743,12 +1857,13 @@
               "all": [{"ids": ["MainFeedScreen"], "minWidth": 0.8, "minHeight": 0.5}, {"ids": ["barcelona_tab_main_feed"], "minTop": 0.75}],
               "unless": [
                 { "ids": ["BdsSearchBarInput", "BdsSearchBar", "ProfileScreen", "new_thread_screen_composer", "messaging_message_box", "messaging_thread_row"] },
+                { "ids": ["ActivityFeedScreen", "SettingsScreen", "serp_navigation_bar_menu_button", "navigation_bar_back_button"] },
                 { "className": "android.widget.EditText" }
               ],
               "region": {
                 "of": { "ids": ["MainFeedScreen"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tabs_bottom_bar", "barcelona_tab_main_feed"]}],
-                "belowIfShown": [{"ids": ["main_feed_search_button"], "maxBottom": 0.35}]
+                "belowIfShown": [{"ids": ["main_feed_search_button", "main_feed_menu_button"], "maxBottom": 0.35}]
               }
             }
           ]

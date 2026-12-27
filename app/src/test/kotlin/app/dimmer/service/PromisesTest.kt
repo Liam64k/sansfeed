@@ -1,6 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.model.Section
+import app.dimmer.core.model.SectionKind
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -70,7 +71,55 @@ class PromisesTest {
             openPage(Kind.CHAT); pass(6_000)
             openPage(model.sentKind); pass(20_000)
             must("back in the chat", front?.top == Kind.CHAT)
-            must("one press", presses.size == 1)
+            must("one Back and nothing else, not ${presses.size} presses", backs == 1 && presses.size == 1)
+        }
+        allHeld()
+    }
+
+    @Test fun `a short video from a chat gets one Back, also in an app that is slow to close it`() {
+        for (model in Model.entries.filter { it.sent != null }) everywhere(model, setOf(model.sent!!)) {
+            open(0, Kind.INBOX); pass(12_000)
+            openPage(Kind.CHAT); pass(6_000)
+            react = { Reaction(1_000) }
+            openPage(model.sentKind); pass(20_000)
+            must("back in the chat", front?.top == Kind.CHAT)
+            must("one Back and nothing else, not ${presses.size} presses", backs == 1 && presses.size == 1)
+        }
+        allHeld()
+    }
+
+    @Test fun `what is opened from a chat never leads to the phone's Home`() {
+        for (model in Model.entries.filter { it.sent != null }) for (gap in listOf(300L, 1_000)) for (lost in listOf(false, true)) everywhere(model, model.sections.values.toSet()) {
+            open(0, Kind.INBOX); pass(12_000)
+            openPage(Kind.CHAT); pass(6_000)
+            // The app loses every other Back.
+            react = { Reaction(ignored = lost && backs % 2 == 1) }
+            repeat(4) {
+                if (front?.top == Kind.CHAT) openPage(model.opens.getValue(Kind.CHAT)[it % model.opens.getValue(Kind.CHAT).size])
+                val pressed = presses.size
+                val from = now
+                while (presses.size == pressed && now < from + 6_000) pass(25)
+                pass(gap)
+                if (front?.top == Kind.USER) back()
+            }
+            pass(15_000)
+            must("never the phone's Home, ${if (lost) "with lost Backs, " else ""}again after $gap ms", homes == 0 && front != null)
+        }
+        allHeld()
+    }
+
+    @Test fun `a button is free again at the latest at the second read after it is allowed`() {
+        for (model in Model.entries) for (button in model.app.sections.filter { it.kind == SectionKind.BUTTON }) for (hidden in listOf(false, true)) {
+            val blocked = if (hidden) button else button.opens ?: continue
+            everywhere(model, setOf(blocked)) {
+                open(0, model.quiet); pass(12_000)
+                must("$button is covered at first", cover.areas.any { it.section == button })
+                block(model.app, emptySet())
+                val allowed = now
+                while (cover.areas.any { it.section == button } && now < allowed + 15_000) pass(25)
+                val whole = finished.count { it >= allowed }
+                must("$button ${if (hidden) "hidden" else "guarded"} until ${now - allowed} ms and $whole reads after it was allowed", now - allowed <= 25 || whole <= 2 && now - allowed < 15_000)
+            }
         }
         allHeld()
     }

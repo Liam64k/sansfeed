@@ -37,6 +37,10 @@ while :; do
   my_turn || { [ "$waited" -eq 0 ] && echo "waiting for another build to finish" >&2; waited=1; sleep 3; continue; }
   mkdir "$lock" 2>/dev/null && break
   owner="$(cat "$lock/pid" 2>/dev/null || true)"
+  # A lock that never got an owner was left by a build stopped in that very moment. Only the first in line gets here.
+  if [ -z "$owner" ] && [ -n "$(find "$lock" -maxdepth 0 -mmin +1 -empty 2>/dev/null)" ]; then
+    rmdir "$lock" 2>/dev/null; continue
+  fi
   # A lock whose owner is gone was left by a stopped build.
   if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
     # Left behind when a waiting build was stopped in the middle of clearing.

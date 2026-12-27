@@ -1,0 +1,16 @@
+{
+  "package": "com.facebook.katana", "light": "#ffffff", "dark": "#242526", "start": "feed",
+  "links": { "=Home, tab 1 of 6": "feed", "=Reels, tab 2 of 6": "reels" },
+  "pages": {
+    "feed": {
+      "capture": "SingleD/fb_home", "tab": true,
+      "labels": [[0, 212, "Home, tab 1 of 6"], [180, 212, "Reels, tab 2 of 6"], [360, 212, "Friends, tab 3 of 6"], [540, 212, "Marketplace, tab 4 of 6"], [720, 212, "Notifications, tab 5 of 6"], [900, 212, "Menu, tab 6 of 6"]]
+    },
+    "reels": {
+      "capture": "SingleD/fb_reels", "tab": true, "dark": true, "plays": true,
+      "labels": [[0, 91, "Home, tab 1 of 6"], [180, 91, "Reels, tab 2 of 6"], [360, 91, "Friends, tab 3 of 6"], [540, 91, "Marketplace, tab 4 of 6"], [720, 91, "Notifications, tab 5 of 6"], [900, 91, "Menu, tab 6 of 6"]]
+    },
+    "feed_583": { "capture": "Scroll-Sloth/capture-facebook-1792508945803" },
+    "reels_583": { "capture": "Scroll-Sloth/capture-facebook-1792509004029", "dark": true, "plays": true }
+  }
+}

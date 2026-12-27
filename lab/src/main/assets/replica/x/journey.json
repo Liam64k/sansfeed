@@ -1,0 +1,15 @@
+{
+  "package": "com.twitter.android", "bare": true, "light": "#ffffff", "dark": "#000000", "start": "feed",
+  "links": { "=Home": "feed", "=Chat": "inbox", "=Back": "back" },
+  "pages": {
+    "feed": {
+      "capture": "TimeHUD_new/timeline", "tab": true,
+      "labels": [[440, 2140, "Grok"], [661, 2140, "Notifications"], [882, 2140, "Chat"], [181, 744, "Photo"], [181, 1750, "Photo"]],
+      "links": { "=Photo": "video", "scaffold_home_tabbed": "post" }
+    },
+    "video": { "capture": "TimeHUD_new/feed", "dark": true, "plays": true },
+    "post": { "capture": "tolerance/post_detail" },
+    "inbox": { "capture": "tolerance/dm_inbox", "tab": true, "links": { "xchat_conversation_list": "chat" } },
+    "chat": { "capture": "tolerance/dm_conversation" }
+  }
+}

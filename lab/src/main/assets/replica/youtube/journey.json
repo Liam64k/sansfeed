@@ -1,0 +1,18 @@
+{
+  "package": "com.google.android.youtube", "light": "#ffffff", "dark": "#0f0f0f", "start": "feed",
+  "links": { "=Home": "feed", "=Shorts": "shorts", "=You": "you", "=Subs": "subscriptions", "=Back": "back" },
+  "pages": {
+    "feed": {
+      "capture": "tolerance/home_21_44", "tab": true,
+      "rows": [["tolerance/shorts_shelf_21_44", [1, 2]], ["unrot/yt_home", [0]]],
+      "links": { "results": "watch" }
+    },
+    "subscriptions": { "capture": "tolerance/home_21_44+subscriptions", "tab": true, "select": [[44, 215], [176, 215]], "links": { "results": "watch" } },
+    "shorts": { "capture": "tolerance/shorts_player_21_44", "tab": true, "dark": true, "plays": true },
+    "you": { "capture": "unrot/yt_you", "tab": true },
+    "watch": { "capture": "unrot/yt_watch2", "plays": true },
+    "results": { "capture": "app-blocker/yt_search_results" },
+    "channel": { "capture": "app-blocker/yt_channel" },
+    "shorts_from_search": { "capture": "app-blocker/yt_shorts_viewer_from_search", "dark": true, "plays": true }
+  }
+}

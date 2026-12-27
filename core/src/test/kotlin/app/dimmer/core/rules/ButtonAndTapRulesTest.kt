@@ -8,6 +8,7 @@ import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapStep
 import app.dimmer.core.screen.TapTarget
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Hidden buttons, and what is pressed to get to the feed of people you follow. */
@@ -88,13 +89,64 @@ class ButtonAndTapRulesTest {
         // One capture has a button without a name around it, which can't be told from another one.
         val nameless = node(null, area, node("title_logo_chevron_container", area), type = BUTTON, clickable = true)
         assertEquals(null, home(nameless).tapFor(Section.INSTAGRAM_SUGGESTED))
-        assertEquals("the header is scrolled away", null, home().tapFor(Section.INSTAGRAM_SUGGESTED))
     }
 
-    @Test fun `the first of two is Following`() {
-        val items = Array(2) { node("context_menu_item", Bounds(40, 280 + it * 130, 600, 410 + it * 130), type = BUTTON, clickable = true) }
-        val menu = screen(INSTAGRAM, node("context_menu_options_list", Bounds(40, 280, 600, 540), *items, type = RECYCLER))
-        assertEquals(TapTarget("context_menu_item", BUTTON, items[0].bounds, TapStep.IN_MENU), menu.tapFor(Section.INSTAGRAM_SUGGESTED))
+    private fun feedMenu(vararg names: String?, window: Bounds = PHONE) = names.mapIndexed { i, name ->
+        node("context_menu_item", Bounds(40, 280 + i * 154, 521, 434 + i * 154), type = BUTTON, label = name, clickable = true)
+    }.toTypedArray().let { rows ->
+        val list = node("context_menu_options_list", Bounds(40, 280, 521, 280 + rows.size * 154), *rows, type = RECYCLER)
+        ScreenSnapshot(INSTAGRAM, null, window, root = node(null, window, list))
+    }
+
+    @Test fun `the row in the menu is found by its name, wherever it is`() {
+        for (names in listOf(listOf("Following", "Favorites"), listOf("For you", "Following", "Favorites"), listOf("Für dich", "Gefolgt", "Favoriten"), listOf("Favorieten", "Volgend"))) {
+            val tap = checkNotNull(feedMenu(*names.toTypedArray()).tapFor(Section.INSTAGRAM_SUGGESTED))
+            assertEquals(TapStep.IN_MENU, tap.step)
+            assertTrue("$names: ${tap.label}", tap.label in setOf("Following", "Gefolgt", "Volgend"))
+        }
+        // Its name as text only.
+        val rows = Array(2) { i -> node("context_menu_item", Bounds(40, 280 + i * 154, 521, 434 + i * 154),
+            node("context_menu_item_label", Bounds(200, 300 + i * 154, 400, 400 + i * 154), label = listOf("Favorites", "Following")[i]), type = BUTTON, clickable = true) }
+        val menu = screen(INSTAGRAM, node("context_menu_options_list", Bounds(40, 280, 521, 588), *rows, type = RECYCLER))
+        assertEquals(rows[1].bounds, menu.tapFor(Section.INSTAGRAM_SUGGESTED)?.bounds)
+    }
+
+    @Test fun `a row with a name that isn't known is never pressed`() {
+        for (names in listOf(listOf(null, null), listOf("Obserwowani", "Ulubione"), listOf("Delete", "Archive", "Following account"))) {
+            assertEquals("$names", null, feedMenu(*names.toTypedArray()).tapFor(Section.INSTAGRAM_SUGGESTED))
+            assertEquals("Still known as a menu", listOf(Section.INSTAGRAM_SUGGESTED), feedMenu(*names.toTypedArray()).sections())
+        }
+    }
+
+    @Test fun `without its title Instagram's Home can be either feed`() {
+        val scrolled = screen(INSTAGRAM,
+            node("sticky_header_list", row(132, 2211), node("list", row(132, 2211), scrollable = true)),
+            node("tab_bar", row(2211, 2337), node("feed_tab", Bounds(0, 2211, 216, 2337), selected = true)))
+        fun found(page: ScreenSnapshot) = page.detect().singleOrNull { it.section == Section.INSTAGRAM_SUGGESTED }
+        assertEquals(Escape.COVER, found(scrolled)?.escape)
+        assertEquals(row(132, 2211), found(scrolled)?.region)
+        assertEquals(Escape.COVER, found(home())?.escape)
+        val title = Bounds(300, 132, 780, 279)
+        for (name in listOf("For you", "Pour vous", null)) {
+            val shown = found(home(node("action_bar_title_view", title, node("title_text", title, label = name), clickable = true)))
+            assertEquals("$name", Escape.TAP, shown?.escape)
+        }
+        for (name in listOf("Following", "Favorites")) assertEquals(name, null, found(home(node("action_bar_title_view", title, node("title_text", title, label = name), clickable = true))))
+    }
+
+    @Test fun `the stories row stays above an empty suggested feed`() {
+        val title = Bounds(300, 132, 780, 279)
+        for (named in listOf(true, false)) {
+            val page = screen(INSTAGRAM,
+                node("sticky_header_list", row(132, 2211), node("list", row(132, 2211), node("reels_tray_container", row(279, 624)), scrollable = true)),
+                node("main_feed_action_bar", row(132, 279), *if (named) arrayOf(node("action_bar_title_view", title, clickable = true)) else emptyArray()),
+                node("tab_bar", row(2211, 2337), node("feed_tab", Bounds(0, 2211, 216, 2337), selected = true)))
+            val found = page.detect().associateBy { it.section }
+            val suggested = found.getValue(Section.INSTAGRAM_SUGGESTED)
+            assertEquals(row(624, 2211), suggested.region)
+            assertEquals(row(279, 2211), suggested.whole)
+            assertEquals(found[Section.INSTAGRAM_FEED]?.region, suggested.region)
+        }
     }
 
     // TikTok
@@ -165,14 +217,8 @@ class ButtonAndTapRulesTest {
     // Found in the review of version 2
 
     @Test fun `the row is found in a menu window hardly larger than it`() {
-        val window = Bounds(40, 280, 521, 610)
-        val items = Array(2) { node("context_menu_item", Bounds(40, 280 + it * 154, 521, 434 + it * 154), type = BUTTON, clickable = true) }
-        val list = node("context_menu_options_list", window, *items, type = RECYCLER)
-        val menu = ScreenSnapshot(INSTAGRAM, null, window, root = node(null, window, list))
-        assertEquals(items[0].bounds, menu.tapFor(Section.INSTAGRAM_SUGGESTED)?.bounds)
-        val other = menu.copy(root = node(null, window, list.copy(children = list.children + items[0])))
-        assertEquals("three rows are another menu", null, other.tapFor(Section.INSTAGRAM_SUGGESTED))
-        assertEquals(null, other.regionOf(Section.INSTAGRAM_SUGGESTED))
+        val menu = feedMenu("Following", "Favorites", window = Bounds(40, 280, 521, 610))
+        assertEquals(Bounds(40, 280, 521, 434), menu.tapFor(Section.INSTAGRAM_SUGGESTED)?.bounds)
     }
 
     @Test fun `YouTube's other tabs inside Home are left alone, wherever Subs is`() {

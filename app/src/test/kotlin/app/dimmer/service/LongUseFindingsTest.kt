@@ -91,7 +91,7 @@ class LongUseFindingsTest {
     }
 
     // LongUseTest, Pinterest seed 84 and Instagram seed 177. Every read finds the feed, but none is followed by a quiet moment.
-    @Test fun `FAILS a feed is covered on a slow phone while Android reports windows`() {
+    @Test fun `a feed is covered on a slow phone while Android reports windows`() {
         val took = listOf(60L, 390, 450, 700, 1_100, 1_570).flatMap { read -> listOf(null, 200L, 400, 600, 1_000).map { every ->
             val sim = phone(Model.PINTEREST, Section.PINTEREST_HOME, read)
             sim.open(0, Kind.PROFILE); sim.pass(8_000)
