@@ -124,6 +124,32 @@ class LongUseFindingsTest {
         assertTrue("$took", took.all { it.third <= (if (it.second.startsWith("with")) 4_500 else 3_500) + 4 * it.first })
     }
 
+    // LongUseTest, Reddit seed 2. Back worked, but the video is open again before a read has seen the page below it.
+    @Test fun `a video opened again right after Back doesn't lead to the phone's Home`() {
+        val left = mutableListOf<String>()
+        for (atOnce in listOf(true, false)) for (read in listOf(60L, 250, 700, 1_100, 1_570)) for (gap in listOf(300L, 600, 1_000, 1_500, 2_500)) {
+            val sim = phone(Model.REDDIT, Section.REDDIT_VIDEOS, read)
+            sim.open(0, Kind.PROFILE); if (!atOnce) sim.pass(12_000)
+            // The app opens on the page below the video, or was in use for a while.
+            sim.tapTab(Kind.HOME); sim.pass(200)
+            sim.openPage(Kind.VIEWER)
+            repeat(4) {
+                val pressed = sim.presses.size
+                val from = sim.now
+                while (sim.presses.size == pressed && sim.now < from + 15_000) sim.pass(25)
+                sim.pass(gap)
+                if (sim.front?.top == Kind.HOME) sim.openPage(Kind.VIEWER)
+            }
+            sim.pass(15_000)
+            val how = "reads $read, again after $gap ms, ${if (atOnce) "app just opened" else "app in use"}"
+            println("SIM again after Back, $how: ${sim.backs} times Back, ${sim.homes} times the phone's Home")
+            if (sim.homes > 0) left += how
+            sim.stop()
+        }
+        sim = null
+        assertTrue("$left", left.isEmpty())
+    }
+
     @Test fun `the same with an app that takes a second is fine`() {
         for (stalls in listOf(true, false)) for (model in listOf(Model.INSTAGRAM, Model.YOUTUBE, Model.FACEBOOK)) {
             val sim = phone(model, model.sections.getValue(Kind.SHORTS))

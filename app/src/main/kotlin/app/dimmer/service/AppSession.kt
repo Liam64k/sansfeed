@@ -1171,12 +1171,16 @@ internal class AppSession(
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
             Exit.BACK -> {
+                // What is there without the page as well shows nothing.
+                val landmarks = visit.read?.landmarks.orEmpty() - visit.landmarksElsewhere[leave.section].orEmpty()
+                val hasGone = attempt("Watching a page", null) { phone.watch(scene.window, landmarks) }
                 val pressed = attempt("Pressing Back", false) { phone.back() }
                 if (pressed) pressed(visit, stay, exit) else stay.backRefusals++
                 val settles = if (pressed) settles(visit, SETTLE_AFTER_BACK_MILLIS) else SETTLE_MILLIS
                 visit.settledAt = clock.elapsed() + settles
                 if (pressed) {
                     visit.backFrom = visit.settledAt
+                    if (hasGone != null) watchPage(visit, stay, leave.section, hasGone)
                     // Shows whether the app is frozen, and then the wait gets longer.
                     requestRead(visit)
                 }
@@ -1201,7 +1205,9 @@ internal class AppSession(
      */
     private fun coverWhileOpen(visit: Visit, stay: SectionVisit, leave: Wanted.Leave, scene: Scene.Here): List<CoverArea> {
         val foundFor = (visit.read?.startedAt ?: 0L) - (stay.foundSince ?: Long.MAX_VALUE)
-        if (leave.section !in visit.covered && !stay.detection.fromChat && !stay.resists && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
+        // By then it would be known whether Back worked.
+        val isStuck = stay.nextExit(hasHomeButton = leave.home != null) == null && clock.elapsed() >= visit.backFrom + NORMAL_READ_MILLIS
+        if (leave.section !in visit.covered && !stay.detection.fromChat && !stay.resists && !isStuck && !(visit.sections.presses.resting && foundFor >= REST_COVER_AFTER_MILLIS)) return emptyList()
         val region = leave.region ?: return emptyList()
         val window = scene.window.bounds
         val fills = region.top <= window.top && region.bottom >= window.bottom
@@ -1283,13 +1289,35 @@ internal class AppSession(
                     attempt("Checking a tab", false) { button.hasWorked() } to clock.elapsed() - began
                 }
                 heldUp(visit, took, usual = 0L)
-                if (visit.sections[section] !== stay || !stay.awaits(pressedAt)) return@launch
+                if (visit.sections[section] !== stay || !stay.awaits(Exit.HOME_BUTTON, pressedAt)) return@launch
                 if (worked) {
                     stay.homeWorked(visit.sections.presses)
                     return@launch requestRead(visit)
                 }
                 delay(HOME_CHECK_MILLIS)
             }
+        }
+    }
+
+    /** The user can also open the next video before a read has seen that Back worked. The phone's Home would then throw them out. */
+    private fun watchPage(visit: Visit, stay: SectionVisit, section: Section, hasGone: () -> Boolean) {
+        val pressedAt = clock.elapsed()
+        visit.scope.launch {
+            var stayed = false
+            while (!stayed) {
+                delay(HOME_CHECK_MILLIS)
+                val startedAt = clock.elapsed()
+                val (gone, took) = withContext(readContext) {
+                    val began = clock.elapsed()
+                    attempt("Checking a page", null) { hasGone() } to clock.elapsed() - began
+                }
+                if (visit.sections[section] !== stay || !stay.awaits(Exit.BACK, pressedAt)) return@launch
+                // A frozen app gives no answer, which looks the same as an element that is gone.
+                if (gone == null || took >= FROZEN_MILLIS) continue
+                if (gone) stay.backWorked() else if (startedAt >= pressedAt + SETTLED_AFTER_BACK_MILLIS) stay.stayed() else continue
+                stayed = true
+            }
+            requestRead(visit)
         }
     }
 
@@ -1700,6 +1728,9 @@ internal class AppSession(
         const val MISSING_LASTS_MILLIS = 700L
         const val MOST_PAGE_GONE = 2
         const val HOME_CHECK_MILLIS = 50L
+        /** By then a page that takes Back is gone. */
+        const val SETTLED_AFTER_BACK_MILLIS = 1_200L
+        const val FROZEN_MILLIS = 1_000L
         const val HOME_AGAIN_MILLIS = 500L
         const val REST_COVER_AFTER_MILLIS = 500L
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
