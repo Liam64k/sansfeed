@@ -75,7 +75,7 @@ class StalledCoverTest {
                 h.stall(2_000, takes) {
                     phone.sections = emptyList()
                     phone.screen = pageWith("frame", "messages")
-                    first()
+                    first(this)
                 }
                 h.pass(within)
                 assertTrue("reads of $takes ms", h.cover.blank.isEmpty())
