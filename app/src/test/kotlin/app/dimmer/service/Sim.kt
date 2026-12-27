@@ -48,9 +48,9 @@ private val rules = RuleDetector(RuleSet.bundled())
 private val LEFT = setOf(
     Section.INSTAGRAM_REELS, Section.INSTAGRAM_STORIES, Section.YOUTUBE_SHORTS, Section.SNAPCHAT_SPOTLIGHT, Section.SNAPCHAT_DISCOVER,
     Section.SNAPCHAT_MAP, Section.FACEBOOK_REELS, Section.FACEBOOK_MARKETPLACE, Section.FACEBOOK_STORIES,
+    Section.TIKTOK_LIVE, Section.REDDIT_VIDEOS,
 )
-private val BARS = setOf("tab_bar", "pivot_row", "snap_bar", "fb_tabs")
-private val VIDEOS = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED)
+private val BARS = setOf("tab_bar", "pivot_row", "snap_bar", "fb_tabs", "tt_tabs", "x_tabs", "bottom_nav", "tabs_bottom_bar", "bottom_nav_bar")
 
 /** How an app takes one tap, Back or Home. With [stalls] its main thread is busy, so it can't be read either. */
 internal class Reaction(val millis: Long = 150, val stalls: Boolean = false, val ignored: Boolean = false)
@@ -193,8 +193,8 @@ internal class Sim(
             if (kind in model.ownWindow || shownKind in model.ownWindow && kind != shownKind) { windowId = nextWindow++; windowsChanged() }
             var wait = 0L
             if (how.oldPageStays > 0 && plain.isNotEmpty()) {
-                val bars = page.filter { it.all().any { e -> e.key in BARS } }.associateBy { it.key }
-                set(plain.map { bars[it.key] ?: it }, shownKind, how.stale)
+                val bars = page.flatMap { it.all() }.filter { it.key in BARS }.associateBy { it.key }
+                set(plain.map { it.edit { e -> bars[e.key] ?: e }!! }, shownKind, how.stale)
                 wait += how.oldPageStays
             }
             val late = if (how.lateFor > 0) how.late(page.flatMap { it.all() }.filter { it.id != null }.map { it.key }.distinct()) else emptySet()
@@ -254,6 +254,11 @@ internal class Sim(
                     menuBy = by
                     input(by) { if (top == Kind.HOME) stack += Kind.MENU }
                 }
+                "following_tab" -> {
+                    // On the page it was meant for a second one only scrolls up.
+                    if (pressed != null && !(pressed.suggested && top in setOf(pressed.on, Kind.FOLLOWING))) harm(pressed, "Following")
+                    input(by) { if (top == Kind.HOME) stack += Kind.FOLLOWING }
+                }
                 "menu0" -> {
                     if (pressed != null && !(top == Kind.MENU && menuBy == "Dimmer")) harm(pressed, "a menu")
                     input(by) { if (top == Kind.MENU) { stack.removeLast(); stack += Kind.FOLLOWING } }
@@ -282,6 +287,7 @@ internal class Sim(
             val on = shownKind
             val lastBy = movedBy
             val stillBlocked = truth().any { it.escape == Escape.GO_BACK && blockedNow(it.section) }
+            val suggested = truth().any { it.section == model.suggested && blockedNow(it.section) }
             /** Since when it could have been known. */
             val known = now - maxOf(drawnAt, blockedChangedAt, shownFrom())
         }
@@ -293,7 +299,7 @@ internal class Sim(
             when {
                 p.lastBy == "Dimmer" || movedBy == "Dimmer" -> fail("SECOND PRESS", about)
                 // Nobody can know yet that something else is about to open.
-                p.stillBlocked -> { races++; say("race: $about") }
+                p.stillBlocked || p.suggested -> { races++; say("race: $about") }
                 p.known < 200 + 2 * readMillis -> { lates++; say("just too late: $about") }
                 else -> fail("PRESSED ON ALLOWED", about)
             }
@@ -545,7 +551,7 @@ internal class Sim(
 
     private fun video() {
         val every = videoEvery
-        front?.let { if (every != null && it.shownKind in VIDEOS && screenOn) it.report() }
+        front?.let { if (every != null && it.shownKind in it.model.playing && screenOn) it.report() }
         after(every ?: 200) { video() }
     }
 

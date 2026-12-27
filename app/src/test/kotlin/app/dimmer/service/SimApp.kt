@@ -41,7 +41,7 @@ internal enum class Kind {
     VIEWER, STORY, CHAT,
     /** A video someone sent. */
     SHARED, SEARCH, USER, COMMENTS,
-    /** Instagram's way from the suggested feed to the one of people you follow. */
+    /** The feed of people you follow, and Instagram's menu that leads there. */
     MENU, FOLLOWING,
 }
 
@@ -50,6 +50,8 @@ private const val EDIT = "android.widget.EditText"
 private const val BUTTON = "android.widget.Button"
 private const val GROUP = "android.view.ViewGroup"
 private const val FB_TAB = "android.app.ActionBar\$Tab"
+private const val TAB_HOST = "android.widget.TabHost"
+private const val LINEAR = "android.widget.LinearLayout"
 private fun row(top: Int, bottom: Int) = Bounds(0, top, 1080, bottom)
 private fun box(i: Int) = Bounds(i * 216, 2211, i * 216 + 216, 2337)
 private fun fill(of: String, top: Int = 400) = Array(40) { El("$of$it", Bounds(20, top + it * 10, 200, top + 10 + it * 10), id = null) }
@@ -61,14 +63,12 @@ internal enum class Model(
     /** Where the app's Home button leads, which page it opens on, and where Back ends before it closes the app. */
     val home: Kind, val start: Kind,
     val sections: Map<Kind, Section>,
-    val button: Pair<Section, Kind>,
     val opens: Map<Kind, List<Kind>>,
 ) {
     INSTAGRAM(
         SocialApp.INSTAGRAM, listOf(Kind.HOME, Kind.SHORTS, Kind.INBOX, Kind.EXPLORE, Kind.PROFILE), Kind.HOME, Kind.HOME,
         mapOf(Kind.HOME to Section.INSTAGRAM_FEED, Kind.SHORTS to Section.INSTAGRAM_REELS, Kind.VIEWER to Section.INSTAGRAM_REELS,
             Kind.SHARED to Section.INSTAGRAM_REELS, Kind.STORY to Section.INSTAGRAM_STORIES, Kind.EXPLORE to Section.INSTAGRAM_EXPLORE),
-        Section.INSTAGRAM_REELS_BUTTON to Kind.SHORTS,
         mapOf(Kind.HOME to listOf(Kind.STORY, Kind.VIEWER, Kind.USER, Kind.COMMENTS), Kind.SHORTS to listOf(Kind.COMMENTS, Kind.USER),
             Kind.EXPLORE to listOf(Kind.SEARCH, Kind.VIEWER), Kind.INBOX to listOf(Kind.CHAT, Kind.CHAT), Kind.PROFILE to listOf(Kind.VIEWER),
             Kind.VIEWER to listOf(Kind.COMMENTS, Kind.USER), Kind.CHAT to listOf(Kind.SHARED, Kind.USER, Kind.STORY), Kind.SEARCH to listOf(Kind.USER),
@@ -116,7 +116,6 @@ internal enum class Model(
     YOUTUBE(
         SocialApp.YOUTUBE, listOf(Kind.HOME, Kind.SHORTS, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
         mapOf(Kind.HOME to Section.YOUTUBE_HOME, Kind.SHORTS to Section.YOUTUBE_SHORTS, Kind.VIEWER to Section.YOUTUBE_SHORTS),
-        Section.YOUTUBE_SHORTS_BUTTON to Kind.SHORTS,
         mapOf(Kind.HOME to listOf(Kind.CHAT, Kind.VIEWER, Kind.SEARCH), Kind.SHORTS to listOf(Kind.COMMENTS, Kind.USER), Kind.INBOX to listOf(Kind.CHAT, Kind.VIEWER),
             Kind.PROFILE to listOf(Kind.CHAT), Kind.VIEWER to listOf(Kind.COMMENTS, Kind.USER), Kind.SEARCH to listOf(Kind.CHAT, Kind.VIEWER), Kind.USER to listOf(Kind.CHAT, Kind.VIEWER)),
     ) {
@@ -144,7 +143,6 @@ internal enum class Model(
     SNAPCHAT(
         SocialApp.SNAPCHAT, listOf(Kind.EXPLORE, Kind.INBOX, Kind.CAMERA, Kind.HOME, Kind.SHORTS), Kind.INBOX, Kind.CAMERA,
         mapOf(Kind.EXPLORE to Section.SNAPCHAT_MAP, Kind.HOME to Section.SNAPCHAT_STORIES, Kind.SHORTS to Section.SNAPCHAT_SPOTLIGHT, Kind.STORY to Section.SNAPCHAT_DISCOVER),
-        Section.SNAPCHAT_SPOTLIGHT_BUTTON to Kind.SHORTS,
         mapOf(Kind.HOME to listOf(Kind.STORY, Kind.USER), Kind.INBOX to listOf(Kind.CHAT, Kind.SEARCH), Kind.CHAT to listOf(Kind.SHARED), Kind.SHORTS to listOf(Kind.USER)),
     ) {
         override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
@@ -171,7 +169,6 @@ internal enum class Model(
         SocialApp.FACEBOOK, listOf(Kind.HOME, Kind.SHORTS, null, Kind.EXPLORE, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
         mapOf(Kind.HOME to Section.FACEBOOK_FEED, Kind.SHORTS to Section.FACEBOOK_REELS, Kind.VIEWER to Section.FACEBOOK_REELS,
             Kind.EXPLORE to Section.FACEBOOK_MARKETPLACE, Kind.STORY to Section.FACEBOOK_STORIES),
-        Section.FACEBOOK_REELS_BUTTON to Kind.SHORTS,
         mapOf(Kind.HOME to listOf(Kind.STORY, Kind.VIEWER, Kind.USER, Kind.COMMENTS), Kind.INBOX to listOf(Kind.CHAT), Kind.PROFILE to listOf(Kind.USER),
             Kind.SHORTS to listOf(Kind.USER), Kind.USER to listOf(Kind.CHAT, Kind.VIEWER)),
     ) {
@@ -198,16 +195,166 @@ internal enum class Model(
                 else -> error("no such page")
             }
         }
+    },
+    TIKTOK(
+        SocialApp.TIKTOK, listOf(Kind.HOME, Kind.EXPLORE, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
+        mapOf(Kind.HOME to Section.TIKTOK_FEED, Kind.FOLLOWING to Section.TIKTOK_FEED, Kind.STORY to Section.TIKTOK_LIVE),
+        mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.USER, Kind.STORY, Kind.SEARCH), Kind.EXPLORE to listOf(Kind.USER), Kind.INBOX to listOf(Kind.CHAT, Kind.STORY),
+            Kind.PROFILE to listOf(Kind.SHARED), Kind.CHAT to listOf(Kind.SHARED, Kind.USER), Kind.SEARCH to listOf(Kind.USER, Kind.SHARED), Kind.USER to listOf(Kind.SHARED, Kind.STORY)),
+    ) {
+        override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
+            fun main(vararg page: El) = listOf(El("onj", SCREEN, *page, El("tt_tabs", row(2211, 2337), *Array(5) {
+                El("tt_tab$it", box(it), id = null, selected = tabs[it] == tab, clickable = true)
+            }, id = null, cls = LINEAR), cls = TAB_HOST))
+            val video = El("view_pager_layout_wrapper", row(0, 2211), El("player_view", row(0, 2211), *fill("post")))
+            fun top(following: Boolean) = El("tt_top", Bounds(147, 132, 933, 284), El("tt_feeds", Bounds(147, 132, 933, 284),
+                El("following_tab", Bounds(300, 132, 540, 284), id = null, label = "Following", selected = following, clickable = true),
+                El("for_you_tab", Bounds(540, 132, 780, 284), id = null, label = "For You", selected = !following, clickable = true), id = null, cls = LINEAR),
+                id = null, cls = "android.widget.HorizontalScrollView", scrollable = true)
+            fun list(of: String) = El("list.$of", row(248, 2211), *fill(of), id = "l7b", cls = RECYCLER, scrollable = true)
+            return when (kind) {
+                Kind.HOME -> main(video, top(false))
+                Kind.FOLLOWING -> main(video, top(true))
+                Kind.EXPLORE, Kind.INBOX, Kind.PROFILE -> main(list("$kind"))
+                Kind.COMMENTS -> main(video, El("tt_comments", row(900, 2000), *fill("comment", 950), cls = RECYCLER, scrollable = true), El("tt_write", row(2000, 2100), id = null, cls = EDIT, editable = true))
+                Kind.USER -> listOf(list("person"))
+                Kind.CHAT -> listOf(list("message"), El("tt_message", row(2211, 2337), id = null, cls = EDIT, editable = true))
+                Kind.SEARCH -> listOf(list("found"), El("tt_search", row(132, 248), id = null, cls = EDIT, editable = true))
+                Kind.SHARED -> listOf(El("viewpager_container", SCREEN, video))
+                Kind.STORY -> listOf(El("live", SCREEN, *fill("live"), id = null))
+                else -> error("no such page")
+            }
+        }
+    },
+    X(
+        SocialApp.X, listOf(Kind.HOME, Kind.EXPLORE, Kind.CAMERA, Kind.PROFILE, Kind.INBOX), Kind.HOME, Kind.HOME,
+        mapOf(Kind.HOME to Section.X_HOME, Kind.FOLLOWING to Section.X_HOME),
+        mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.USER, Kind.VIEWER), Kind.EXPLORE to listOf(Kind.SEARCH, Kind.COMMENTS), Kind.INBOX to listOf(Kind.CHAT),
+            Kind.PROFILE to listOf(Kind.COMMENTS), Kind.COMMENTS to listOf(Kind.USER, Kind.VIEWER), Kind.USER to listOf(Kind.COMMENTS), Kind.SEARCH to listOf(Kind.USER)),
+    ) {
+        override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
+            fun main(vararg page: El?) = listOf(El("MainLanding", SCREEN, *page, El("x_tabs", row(2211, 2337), *Array(5) {
+                El("x_tab$it", box(it), id = null, selected = tabs[it] == tab, clickable = true)
+            }, id = null)))
+            fun timeline(following: Boolean) = El("scaffold_home_tabbed", SCREEN, El("x_list", SCREEN, *fill("post"), id = null, scrollable = true),
+                El("x_header", Bounds(0, 0, 1058, 360), El("home_navigation_bar_title", Bounds(304, 103, 778, 240)), El("x_feeds", Bounds(23, 240, 935, 360),
+                    El("for_you_tab", Bounds(46, 240, 336, 360), id = null, selected = !following, clickable = true),
+                    El("following_tab", Bounds(336, 240, 626, 360), id = null, selected = following, clickable = true), id = null, scrollable = true), id = null))
+            fun page(name: String) = El(name, SCREEN, El("list.$name", row(200, 2211), *fill(name), id = null, scrollable = true))
+            // The timeline stays behind what is opened from it.
+            val behind = if (tab == Kind.HOME) timeline(false) else null
+            return when (kind) {
+                Kind.HOME -> main(timeline(false))
+                Kind.FOLLOWING -> main(timeline(true))
+                Kind.EXPLORE -> main(page("ExploreTabbed"))
+                Kind.CAMERA -> main(page("Grok"))
+                Kind.PROFILE -> main(page("NotificationTabbed"))
+                Kind.INBOX -> main(page("RootDm"))
+                Kind.COMMENTS -> main(behind, page("PostDetail"))
+                Kind.USER -> main(behind, page("UserProfileScreen"))
+                Kind.VIEWER -> main(behind, page("MediaGallery"))
+                Kind.SEARCH -> main(page("Search"), El("x_search", row(80, 200), id = null, cls = EDIT, editable = true))
+                Kind.CHAT -> listOf(page("message_list_v2"), El("x_message", row(2211, 2337), id = null, cls = EDIT, editable = true))
+                else -> error("no such page")
+            }
+        }
+    },
+    REDDIT(
+        SocialApp.REDDIT, listOf(Kind.HOME, Kind.EXPLORE, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
+        mapOf(Kind.HOME to Section.REDDIT_HOME, Kind.FOLLOWING to Section.REDDIT_HOME, Kind.VIEWER to Section.REDDIT_VIDEOS),
+        mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.USER), Kind.EXPLORE to listOf(Kind.USER), Kind.INBOX to listOf(Kind.CHAT), Kind.PROFILE to listOf(Kind.COMMENTS),
+            Kind.USER to listOf(Kind.COMMENTS, Kind.VIEWER, Kind.SHARED), Kind.COMMENTS to listOf(Kind.USER, Kind.SHARED)),
+    ) {
+        override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
+            val bar = El("bottom_nav", row(2178, 2337), *Array(5) { El("rd_tab$it", box(it), id = null, selected = tabs[it] == tab, clickable = true) })
+            fun feed(following: Boolean) = listOf(El("home_screen_surface", row(120, 2337), El("feed_lazy_column", row(120, 2337), *fill("post"), scrollable = true)),
+                El("home_revamp_m1_app_bar", row(120, 390), El("main_top_app_bar_search", Bounds(180, 126, 900, 270)),
+                    El("home_tab_home", Bounds(0, 270, 300, 390), clickable = following), El("following_tab", Bounds(300, 270, 600, 390), id = "home_tab_following", clickable = !following)))
+            fun viewer(pager: String) = listOf(El("fbp_screen", SCREEN, El(pager, SCREEN, El("fbp_video", row(110, 2300), *fill("reel")), scrollable = true),
+                El("fbp_header", row(130, 240)), El("fbp_comment_footer", row(2250, 2337))))
+            fun list(of: String) = El("list.$of", row(200, 2178), *fill(of), id = null, scrollable = true)
+            return when (kind) {
+                Kind.HOME -> feed(false) + bar
+                Kind.FOLLOWING -> feed(true) + bar
+                Kind.EXPLORE, Kind.INBOX, Kind.PROFILE -> listOf(list("$kind"), bar)
+                Kind.USER -> listOf(El("subreddit_screen_surface", row(120, 2337), El("feed_lazy_column.sub", row(120, 2337), *fill("sub"), id = "feed_lazy_column", scrollable = true)), bar)
+                Kind.COMMENTS -> listOf(El("comment_lazy_column", row(120, 2337), *fill("comment"), scrollable = true))
+                Kind.VIEWER -> viewer("fbp_vertical_pager")
+                Kind.SHARED -> viewer("fbp_horizontal_pager")
+                Kind.CHAT -> listOf(list("message"), El("rd_message", row(2178, 2337), id = null, cls = EDIT, editable = true))
+                else -> error("no such page")
+            }
+        }
+    },
+    THREADS(
+        SocialApp.THREADS, listOf(Kind.HOME, Kind.INBOX, null, Kind.EXPLORE, Kind.PROFILE), Kind.HOME, Kind.HOME,
+        mapOf(Kind.HOME to Section.THREADS_HOME),
+        mapOf(Kind.HOME to listOf(Kind.COMMENTS, Kind.USER), Kind.EXPLORE to listOf(Kind.SEARCH, Kind.USER), Kind.INBOX to listOf(Kind.CHAT), Kind.PROFILE to listOf(Kind.COMMENTS), Kind.SEARCH to listOf(Kind.USER)),
+    ) {
+        override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
+            val bar = El("tabs_bottom_bar", row(2211, 2337), *listOf("main_feed", "inbox", "compose", "search", "profile").mapIndexed { i, name ->
+                El("barcelona_tab_$name", box(i), selected = tabs[i] == tab, clickable = true)
+            }.toTypedArray())
+            fun page(name: String, vararg more: El) = listOf(El(name, row(100, 2211), *fill(name), *more, scrollable = true), bar)
+            return when (kind) {
+                Kind.HOME -> listOf(El("MainFeedScreen", SCREEN, El("th_list", SCREEN, *fill("post"), id = null, scrollable = true)), El("main_feed_search_button", Bounds(900, 100, 1040, 230)), bar)
+                Kind.INBOX -> page("messages", El("messaging_thread_row", row(400, 500)))
+                Kind.EXPLORE -> page("explore", El("BdsSearchBar", row(120, 230)))
+                Kind.PROFILE, Kind.USER -> page("ProfileScreen")
+                Kind.COMMENTS -> page("PostScreen")
+                Kind.SEARCH -> page("found", El("BdsSearchBarInput", row(120, 230), cls = EDIT, editable = true))
+                Kind.CHAT -> listOf(El("conversation", row(100, 2200), *fill("message"), scrollable = true), El("messaging_message_box", row(2200, 2337), cls = EDIT, editable = true))
+                else -> error("no such page")
+            }
+        }
+    },
+    PINTEREST(
+        SocialApp.PINTEREST, listOf(Kind.HOME, Kind.EXPLORE, null, Kind.INBOX, Kind.PROFILE), Kind.HOME, Kind.HOME,
+        mapOf(Kind.HOME to Section.PINTEREST_HOME, Kind.EXPLORE to Section.PINTEREST_EXPLORE),
+        mapOf(Kind.HOME to listOf(Kind.VIEWER), Kind.EXPLORE to listOf(Kind.SEARCH, Kind.VIEWER), Kind.INBOX to listOf(Kind.CHAT, Kind.VIEWER), Kind.PROFILE to listOf(Kind.USER),
+            Kind.VIEWER to listOf(Kind.USER, Kind.COMMENTS), Kind.SEARCH to listOf(Kind.VIEWER), Kind.USER to listOf(Kind.VIEWER)),
+    ) {
+        override fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?> {
+            val bar = El("bottom_nav_bar", row(2075, 2337), *listOf("bottom_nav_home_icon", "menu_search", "menu_creation", "menu_notifications", "menu_profile").mapIndexed { i, name ->
+                El(name, Bounds(i * 216, 2075, i * 216 + 216, 2232), selected = tabs[i] == tab, clickable = true)
+            }.toTypedArray())
+            fun list(of: String, top: Int = 380) = El("list.$of", row(top, 2274), *fill(of), id = "recycler_adapter_view", cls = RECYCLER, scrollable = true)
+            val feed = listOf(El("home_feed_greeting_header_view", row(128, 254)), El("home_feed_view_pager_tab_layout_container", row(254, 380)),
+                El("home_feed_container", row(380, 2274), list("post")))
+            val behind = if (tab == Kind.HOME) feed else emptyList()
+            return when (kind) {
+                Kind.HOME -> feed + bar
+                Kind.EXPLORE -> listOf(El("static_search_bar", row(128, 254)), list("idea"), bar)
+                Kind.INBOX -> listOf(list("update"), bar)
+                Kind.PROFILE -> listOf(El("user_profile", row(128, 380)), list("mine"), bar)
+                Kind.USER -> listOf(El("board_host_view_container", row(128, 2274), list("board")), bar)
+                Kind.VIEWER -> behind + listOf(El("closeup", SCREEN, El("closeup_back_button", Bounds(20, 120, 140, 240)), *fill("pin"), scrollable = true))
+                Kind.COMMENTS -> behind + listOf(El("closeup_back_button", Bounds(20, 120, 140, 240)), El("lego_modal_container", row(900, 2337), *fill("comment", 950), scrollable = true))
+                Kind.SEARCH -> listOf(El("fragment_search_content", row(254, 2274), list("found")), bar)
+                Kind.CHAT -> listOf(list("message"), El("message_edit_text", row(2211, 2337), cls = EDIT, editable = true))
+                else -> error("no such page")
+            }
+        }
     };
 
     /** What stays the same for one account or phone. */
     class Variant(val swipeable: Boolean = true)
 
-    val suggested get() = when (this) { INSTAGRAM -> Section.INSTAGRAM_SUGGESTED; YOUTUBE -> Section.YOUTUBE_SUGGESTED; else -> null }
+    val suggested get() = when (this) {
+        INSTAGRAM -> Section.INSTAGRAM_SUGGESTED; YOUTUBE -> Section.YOUTUBE_SUGGESTED
+        TIKTOK -> Section.TIKTOK_SUGGESTED; X -> Section.X_FOR_YOU; REDDIT -> Section.REDDIT_SUGGESTED
+        else -> null
+    }
 
     abstract fun page(kind: Kind, under: Kind, tab: Kind, v: Variant): List<El?>
 
     /** Pages that are an activity of their own, with another window. */
-    val ownWindow get() = when (this) { FACEBOOK -> setOf(Kind.STORY); INSTAGRAM -> setOf(Kind.MENU); else -> emptySet() }
-    fun classOf(kind: Kind) = if (this == FACEBOOK && kind == Kind.STORY) "com.facebook.stories.viewer.activity.StoryViewerActivity" else "MainActivity"
+    val ownWindow get() = when (this) { FACEBOOK, TIKTOK -> setOf(Kind.STORY); INSTAGRAM -> setOf(Kind.MENU); else -> emptySet() }
+    fun classOf(kind: Kind) = when {
+        this == FACEBOOK && kind == Kind.STORY -> "com.facebook.stories.viewer.activity.StoryViewerActivity"
+        this == TIKTOK && kind == Kind.STORY -> "com.ss.android.ugc.aweme.live.LivePlayActivity"
+        else -> "MainActivity"
+    }
+    /** Pages on which a video plays. */
+    val playing get() = setOf(Kind.SHORTS, Kind.VIEWER, Kind.STORY, Kind.SHARED) + if (this == TIKTOK) setOf(Kind.HOME, Kind.FOLLOWING) else emptySet()
 }
