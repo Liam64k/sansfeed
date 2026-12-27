@@ -83,6 +83,10 @@ No rule is proven in the real apps: `proven` is false for each. They rest on pub
 - Only the buttons for Reels (Instagram, Facebook), Shorts, Spotlight and Snapchat's Map can do nothing. Other blocked pages open and are then left. A sideways swipe on Instagram's Home still opens Reels, which is then left.
 - A hidden button takes the colours of the bar beside it. Without the permission for pictures, on Android 10, or while the bar isn't clear, it stays visible and only takes the touches.
 - An empty feed starts in the app's usual shade and takes the measured one when the picture is there. Only a nearly white or nearly black background is accepted. An app with a strongly coloured background keeps the usual shade.
+- A hidden button can have the wrong colour for up to 64 s if the app changes its bar while the same page stays open: a picture is taken less and less often there. Found by reading the code and simulated only.
+- If an app starts on a black page and the second picture shows no clear colour, an empty feed can stay black. Found by reading the code and simulated only.
+- On Android 11 to 13 a hidden button at the edge with another hidden button beside it has no visible bar next to it, so its colour can be missing. Found by reading the code and simulated only.
+- An app whose window refuses every picture is still asked about 6 times a minute. Found by reading the code and simulated only.
 - On a slow phone the window over a button can lag behind the bar by a few seconds, and a cover can stay up to 1.2 seconds too long.
 
 **When something is missed**

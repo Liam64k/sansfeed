@@ -188,10 +188,13 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     var missingSince: Long? = null
         private set
     private var missingForSure = false
+    /** When its element was gone after Back, until a read has shown what is there now. */
+    private var goneAt: Long? = null
 
     init { seen(first, sighting) }
 
     fun seen(detection: Detection, sighting: Sighting) {
+        foundAfterGoing(sighting.readAt)
         this.detection = detection
         windowId = sighting.windowId
         seenAt = sighting.endedAt
@@ -217,6 +220,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     }
 
     fun missed(sighting: Sighting, presses: Presses) {
+        if (!wentAfter(sighting.readAt)) goneAt = null
         foundSince = null
         finds.clear()
         interrupted()
@@ -239,8 +243,21 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
         pressWorked()
         leaving = true
     }
-    /** The page went away after Back, though no read has seen it. It is open again. */
-    fun backWorked() = pressWorked()
+    val seemsGone: Boolean get() = goneAt != null
+    fun wentAt(now: Long) { goneAt = now }
+    /** What a read from [at] found of it says nothing, because it went away since. */
+    fun wentAfter(at: Long): Boolean = goneAt.let { it != null && at < it }
+
+    /**
+     * Found again right away, it had never left: nobody opens the next video that soon, and a second Back would close the
+     * chat of an app that is slow to take the first. Later it was away, though no read has seen that, and is open again.
+     */
+    private fun foundAfterGoing(readAt: Long) {
+        val since = goneAt ?: return
+        if (readAt < since) return
+        goneAt = null
+        if (readAt >= since + SOONEST_AGAIN_MILLIS) pressWorked()
+    }
     fun stayed() { hasStayed = true }
     /** Whether it isn't known yet if this press did anything. */
     fun awaits(exit: Exit, at: Long): Boolean = pressed == exit && pressedAt == at
@@ -263,6 +280,7 @@ internal class SectionVisit(first: Detection, private val arrival: Arrival, sigh
     companion object {
         /** Longer than a screen change takes, shorter than coming back on purpose usually does. */
         const val GONE_MILLIS = 1_500L
+        const val SOONEST_AGAIN_MILLIS = 300L
         const val MOST_REFUSALS = 3
         const val MOST_HOME_FAILS = 2
         const val MOST_HOME_PRESSES = 2

@@ -17,6 +17,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.TapTarget
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -207,11 +208,8 @@ internal class AndroidPhone(
         return button(found, target, window, landmarks)
     }
 
-    override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
-        val page = (onPage(window, landmarks) + kept?.takeIf { it.first == window.id }?.second.orEmpty()
-            .filter { it.resourceName == null && it.bounds.fillsMostOf(window.bounds) }).ifEmpty { return null }
-        return { TapSearch(SystemClock::elapsedRealtime).hasGone(page, window.bounds) }
-    }
+    override fun watch(window: AppWindow, marks: List<Mark>): (() -> Boolean)? =
+        TapSearch(SystemClock::elapsedRealtime).watch(kept?.takeIf { it.first == window.id }?.second.orEmpty(), marks, window.bounds)
 
     private fun onPage(window: AppWindow, landmarks: Set<String>): List<AndroidNode> =
         kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { it.resourceName?.substringAfter(":id/") in landmarks && it.bounds.fillsMostOf(window.bounds) }

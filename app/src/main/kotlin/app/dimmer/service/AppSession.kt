@@ -78,7 +78,7 @@ internal class AppSession(
         val cost: Long = 0,
         val landmarks: Set<String> = emptySet(),
         /** A video from a chat that was found is still open now that the read is over. */
-        val stillOpen: Boolean = false,
+        val stillOpen: Boolean? = null,
     ) {
         /** It got to the end of the page. */
         val complete: Boolean get() = snapshot?.complete == true
@@ -200,10 +200,14 @@ internal class AppSession(
         val unproven = mutableMapOf<Section, Long>()
         /** Those of them that are only expected, because they were there when the user left the app. */
         var guessed = emptySet<Section>()
+        /** The page that they are expected on. */
+        var expected: LeftBehind? = null
         /** What was covered when the app went out of sight, until it is back in front. */
         var leaving: LeftBehind? = null
         /** The landmarks of pages without the section. */
         val landmarksElsewhere = mutableMapOf<Section, MutableSet<String>>()
+        /** The window of a page that Back was pressed on, which isn't read while it is asked whether that page has gone. */
+        var closing: Int? = null
         /** What has been covered before, and in which window. */
         val known = mutableSetOf<Pair<Int, Section>>()
         /** Whether the next read has to be fresh or may not be, because it decides if something is pressed. Null when it doesn't. */
@@ -223,7 +227,7 @@ internal class AppSession(
     }
 
     /** What was covered in an app when it went out of sight at [at], and where its window was. */
-    private class LeftBehind(val covered: List<Detection>, val window: Bounds, val at: Long) {
+    private class LeftBehind(val covered: List<Detection>, val window: Bounds, val at: Long, val pages: Set<Section>, val landmarks: Set<String>, val tabs: List<ScreenNode>) {
         /** With another app or the home screen in front. */
         var systemWindows = emptySet<Pair<Int, Bounds>>()
     }
@@ -281,6 +285,7 @@ internal class AppSession(
     private var visit: Visit? = null
     private val followingFeeds = mutableMapOf<SocialApp, FollowingFeed>()
     private val Visit.following get() = followingFeeds.getOrPut(app) { FollowingFeed() }
+    private val pageNumbers = mutableMapOf<SocialApp, PageNumbers>()
     private var listening: Listening? = null
     /** By app. */
     private val leftBehind = mutableMapOf<SocialApp, LeftBehind>()
@@ -597,6 +602,7 @@ internal class AppSession(
         if (!before.window.isAbout(scene.window.bounds)) return
         visit.sections.recall(before.covered, scene.window.id, now)
         visit.guessed = before.covered.mapTo(mutableSetOf()) { it.section }
+        visit.expected = before
         visit.putAway[scene.window.id] = visit.guessed
     }
 
@@ -618,7 +624,9 @@ internal class AppSession(
         // The free row above a feed isn't where it was.
         if (visit.scrolledAt > 0 && read.startedAt < visit.scrolledAt + SCROLL_ENDS_MILLIS) return null
         val covered = read.detections.filter { it.section in visit.shown && it.region?.isEmpty == false && it.escape != Escape.GO_BACK }
-        return read.snapshot?.window?.takeIf { covered.isNotEmpty() }?.let { LeftBehind(covered, it, now) }
+        val snapshot = read.snapshot?.takeIf { covered.isNotEmpty() } ?: return null
+        val landmarks = covered.flatMapTo(mutableSetOf()) { visit.sections[it.section]?.everyLandmark.orEmpty() }
+        return LeftBehind(covered, snapshot.window, now, pagesIn(read), landmarks, snapshot.root.all { it.selected })
     }
 
     private fun endVisit() {
@@ -816,6 +824,7 @@ internal class AppSession(
 
     private suspend fun readNow(visit: Visit) {
         if (visit.pressing) return requestRead(visit)
+        if (visit.closing.let { it != null && it == visit.scene.window()?.id }) return requestRead(visit, clock.elapsed() + HOME_CHECK_MILLIS)
         // Also when it stops before reading, or two lists of windows that disagree would keep it going without a rest.
         lastReadAt = clock.elapsed()
         lookFor(visit, since = lastReadAt)
@@ -829,7 +838,6 @@ internal class AppSession(
         val fresh = mustBeFresh(visit)
         visit.confirming = null
         val freshBefore = visit.freshAt
-        val elsewhere = visit.landmarksElsewhere.mapValues { it.value.toSet() }
         if (fresh) visit.freshAt = startedAt
         // Android copied the first part a moment ago, when the last read ran out of time.
         val goesOn = visit.read.let { it != null && it.fresh && !it.complete && it.change == change }
@@ -850,9 +858,8 @@ internal class AppSession(
                         ?: return@withContext nothing
                     val found = graph.detector.detect(snapshot).filter { it.section.app == visit.app }
                     val landmarks = snapshot.landmarks()
-                    val video = found.firstOrNull { it.fromChat }?.takeIf { clock.elapsed() - began > NORMAL_READ_MILLIS }
-                    val own = if (video == null) emptySet() else landmarks - elsewhere[video.section].orEmpty()
-                    val stillOpen = own.isNotEmpty() && phone.watch(here.window, own)?.invoke() == false
+                    val video = found.firstOrNull { it.fromChat }
+                    val stillOpen = video?.let { phone.watch(here.window, it.marks) }?.invoke()?.not()
                     nothing.copy(
                         snapshot = snapshot, detections = found, fresh = reading.fresh || goesOn, hasGaps = reading.hasGaps,
                         landmarks = landmarks, stillOpen = stillOpen,
@@ -922,8 +929,9 @@ internal class AppSession(
             if (read.provesAbsence && rowHeight(it) > 0) visit.rowMargin = it.rowMargin
             if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
         }
-        // With gaps it could be any page.
-        if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
+        if (snapshot != null && seen) {
+            visit.pageNumber = pageNumbers.getOrPut(visit.app) { PageNumbers() }.of(snapshot, read.detections.map { it.section }, read.provesAbsence)
+        }
         if (snapshot != null) {
             visit.sections.update(
                 Sighting(
@@ -1006,8 +1014,12 @@ internal class AppSession(
         val (found, missing) = checked.partition { section -> read.detections.any { it.section == section && it.region?.isEmpty == false } }
         visit.unproven -= found.toSet()
         if (!read.provesAbsence) return
-        val lost = visit.shown.filter { section -> read.detections.none { it.section == section } }
-        val gone = missing.toSet() + lost.filter { isGone(visit, read, it) }
+        // An app can show its page in pieces when it comes back.
+        val mayLoad = clock.elapsed() < visit.startedAt + GUESS_LASTS_MILLIS && visit.expected?.let { isElsewhere(read, it) } == false
+        val loading = if (mayLoad) visit.guessed else emptySet()
+        if (loading.isNotEmpty()) requestRead(visit, clock.elapsed() + READ_STEADY_EVERY_MILLIS)
+        val lost = visit.shown.filter { section -> section !in loading && read.detections.none { it.section == section } }
+        val gone = missing.toSet() - loading + lost.filter { isGone(visit, read, it) }
         visit.unproven -= gone
         visit.shown -= gone
         visit.covered -= gone
@@ -1018,6 +1030,25 @@ internal class AppSession(
             requestRead(visit, clock.elapsed() + READ_EVERY_MILLIS, atOnce = true)
         }
     }
+
+    /**
+     * [read] shows something that wasn't on the page that was [left], such as a chat. Otherwise it can be that page with
+     * a part still missing. A page without any large element of its own counts as another one once there is much on it.
+     */
+    private fun isElsewhere(read: Read, left: LeftBehind): Boolean {
+        val root = read.snapshot?.root ?: return false
+        fun ScreenNode.isSameTab(other: ScreenNode) = viewId == other.viewId && abs(bounds.left - other.bounds.left) <= left.window.width / 20
+        return !left.pages.containsAll(pagesIn(read)) || !left.landmarks.containsAll(read.landmarks) ||
+            root.all { it.selected }.any { tab -> left.tabs.none { tab.isSameTab(it) } } ||
+            root.all { it.className == "android.widget.EditText" }.isNotEmpty() ||
+            read.landmarks.isEmpty() && root.hasAtLeast(REAL_SCREEN_NODES)
+    }
+
+    private fun pagesIn(read: Read): Set<Section> = read.detections.map { it.section }.filterTo(mutableSetOf()) { it.kind == SectionKind.PAGE }
+
+    /** Everything on screen that is [wanted]. */
+    private fun ScreenNode.all(wanted: (ScreenNode) -> Boolean): List<ScreenNode> =
+        if (!visible) emptyList() else listOf(this).filter(wanted) + children.flatMap { it.all(wanted) }
 
     /** The area of [section] isn't only lost for a moment: there is another page now, or two reads lack it, one of them fresh. */
     private fun isGone(visit: Visit, read: Read, section: Section): Boolean {
@@ -1348,7 +1379,7 @@ internal class AppSession(
             val stay = visit.sections[area.section] ?: return@flatMap emptyList()
             // A slow read is still looking for it, and what it finds asks for the next one.
             if (!visit.calm || !visit.reading) requestRead(visit, stay.regionAt + checkEvery(visit))
-            if (now >= coverEnds(visit, stay)) return@flatMap emptyList()
+            if (now >= coverEnds(visit, stay) || visit.read.let { it != null && hasClosed(it, stay) }) return@flatMap emptyList()
             if (area.section !in visit.shown && area.section !in visit.unproven && !mayLand(visit, stay)) {
                 if (!mayReturn(visit, stay, scene)) return@flatMap emptyList()
                 visit.unproven[area.section] = now
@@ -1391,16 +1422,20 @@ internal class AppSession(
     /**
      * One slow read is enough for what was covered in this window before. Otherwise two in a row are, because some
      * windows are reported as new all the time, and a slow read never sees the end of that. The next one [check]s it.
-     * A video from a chat was looked for once more right after the read, so that it can't be watched until the next.
+     * A video from a chat was asked for once more right after the read, so that it can't be watched until the next.
      */
     private fun mayReturn(visit: Visit, stay: SectionVisit, scene: Scene.Here): Boolean {
         val read = visit.read ?: return false
         val section = stay.detection.section
         fun Read?.found() = this != null && detections.any { it.section == section }
         val known = scene.window.id to section in visit.known && read.page == visit.page
-        val isThere = read.stillOpen && stay.detection.fromChat
+        val isThere = read.stillOpen == true && stay.detection.fromChat
         return (known || isThere || visit.readBefore.found()) && read.found() && clock.elapsed() < stay.regionAt + COVER_LASTS_MILLIS
     }
+
+    /** What [read] found is gone since: after Back, or a video from a chat at the end of the read already. */
+    private fun hasClosed(read: Read, stay: SectionVisit): Boolean =
+        stay.wentAfter(read.startedAt) || read.stillOpen == false && stay.detection.fromChat
 
     private fun Read?.lacks(section: Section): Boolean =
         this != null && provesAbsence && detections.none { it.section == section }
@@ -1422,7 +1457,9 @@ internal class AppSession(
         }
         val there = visit.read?.detections.orEmpty().any { it.section == section && it.region?.isEmpty == false }
         val foundLast = if (there) stay.regionAt + checkEvery(visit) - COVER_CHECK_MILLIS else stay.regionAt
-        val ends = maxOf(foundLast, visit.stillUntil) + COVER_LASTS_MILLIS
+        // No read looks for it while it is asked whether Back has worked.
+        val closes = if (visit.closing != null && stay.wasPressed) visit.backFrom else 0L
+        val ends = maxOf(foundLast, visit.stillUntil, closes) + COVER_LASTS_MILLIS
         return when {
             // Whatever is being read or waited for now, two reads have said that it is gone.
             // On a still page it may have been looked for long ago, so it is the first of those that counts.
@@ -1522,18 +1559,15 @@ internal class AppSession(
         when (exit) {
             Exit.HOME_BUTTON -> pressHomeButton(visit, stay, leave, scene)
             Exit.BACK -> {
-                // What is there without the page as well shows nothing.
-                val landmarks = visit.read?.landmarks.orEmpty() - visit.landmarksElsewhere[leave.section].orEmpty()
-                val hasGone = attempt("Watching a page", null) { phone.watch(scene.window, landmarks) }
+                val hasGone = watch(visit, stay, scene.window)
                 val pressed = attempt("Pressing Back", false) { phone.back() }
                 if (pressed) pressed(visit, stay, exit) else stay.backRefusals++
                 val settles = if (pressed) settles(visit, SETTLE_AFTER_BACK_MILLIS) else SETTLE_MILLIS
                 visit.settledAt = clock.elapsed() + settles
                 if (pressed) {
                     visit.backFrom = visit.settledAt
-                    if (hasGone != null) watchPage(visit, stay, leave.section, hasGone)
-                    // Shows whether the app is frozen, and then the wait gets longer.
-                    requestRead(visit)
+                    // Either shows whether the app is frozen, and then the wait gets longer.
+                    if (hasGone != null) watchPage(visit, stay, scene.window, hasGone) else requestRead(visit)
                 }
                 readWhenSettled(visit, settles)
             }
@@ -1653,25 +1687,57 @@ internal class AppSession(
     }
 
     /** The user can also open the next video before a read has seen that Back worked. The phone's Home would then throw them out. */
-    private fun watchPage(visit: Visit, stay: SectionVisit, section: Section, hasGone: () -> Boolean) {
+    private fun watchPage(visit: Visit, stay: SectionVisit, window: AppWindow, first: () -> Boolean) {
         val pressedAt = clock.elapsed()
+        // A slow read would hold up the check, and the chat would stay empty until both are over.
+        if (stay.detection.fromChat && (visit.read?.cost ?: 0L) > QUICK_READ_MILLIS) visit.closing = window.id
+        fun isOver() = visit.sections[stay.detection.section] !== stay || !stay.awaits(Exit.BACK, pressedAt)
         visit.scope.launch {
-            var stayed = false
-            while (!stayed) {
+            var hasGone = first
+            while (true) {
                 delay(HOME_CHECK_MILLIS)
                 val startedAt = clock.elapsed()
                 val (gone, took) = withContext(readContext) {
                     val began = clock.elapsed()
                     attempt("Checking a page", null) { hasGone() } to clock.elapsed() - began
                 }
-                if (visit.sections[section] !== stay || !stay.awaits(Exit.BACK, pressedAt)) return@launch
+                heldUp(visit, took, usual = 0L)
+                if (isOver()) {
+                    visit.closing = null
+                    return@launch
+                }
                 // A frozen app gives no answer, which looks the same as an element that is gone.
                 if (gone == null || took >= FROZEN_MILLIS) continue
-                if (gone) stay.backWorked() else if (startedAt >= pressedAt + SETTLED_AFTER_BACK_MILLIS) stay.stayed() else continue
-                stayed = true
+                if (!gone) {
+                    if (startedAt < pressedAt + SETTLED_AFTER_BACK_MILLIS) continue
+                    visit.closing = null
+                    stay.stayed()
+                    return@launch requestRead(visit)
+                }
+                visit.closing = null
+                // What it covered is most likely the chat now.
+                stay.wentAt(clock.elapsed())
+                if (visit.reading) {
+                    visit.overtaken = true
+                    visit.outdated = true
+                }
+                requestRead(visit, atOnce = true)
+                apply(visit)
+                while (stay.seemsGone) {
+                    delay(HOME_CHECK_MILLIS)
+                    if (isOver()) return@launch
+                }
+                // The app only made another element of the same page.
+                hasGone = watch(visit, stay, window) ?: return@launch
             }
-            requestRead(visit)
         }
+    }
+
+    /** An element that is there without the page as well shows nothing. A chat may have the player of its video ready, though. */
+    private fun watch(visit: Visit, stay: SectionVisit, window: AppWindow): (() -> Boolean)? {
+        val page = stay.detection.marks
+        if (!stay.detection.fromChat && page.firstOrNull()?.viewId in visit.landmarksElsewhere[stay.detection.section].orEmpty()) return null
+        return attempt("Watching a page", null) { phone.watch(window, page) }
     }
 
     // Following only
@@ -2020,7 +2086,7 @@ internal class AppSession(
         // For a moment a page can look like a blocked one, and Back would leave it.
         if (proof == Proof.SURE_DESPITE_GAPS && secondReadFrom(visit, section, stayed).let { it == null || read.startedAt < it }) return false
         if (read.change == visit.change) return true
-        if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section)
+        if (proof == Proof.ONE_READ) return stayed || isRecent(visit, read, section) || isCheckedByPress(visit, read, section)
         // A slow read may have found it before they went to another page. That is unlikely once they have stayed for a while.
         if (isSlow) {
             return stayed || visit.sections[section]?.foundSince.let { it != null && read.startedAt - maxOf(it, lastPageStart(visit)) >= SURELY_STAYED_MILLIS }
@@ -2028,6 +2094,20 @@ internal class AppSession(
         val before = visit.readBefore ?: return false
         return (before.page == visit.page || stayed) && before.startedAt >= visit.settledAt && read.startedAt - before.endedAt <= CONFIRM_WITHIN_MILLIS &&
             before.detections.any { it.section == section }
+    }
+
+    /**
+     * One slow read is enough for a page that was opened inside the app, such as the tab with Shorts: the Home button is
+     * only pressed while everything that makes it this page is still there. Not when a link or a message may have led to
+     * it, and only until that has failed once, because the button is pressed without that check after a few times.
+     */
+    private fun isCheckedByPress(visit: Visit, read: Read, section: Section): Boolean {
+        val stay = visit.sections[section] ?: return false
+        val noLink = visit.tappedAt > 0 || otherFront?.let(phone::isLauncher) == true
+        val openedInside = section in visit.seenWithout && !stay.detection.fromChat && noLink &&
+            clock.elapsed() - systemChangedAt >= MESSAGE_OPENS_MILLIS
+        return openedInside && stay.pageGone == 0 && read.provesAbsence && read.startedAt >= visit.tappedAt &&
+            (read.landmarks - visit.landmarksElsewhere[section].orEmpty()).isNotEmpty()
     }
 
     /** A read from then on makes it certain that a page is there, after the one that found it first. */

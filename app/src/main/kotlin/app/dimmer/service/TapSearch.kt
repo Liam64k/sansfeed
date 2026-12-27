@@ -1,7 +1,7 @@
 package app.dimmer.service
 
 import app.dimmer.core.screen.Bounds
-import app.dimmer.core.screen.ScreenNode
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.TapTarget
 import app.dimmer.core.screen.within
@@ -15,19 +15,6 @@ internal fun ScreenSnapshot.landmarks(): Set<String> = buildSet {
         if (node.bounds.fillsMostOf(window)) node.viewId?.takeUnless { it in IN_EVERY_WINDOW }?.let(::add)
         waiting += node.children
     }
-}
-
-/** A number for the page: its large elements and the open tab. What scrolls through a list doesn't change it. Never 0. */
-internal fun ScreenSnapshot.pageNumber(): Int {
-    val parts = sortedSetOf<String>()
-    fun add(node: ScreenNode) {
-        if (!node.visible) return
-        if (node.selected) parts += "${node.viewId} at ${node.bounds.left}"
-        if (node.viewId != null && node.bounds.fillsMostOf(window)) parts += node.viewId!!
-        if (!node.scrollable || node.className.orEmpty().contains("Pager")) node.children.forEach(::add)
-    }
-    add(root)
-    return parts.hashCode().takeIf { it != 0 } ?: 1
 }
 
 /** The frames that Android itself puts around every page. */
@@ -111,8 +98,15 @@ internal class TapSearch(private val now: () -> Long) {
         return { !wasOpen && isOpen(tab) || there.any { !it.isThere() } }
     }
 
-    /** Whether one of a page's [landmarks] is gone. A page that opens again has new ones. */
-    fun hasGone(landmarks: List<UiNode>, window: Bounds): Boolean = landmarks.any { !(it.refresh() && it.visible && it.bounds.fillsMostOf(window)) }
+    /**
+     * Asks whether the page with these [marks] has gone, the first of which fills it. Only those same elements are asked,
+     * so a page that opens again is another one. What else was read may go while the page stays, such as the one before it.
+     */
+    fun watch(kept: List<UiNode>, marks: List<Mark>, window: Bounds): (() -> Boolean)? {
+        val nodes = marks.map { mark -> kept.firstOrNull { it.bounds == mark.bounds && it.className == mark.className && it.resourceName?.substringAfter(":id/") == mark.viewId } }
+        val page = nodes.firstOrNull()?.takeIf { it.bounds.fillsMostOf(window) } ?: return null
+        return { nodes.filterNotNull().any { !(it.refresh() && it.visible && (it !== page || it.bounds.fillsMostOf(window))) } }
+    }
 
     private fun isOpen(tab: UiNode): Boolean {
         var left = MOST_IN_BUTTON

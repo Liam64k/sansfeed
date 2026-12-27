@@ -6,6 +6,7 @@ import app.dimmer.core.screen.BehindBar
 import app.dimmer.core.screen.Bounds
 import app.dimmer.core.screen.Detection
 import app.dimmer.core.screen.Escape
+import app.dimmer.core.screen.Mark
 import app.dimmer.core.screen.ScreenNode
 import app.dimmer.core.screen.ScreenSnapshot
 import app.dimmer.core.screen.SectionDetector
@@ -45,7 +46,8 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
                         spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar,
                         around = region?.let { screen.floatingIn(it, rule.region?.around.orEmpty()) },
-                        rowMargin = spares?.let { screen.marginOf(it.row) } ?: 0)
+                        rowMargin = spares?.let { screen.marginOf(it.row) } ?: 0,
+                        marks = if (rule.escape == Escape.GO_BACK) screen.marks(rule) else emptyList())
                 }
         }
         val home = app.home?.takeIf { found.any { it.escape == Escape.GO_BACK } }?.let { screen.homeButton(it, app.homeWhenSelected) } ?: return found
@@ -96,7 +98,21 @@ private class Screen(private val snapshot: ScreenSnapshot) {
 
     fun shows(match: NodeMatch): Boolean = find(match).any()
 
-    private fun page(rule: RegionRule): Element? = find(rule.of).maxByOrNull { it.area.width.toLong() * it.area.height }
+    /** The largest element that [rule] asks for, and the buttons that it has to have. For a rule that only names the screen, what fills it. */
+    fun marks(rule: Rule): List<Mark> {
+        val (match, page) = rule.all.mapNotNull { match -> largest(match)?.let { match to it } }
+            .maxByOrNull { (_, found) -> found.size }
+            ?: return listOfNotNull(elements.drop(1).firstOrNull { it.area.within(window) == window }?.mark())
+        val buttons = match.has.filter { it.clickable == true }.mapNotNull { button -> find(button).firstOrNull { it.position in page.position..page.last } }
+        return (listOf(page) + buttons).map { it.mark() }
+    }
+
+    private fun Element.mark() = Mark(node.viewId, node.className, node.bounds)
+
+    private val Element.size get() = area.width.toLong() * area.height
+    private fun largest(match: NodeMatch): Element? = find(match).maxByOrNull { it.size }
+
+    private fun page(rule: RegionRule): Element? = largest(rule.of)
 
     fun region(rule: RegionRule, button: Boolean): Bounds? {
         val largest = page(rule) ?: return null

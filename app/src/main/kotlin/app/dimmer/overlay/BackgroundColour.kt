@@ -19,19 +19,40 @@ internal class KnownColours {
     private val bars = mutableMapOf<Pair<Place, Section>, List<Int>>()
     /** The newest of [bars] for each button, with page 0. */
     private val lastBars = mutableMapOf<Pair<Place, Section>, List<Int>>()
+    /** Those of [bars] that two pictures in a row showed alike. */
+    private val sure = mutableSetOf<Pair<Place, Section>>()
+    /** Pages that a picture was asked for. */
+    private val lookedAt = mutableSetOf<Place>()
 
     fun forget() {
         pages.clear()
         bars.clear()
         lastBars.clear()
+        sure.clear()
+        lookedAt.clear()
+    }
+
+    /** Whether nothing has to be learned about the bar on this page. */
+    fun isSure(at: Place, buttons: Map<Section, Int>): Boolean =
+        at.page != 0 && buttons.all { (button, height) -> at to button in sure && bars[at to button]?.size == height }
+
+    fun isNew(at: Place): Boolean = at.page != 0 && at !in lookedAt
+
+    fun looksAt(at: Place) {
+        if (lookedAt.size >= MOST_BARS) lookedAt.clear()
+        lookedAt += at
     }
 
     fun learnPage(at: Place, colour: Int) { pages[at.app to at.dark] = colour }
 
     /** [rows] as [barBeside] gives them. */
     fun learnBar(at: Place, button: Section, rows: List<Int>) {
-        if (bars.size >= MOST_BARS) bars.clear()
-        bars[at to button] = rows
+        if (bars.size >= MOST_BARS) {
+            bars.clear()
+            sure.clear()
+        }
+        val before = bars.put(at to button, rows)
+        if (before?.size == rows.size && before.zip(rows).all { (a, b) -> a.isLike(b) }) sure += at to button else sure -= at to button
         lastBars[at.copy(page = 0) to button] = rows
     }
 
@@ -39,7 +60,7 @@ internal class KnownColours {
 
     /** As seen on this page, or else as seen last in this app and theme. Null when it never was for a button of this height. */
     fun bar(at: Place, button: Section, height: Int): List<Int>? =
-        listOf(bars[at to button], lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
+        listOf(bars[at to button].takeIf { at.page != 0 }, lastBars[at.copy(page = 0) to button]).firstOrNull { it?.size == height }
 
     /** The app may be dark while the phone is light. */
     fun isDark(at: Place): Boolean {

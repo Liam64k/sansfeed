@@ -57,6 +57,18 @@ class PageNumberAttackTest {
         assertNotEquals("after 10 seconds on another tab", first, h.goTo(chats, millis = 10_000))
     }
 
+    @Test fun `a page that still loads belongs to the page before, and then to its own`() {
+        fun plain(vararg names: String) = ScreenNode(bounds = SCREEN, children = names.map { ScreenNode(viewId = it, bounds = VIDEO) } + List(40) { ScreenNode() })
+        val h = hidden(plain("frame", "camera"))
+        val first = h.cover.pages.last()
+        assertEquals(first, h.goTo(plain("frame")))
+        val second = h.goTo(plain("frame", "chats"))
+        assertNotEquals(first, second)
+        h.goTo(plain("frame"))
+        assertEquals(first, h.goTo(plain("frame", "camera")))
+        assertEquals(second, h.goTo(plain("frame", "chats")))
+    }
+
     /** Every new number costs up to two pictures, and twenty a minute are all there are. */
     @Test fun `a like on a video isn't another page`() {
         fun video(liked: Boolean) = page("videos", 0, ScreenNode(viewId = "like_button", bounds = Bounds(950, 1200, 1050, 1300), selected = liked))

@@ -143,7 +143,8 @@ class WindowCoverOverlay(
         val sameApp = over.app == last?.app
         this.over = over
         val before = covers.filter { it.area.isBlank }.map { it.section }
-        if (areas.any { it.isBlank && (!sameApp || it.section !in before) }) colours.coverAppeared(newApp = !sameApp)
+        val appeared = areas.any { it.isBlank && (!sameApp || it.section !in before) }
+        if (appeared) colours.coverAppeared(newApp = !sameApp)
         val dark = isDark()
         val themeChanged = dark != this.dark
         this.dark = dark
@@ -155,7 +156,8 @@ class WindowCoverOverlay(
         if (sameApp && over.page == last?.page && over.windowId == last.windowId && samePages) {
             colours.checkBar(SystemClock.elapsedRealtime())
         } else {
-            colours.pageChanged()
+            val buttons = areas.filter { it.isBlank && it.isButton }.associate { it.section to it.region.height }
+            colours.pageChanged(place(over.app), buttons, SystemClock.elapsedRealtime(), appeared)
         }
     }
 
