@@ -1,14 +1,25 @@
 # Status
 
-Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Samsung phone (Android 15 or newer) and asked for better blocking. The base is still [version-2-plan.md](version-2-plan.md). Its results are in this file at commit ac161ae.
+Updated: 27 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Samsung phone (Android 15 or newer) and asked for better blocking. They also tried a test build of 0.3.0, and much of what is below follows from that. The base is still [version-2-plan.md](version-2-plan.md). Its results are in this file at commit ac161ae.
 
 ## What changed in 0.3.0
 
 - A blocked page is never covered. Its button does nothing, and if the page is reached another way Dimmer presses the app's own Home button, else Back, else, as a last resort, the phone's Home. The number of tries is limited.
-- A blocked feed is empty, stories row included, in the app's own background colour. The app's top bar and tab bar stay usable.
+- A reel or short video sent in a chat goes back to the chat, with Back and never the Home button. This covers Instagram Reels, TikTok videos, Snapchat Spotlight, Facebook Reels and Reddit videos. The chat, and photos and ordinary videos in it, are left alone.
+- A blocked feed is empty, in the app's own background colour. The app's top bar and tab bar stay usable. On Instagram and Facebook the stories row stays too, unless Stories is blocked as well.
+- YouTube's blocked Home is empty around the small player, which stays usable, as do the tabs at the top.
+- Following only was rewritten. The suggested feed is empty before, during and after the switch. The switch happens once each time the app is opened, with one more try.
+- Covers stay in place while an app's window is still settling, and two reads in a row are enough on phones that never stop reporting changes.
 - No message on screen.
 - To find the background colour Dimmer takes a picture: of the app's window from Android 14, of the whole screen on Android 11 to 13, none on Android 10. It is reduced to colours in memory at once, never kept, saved or sent.
 - Someone who agreed under 0.2.0 is asked once on Dimmer's home page. Blocking doesn't wait for the answer. The choice can be changed in Settings under Accessibility.
+
+## Open: being worked on, not in this version
+
+- Instagram Explore blank down to the tabs, with its tiles in black. The rules already describe the tiles, but nothing draws them yet.
+- The area around a floating tab bar, on newer versions of Instagram and on Pinterest. Pictures can still show there.
+- TikTok's top row.
+- A new way to measure the colour behind a hidden button. Until then it can stand out from the bar.
 
 ## What is proven, and by what
 
@@ -25,9 +36,13 @@ Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 - Interface tests: TODO-RESULTS
 - Update from 0.2.0 with access on, blocking before the new question is answered: TODO-RESULTS
 
+**Rebuilt pages on the virtual phone.** `tools/replica.sh` opens pages rebuilt from public captures of Instagram, TikTok, YouTube, Snapchat, X, Facebook and Reddit. Names, places and sizes are those of the real app. Pictures, colours and timing are not, and Snapchat's chats are made up. There are none of Threads and Pinterest.
+
+- Results: TODO-RESULTS
+
 **Only the owner's phone can show:**
 
-- Whether each page, feed and button is recognised in the real apps, and whether their Home button reacts to Dimmer.
+- Whether each page, feed and button is recognised in the real apps, and whether their Home button and Following tab react to Dimmer.
 - Whether a blocked page is visible for a moment before Dimmer leaves it.
 - Whether the empty feed has exactly the app's colour, in light and dark.
 - Whether access stays on after the update, now that the service can also take screenshots. If it doesn't, Dimmer says "Access is off".
@@ -37,28 +52,40 @@ Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 
 1. Read this file, `D:/AndroidDev/v3-brief.md`, `version-2-plan.md` and `git log --all --oneline`.
 2. Worktrees of subagents and Codex are in `D:/AndroidDev/wt/`. Codex: `/d/AndroidDev/codex-run.sh <worktree> <prompt file>`, reports in `D:/AndroidDev/codex-out/`. It writes code only. The coordinator builds and commits.
-3. Build only with `tools/gw.sh`, one build at a time. Checks on the virtual phone: `tools/e2e.sh`, see `lab/README.md`.
+3. Build only with `tools/gw.sh`, one build at a time. Checks on the virtual phone: `tools/e2e.sh`, and `tools/replica.sh` for rebuilt pages. See `lab/README.md`.
 4. The virtual phone is `dimmer36`. `/d/AndroidDev/phone.sh` runs it and restarts it after a crash. Never force-stop Dimmer there, that turns its access off.
 
-## Not proven or known gaps
+## Known gaps
+
+- Threads: we never had a capture of a real page. Its rule rests on names that other projects published.
+- Instagram, Snapchat, TikTok, Facebook and X were only checked live on rebuilt pages. This version hasn't run in the real apps.
+- YouTube: a Short opened from a link can't be told from one sent in a chat. Both are left the same way: with YouTube's Home button if it is on screen, else with Back.
+- Reddit: Following only works only while the top bar is in view, and only on accounts that have the Following tab.
+- Pinterest: a photo can show at the top of the search field on a blocked Explore.
+- Facebook: the "write a post" box stays visible above the stories row.
+- Snapchat: the Discover tiles stay on the Stories page. Blocking Discover closes a public story once it is open. Blocking Stories empties the whole page, tiles included, but a friend's story opened elsewhere still plays.
+- X and TikTok: a blocked Home feed or Video feed is empty on the Following tab too, because it is the same page.
+- TikTok: a video opened from a profile or from search still plays when Video feed is blocked. Only Home and videos sent in a chat are covered.
+
+## Not proven, and smaller limits
 
 - No section is recorded as proven on a real app. The rules rest on public screen dumps and hand-made screens, and `proven` is false for each. YouTube on the virtual phone only shows "Update available", and updating it needs a Play sign-in.
 - No rule, so no switch: Instagram Live and Shop, TikTok Explore and Shop, X Explore and video feed, Reddit Popular, Threads For You.
-- Following only presses a tab or menu in the app. No source shows that every app reacts to that. The suggested feed is empty before, during and after that. On Instagram accounts where Following is said to open in the same place, it is only shown once its title was seen to say Following. In a language whose name for it isn't listed it stays empty.
+- Following only presses a tab or menu in the app. No source shows that every app reacts to that. On Instagram accounts where Following is said to open in the same place, it is only shown once its title was seen to say Following. In a language whose name for it isn't listed it stays empty.
 - TikTok: if its tabs disappear while the feed stays, the suggested feed isn't recognised in that time.
 - Only the buttons for Reels (Instagram, Facebook), Shorts, Spotlight and Snapchat's Map can be made to do nothing. Other blocked pages open and are then left.
 - When an app answers so slowly that a read takes seconds, the window over a button can lag behind the bar by a few seconds.
 - A schedule for an app that was removed stays in the list and does nothing until the app is added again. Deleting a schedule has no undo.
-- Following is found by its name on Instagram, TikTok (seven languages) and YouTube (English), by its place or id on X and Reddit.
+- Following is found by its name on Instagram (about 17 languages, most of them from translations or assumed), TikTok (seven languages) and YouTube (English), by its place or id on X and Reddit.
 - Dimmer switches to Following once each time an app is opened, with one more try. If the user goes back, the suggested feed is empty. Opened anew means that the app started again or was left for 30 seconds.
-- Snapchat Map and Discover rest on one source from 2024.
-- Blocking Threads Home also empties a post opened from a link, if the feed is behind it.
+- Snapchat Map rests on one source from July 2024. A Spotlight opened in a chat was never captured, so that rule is an assumption.
+- Blocking Threads Home also empties a post opened from a link, because it opens as the feed with that post on top. A page with a back button is left alone.
 - Left alone after review: a change in the last 0.4 s before Back or a press can be missed; a cover can stay up to 1.2 s too long; up to a minute of use is lost when an app is removed or Dimmer is killed.
 - With comments open nothing is detected, so "Only in short videos" greyscale turns off meanwhile.
 - With two controlled apps in split screen only the active half is blocked and counted.
-- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs his Play sign-in.
-- Reddit videos is the weakest rule. Newer versions may open any tapped video in the same feed, and Back would close it.
-- YouTube home and Facebook home (tabs on top) are lost once scrolling hides the top bar.
+- YouTube on the virtual phone is 19.17.42 and only shows "Update available". Feeds don't load, so Shorts can't be tested there. Updating needs a Play sign-in.
+- Reddit videos is the weakest rule. Any video opened full screen is closed with Back, also one from a post or a chat.
+- YouTube Home isn't recognised once scrolling has hidden both its top bar and the bar below. Facebook Home without its bars is recognised, on the assumption that no other page looks like it.
 - If another app opens a blocked page directly and the Home button isn't on screen, Back can close that app.
 - On a page that never stops changing, with an app so slow that a full read takes over 2 s, and only if Android hands out an outdated copy, a newly opened section can stay open for about 20 s. Found by reading the code, never seen.
 - If Android reports window changes without a pause and leaves out the app's name, the app is only noticed 0.25 s after the reports stop.
@@ -85,8 +112,8 @@ Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 - The virtual phone itself hung at 02:35 while a screenshot was taken, with this PC almost out of memory. Cause not proven. It now has 3 GB instead of 2, set in `D:\AndroidDev\phone.sh`.
 - On Android 10 to 12 Dimmer can't cheaply ask for a fresh copy of a screen, so one outdated element could hide a section until the screen changes. Untested there.
 - While the keyboard is open, Android sometimes reports a whole page as hidden for as long as it's open, even when asked afresh. Seen on message pages of the practice apps, where nothing is blocked. A section could go unnoticed in that state.
-- In landscape, on an unfolded phone or in split screen, with bars above and below, some rules can miss their section, because they expect a part of the page to fill a share of the window: home feeds of YouTube, X, TikTok, Reddit and Pinterest, and Facebook Reels. Seen with made-up pages only.
-- If an app wraps its tabs in one more container, the YouTube home and X home rules stop matching. The rules file then needs an update.
+- In landscape, on an unfolded phone or in split screen some rules can still miss their section, because they expect a part of the page to fill a share of the window. YouTube, X, Reddit and Pinterest now allow for a small split screen and TikTok for a wide one. Checked with made-up pages only.
+- Some rules expect an app's tabs directly in their bar, such as YouTube's lower bar and X's Following tab and Explore button. If an update wraps them in one more container, the rules file needs an update.
 - The practice Instagram froze once (01:12) while the virtual phone was nearly out of memory. Cause unknown.
 - The release APK is signed with this PC's debug key. The debug and release apps have different ids, so settings don't move between them.
 
