@@ -113,7 +113,7 @@ Afterwards turn USB debugging off, and Auto Blocker on again if you use it. The 
 
 - Dimmer has no internet permission, so it can't send anything. There is no account, no server, no ads and no tracking.
 - With Accessibility access it sees which app is in front, and the layout of the screen in the apps you added. That is how it tells Reels from your messages. It doesn't save messages, names or anything you type.
-- If you agree, Dimmer takes a picture of an app's window to match its background, and at once reduces it to its background colours in memory. The picture is never kept, saved or sent. On Android 11 to 13 the picture is of the whole screen, on Android 10 there is none. You can turn this off in Settings under Accessibility. The colour may then not match.
+- If you agree, Dimmer takes a picture of an app's window to match its background, and at once reduces it to its background colours in memory. The picture is never kept, saved or sent. On Android 11 to 13 the picture is of the whole screen, on Android 10 there is none. You can turn this off in Settings under Accessibility. Blocked feeds may then not match in colour, and hidden buttons stay visible but blocked.
 - It saves your settings and the time used per app and section each day. This stays on the phone and is left out of backups. "Remove all data" in Settings deletes it.
 
 ## Build

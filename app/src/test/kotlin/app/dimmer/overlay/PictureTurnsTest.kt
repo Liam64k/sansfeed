@@ -34,9 +34,9 @@ class PictureTurnsTest {
         assertEquals(3, taken)
     }
 
-    @Test fun `it tries again soon after a failed picture, and gives up after four`() {
+    @Test fun `it tries again soon after a failed picture, then more slowly, and gives up after ten`() {
         turns.coverAppeared()
-        assertEquals(listOf(0L, 1000L, 2000L, 3000L), (0L until 100_000L step 100).filter { turns.take(it) })
+        assertEquals(listOf(0L, 1000L, 2000L, 3000L) + (1..6).map { 3000L + it * 5000L }, (0L until 100_000L step 100).filter { turns.take(it) })
     }
 
     @Test fun `a check that shows nothing isn't repeated, and one that is refused is`() {
@@ -61,8 +61,8 @@ class PictureTurnsTest {
         val taken = (0L until 100_000L step 1000).filter { now ->
             turns.take(now).also { if (it) { if (now == 2000L) turns.unclear() else turns.refused() } }
         }
-        // Refused twice for free, one unclear, refused twice for free, then three that count.
-        assertEquals(8, taken.size)
+        // Refused twice for free, one unclear, refused twice for free, then nine that count.
+        assertEquals(14, taken.size)
     }
 
     @Test fun `it says when the next picture is due`() {
@@ -84,5 +84,33 @@ class PictureTurnsTest {
         turns.coverAppeared(newApp = true)
         assertFalse(turns.take(900))
         assertTrue(turns.take(1000))
+    }
+
+    @Test fun `a bar is looked at again after a while`() {
+        turns.coverAppeared()
+        turns.take(0)
+        turns.succeeded()
+        turns.take(1500)
+        turns.succeeded()
+        turns.lookAgain(5400)
+        assertFalse(turns.take(5400))
+        turns.lookAgain(5500)
+        assertTrue(turns.take(5500))
+        turns.succeeded()
+        assertFalse(turns.take(60_000))
+    }
+
+    @Test fun `a new page gets its picture at once, and a check soon after`() {
+        turns.coverAppeared()
+        turns.take(0)
+        turns.succeeded()
+        turns.pageChanged()
+        assertFalse(turns.take(300))
+        assertTrue(turns.take(400))
+        turns.succeeded()
+        assertFalse(turns.take(700))
+        assertTrue(turns.take(800))
+        turns.succeeded()
+        assertFalse(turns.take(60_000))
     }
 }
