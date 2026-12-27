@@ -41,7 +41,7 @@ class RuleDetector(private val rules: RuleSet) : SectionDetector {
                     val barsHidden = rule.escape == Escape.COVER && region != null && rule.region?.let(screen::barsHidden) == true
                     val behindBar = region?.let { covered -> rule.region?.let { screen.behindBar(it, covered) } }
                     val grid = region?.copy(bottom = behindBar?.area?.bottom ?: region.bottom)
-                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = entry.fromChat.any(screen::shows),
+                    Detection(entry.section, rule.escape, region, tap, barsHidden, fromChat = rule.escape == Escape.GO_BACK && entry.fromChat.any(screen::shows),
                         tiles = rule.region?.tiles?.let { match -> grid?.let { screen.tiles(match, it) } }.orEmpty(),
                         spares = spares?.section, whole = whole.takeIf { spares != null }, behindBar = behindBar)
                 }
