@@ -191,6 +191,11 @@ class SnapchatFacebookTest {
             else assertTrue("$region for $list", region == null || region.top >= 1151)
         }
         val scrolled = node(null, row(91, 1000), node(null, row(91, 1000)))
+        val hole = ScreenNode(visible = false)
+        fun gappy(vararg items: ScreenNode) = screen(FACEBOOK, feed(*items), topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region
+        assertEquals("scrolled, the first post is missing", row(1151, 2270), gappy(hole, read))
+        assertEquals("the same with the next post close to the top", row(400, 2270), gappy(hole, read.copy(bounds = row(400, 2270))))
+        assertNull("nothing tells it from the top of the list", gappy(hole, hole, read))
         assertEquals("scrolled", row(333, 2270), screen(FACEBOOK, feed(scrolled, read), topBar, fbTabs(0)).copy(hasGaps = true).only(Section.FACEBOOK_FEED).region)
     }
 }
