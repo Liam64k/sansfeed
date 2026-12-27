@@ -64,6 +64,11 @@ internal data class AppRules(
             require(entry.evidence.isNotEmpty()) { "${entry.section} doesn't say where its names come from" }
             entry.rules.forEach { it.validate() }
             entry.fromChat.forEach { it.validate() }
+            entry.rules.forEach { rule ->
+                val spared = rule.region?.spares ?: return@forEach
+                require(rule.escape != Escape.GO_BACK) { "${entry.section} is left, so no row of it can stay" }
+                require(spared.section.app == app && spared.section != entry.section && spared.section.kind == SectionKind.PAGE) { "${entry.section} can't spare a row of ${spared.section}" }
+            }
             require(entry.fromChat.isEmpty() || entry.rules.all { it.escape == Escape.GO_BACK }) { "${entry.section} is not a page to go back from, so there is no chat to go back to" }
             if (entry.rules.any { it.escape == Escape.TAP }) {
                 require(entry.section.kind == SectionKind.SUGGESTED) { "${entry.section} is not a suggested feed, so nothing is pressed to leave it" }
@@ -125,9 +130,14 @@ internal data class RegionRule(
     val above: List<NodeMatch> = emptyList(),
     val belowIfShown: List<NodeMatch> = emptyList(),
     val aboveIfShown: List<NodeMatch> = emptyList(),
+    val spares: Spared? = null,
 ) {
-    fun validate() = (below + above + belowIfShown + aboveIfShown + of).forEach { it.validate() }
+    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row)).forEach { it.validate() }
 }
+
+/** A [row] at the top of the area, which is covered only below it, unless [section] is blocked too. Nothing may lie above the row that has to be covered. */
+@Serializable
+internal data class Spared(val section: Section, val row: NodeMatch)
 
 /**
  * Describes one visible element. Every condition given has to hold. Sizes and positions are shares, from 0 to 1,
