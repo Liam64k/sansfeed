@@ -167,9 +167,9 @@ class ReplayTest {
         val walk = instagramWalk()
         walk.open(inbox).assertStays("inbox", Section.INSTAGRAM_REELS_BUTTON to reelsButton)
         walk.open(chat).assertStays("chat")
-        listOf(reelFromMessage, nextReelFromMessage).forEachIndexed { i, reel ->
+        for (reel in listOf(reelFromMessage, nextReelFromMessage)) {
             walk.open(reel)
-            assertEquals(List(i + 1) { "back" }, walk.h.phone.log)
+            assertEquals(listOf("back"), walk.h.phone.log)
             assertTrue("left after ${walk.left} ms", walk.left <= 500)
             assertEquals("the chat isn't covered", emptyMap<Section, Bounds>(), walk.covers())
             walk.open(chat).assertStays("chat again")
