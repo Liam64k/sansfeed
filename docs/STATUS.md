@@ -44,13 +44,13 @@ Updated: 26 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 
 - No section is recorded as proven on a real app. The rules rest on public screen dumps and hand-made screens, and `proven` is false for each. YouTube on the virtual phone only shows "Update available", and updating it needs a Play sign-in.
 - No rule, so no switch: Instagram Live and Shop, TikTok Explore and Shop, X Explore and video feed, Reddit Popular, Threads For You.
-- Following only presses a tab or menu in the app. No source shows that every app reacts to that. If nothing happens, the suggested feed is made empty. Except on Instagram: when its menu takes the press and closes but the page looks the same, Dimmer believes it, because on some accounts Following is said to open in the same place.
+- Following only presses a tab or menu in the app. No source shows that every app reacts to that. The suggested feed is empty before, during and after that. On Instagram accounts where Following is said to open in the same place, it is only shown once its title was seen to say Following. In a language whose name for it isn't listed it stays empty.
 - TikTok: if its tabs disappear while the feed stays, the suggested feed isn't recognised in that time.
 - Only the buttons for Reels (Instagram, Facebook), Shorts, Spotlight and Snapchat's Map can be made to do nothing. Other blocked pages open and are then left.
 - When an app answers so slowly that a read takes seconds, the window over a button can lag behind the bar by a few seconds.
 - A schedule for an app that was removed stays in the list and does nothing until the app is added again. Deleting a schedule has no undo.
-- Following is found by its name on TikTok (seven languages) and YouTube (English), by its place or id on Instagram, X and Reddit.
-- Instagram: after Following has been opened once in a visit and the user goes back, the suggested feed is empty.
+- Following is found by its name on Instagram, TikTok (seven languages) and YouTube (English), by its place or id on X and Reddit.
+- Dimmer switches to Following once each time an app is opened, with one more try. If the user goes back, the suggested feed is empty. Opened anew means that the app started again or was left for 30 seconds.
 - Snapchat Map and Discover rest on one source from 2024.
 - Blocking Threads Home also empties a post opened from a link, if the feed is behind it.
 - Left alone after review: a change in the last 0.4 s before Back or a press can be missed; a cover can stay up to 1.2 s too long; up to a minute of use is lost when an app is removed or Dimmer is killed.

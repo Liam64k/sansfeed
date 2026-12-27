@@ -138,14 +138,14 @@
               "escape": "COVER",
               "all": [
                 { "ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35 },
-                { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 }
+                { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
               ],
               "unless": [
                 { "ids": ["clips_tab", "direct_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
                 { "ids": ["profile_header_container", "profile_header_metrics_full_width", "new_post_title", "action_bar_button_back"] }
               ],
               "region": {
-                "of": { "ids": ["recycler_view"], "minWidth": 0.8, "minHeight": 0.5 },
+                "of": { "ids": ["recycler_view", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "below": [{"ids": ["explore_action_bar", "explore_action_bar_container"], "maxBottom": 0.35}],
                 "aboveIfShown": [{"ids": ["tab_bar", "feed_tab"]}],
                 "tiles": { "ids": ["grid_card_layout_container", "layout_container"], "minWidth": 0.15, "parent": {"ids": ["recycler_view"]} },
@@ -183,6 +183,7 @@
             "reels_tray_container, the stories row, is an item of list: slowth docs/view-ids.md, seen on 459.0.0.47.68. In all 45 captures of 410 to 459.1 that show it only gap_binder_group, as high as the top bar, comes before it, and the next item begins where it ends",
             "odisej 453, scrolled a little: the row is cut off at the top and main_feed_action_bar is 1 pixel high. Pulled down to refresh: no capture",
             "action_bar_container instead of main_feed_action_bar on some accounts: taktik-bot dump of 410, envoy captures",
+            "Home at rest without a tab bar: one capture of screenlimit 459.1. main_feed_action_bar shows on no page but Home and the sheets over it, so the second rule also stands in for the names feed_tab and list",
             "feed_switcher instead of feed_tab on some accounts: FeurStagram and Curbox notes, no capture",
             "after a cold start no tab is selected, so only another selected tab counts against Home: LightLock 457, OffTrack 458",
             "sticky_header_list is the whole page. overlay_stories_tray_container, a second stories row, lies over it: Hush capture",
@@ -221,6 +222,40 @@
                 },
                 "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
               }
+            },
+            {
+              "escape": "COVER",
+              "needsWhole": true,
+              "all": [
+                { "ids": ["main_feed_action_bar"], "maxBottom": 0.35 },
+                { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root",
+                    "camera_preview",
+                    "cam_dest_story"
+                  ]
+                },
+                { "className": "android.widget.EditText" }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "below": [{"ids": ["main_feed_action_bar"], "maxBottom": 0.35}],
+                "aboveIfShown": [{"ids": ["tab_bar"]}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                }
+              }
             }
           ]
         },
@@ -229,14 +264,62 @@
           "proven": false,
           "evidence": [
             "Home: see instagram_feed",
-            "action_bar_title_view opens a menu in its own window, context_menu_options_list with two context_menu_item, Following above Favorites: screen dumps of 447.0.0.55.81 and 456.1.0.56.78 in nudge and app-blocker, tried on a phone by the second",
+            "action_bar_title_view opens a menu in its own window, context_menu_options_list with two context_menu_item, Following above Favorites, each with its name as the label of the row and as the text of context_menu_item_label: screen dumps of 447.0.0.55.81 and 456.1.0.56.78 in nudge and app-blocker, tried on a phone by the second, and HushGram's capture",
+            "a picker with three rows, For you first: HushGram notes, no capture. So the row is only found by its name, and in a language that isn't listed nothing is pressed",
+            "names in other languages: German, Dutch and English from guides to the menu, the rest from the HushGram translations or assumed",
             "title_logo_chevron_container or text_title_chevron_container inside the element to press: the same, 453.0.0.57.79 and 459.1.0.56.68",
             "Following is a page of its own with a Back button and without sticky_header_list, so the rule stops matching there: the same",
-            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so Dimmer reads the text of this one element"
+            "on some accounts the menu changes the feed on Home itself, with its name in title_text: HushGram and FeurStagram notes, no capture. In dumps of 410 and 447 that name is text and not an accessibility label, so Dimmer reads the text of this one element and of the rows of the menu",
+            "the title scrolls away with the feed: home-scrolled of 456.1.0.56.78. Then the page can be either feed, which the rule with COVER says"
           ],
           "rules": [
             {
               "escape": "TAP",
+              "all": [{"ids": ["context_menu_options_list"]}],
+              "tapStep": "IN_MENU",
+              "tap": {
+                "ids": ["context_menu_item"],
+                "any": [{"labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注"]}, {"has": [{"ids": ["context_menu_item_label"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注"]}]}],
+                "inside": {"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 4}
+              }
+            },
+            {
+              "escape": "TAP",
+              "all": [
+                { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
+                { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} },
+                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
+              ],
+              "unless": [
+                { "ids": ["clips_tab", "direct_tab", "search_tab", "profile_tab"], "any": [{"selected": true}, {"has": [{"selected": true}]}] },
+                {
+                  "ids": [
+                    "profile_header_container",
+                    "profile_header_metrics_full_width",
+                    "new_post_title",
+                    "action_bar_button_back",
+                    "action_bar_search_edit_text",
+                    "clips_viewer_view_pager",
+                    "reel_viewer_root"
+                  ]
+                },
+                { "ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger", "Mengikuti", "Takip Edilenler", "Подписки", "Підписки", "Đang theo dõi", "팔로잉", "已关注", "Favorites", "Favourites", "Favoris", "Favoritos", "Favoriten", "Preferiti", "Favorieten", "Favorit", "Favoriler"] }
+              ],
+              "region": {
+                "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
+                "above": [{"ids": ["tab_bar", "feed_tab"]}],
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              },
+              "tapStep": "OPENS_MENU",
+              "tap": { "ids": ["action_bar_title_view", "title_logo_chevron_container", "text_title_chevron_container"], "maxBottom": 0.35 }
+            },
+            {
+              "escape": "COVER",
               "all": [
                 { "ids": ["feed_tab", "feed_switcher"], "minTop": 0.75 },
                 { "ids": ["list"], "scrollable": true, "minWidth": 0.8, "minHeight": 0.5, "inside": {"ids": ["sticky_header_list", "layout_container_swipeable"], "any": [{"ids": ["sticky_header_list"]}, {"has": [{"ids": ["action_bar_LinearLayout"]}]}]} }
@@ -254,21 +337,18 @@
                     "reel_viewer_root"
                   ]
                 },
-                { "ids": ["title_text"], "labels": ["Following", "Suivi(e)", "Suivis", "Abonnements", "Siguiendo", "Seguidos", "Seguindo", "A seguir", "Gefolgt", "Abonniert", "Seguiti", "Volgend", "Följer", "Følger"] }
+                { "ids": ["action_bar_title_view", "title_logo", "title_logo_chevron_container", "text_title_chevron_container", "title_text"], "maxBottom": 0.35 }
               ],
               "region": {
                 "of": { "ids": ["sticky_header_list", "refreshable_container"], "minWidth": 0.8, "minHeight": 0.5 },
                 "above": [{"ids": ["tab_bar", "feed_tab"]}],
-                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}]
-              },
-              "tapStep": "OPENS_MENU",
-              "tap": { "ids": ["action_bar_title_view", "title_logo_chevron_container", "text_title_chevron_container"], "maxBottom": 0.35 }
-            },
-            {
-              "escape": "TAP",
-              "all": [{"ids": ["context_menu_options_list"]}],
-              "tapStep": "IN_MENU",
-              "tap": { "ids": ["context_menu_item"], "index": 0, "inside": {"ids": ["context_menu_options_list"], "minChildren": 2, "maxChildren": 2} }
+                "belowIfShown": [{"ids": ["main_feed_action_bar", "action_bar_container"], "maxBottom": 0.35}],
+                "spares": {
+                  "section": "instagram_stories",
+                  "row": { "ids": ["reels_tray_container"], "minWidth": 0.9, "maxHeight": 0.35, "maxBottom": 0.6, "inside": {"ids": ["list"]} }
+                },
+                "floats": { "ids": ["feed_tab", "feed_switcher", "clips_tab", "direct_tab", "search_tab", "profile_tab"], "maxWidth": 0.35, "minTop": 0.75 }
+              }
             }
           ]
         }

@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Following only: the app's own way out is pressed, at most three times for one stay, and never without being sure. */
+/** Following only: the app's own way out is pressed once, with one more try, and never without being sure. [FollowingTest] has what is seen meanwhile. */
 class TapTest {
     private val following = blocked(INSTAGRAM_SUGGESTED)
 
@@ -22,7 +22,7 @@ class TapTest {
         assertEquals(1, h.phone.taps)
         assertEquals(listOf(FOLLOWING_TAB), h.phone.tapsTried)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.single() <= 200)
-        assertTrue("Nothing flashes up", h.cover.log.isEmpty())
+        assertTrue(h.cover.areas.isEmpty())
         assertEquals(0, h.phone.backs)
     }
 
@@ -34,16 +34,16 @@ class TapTest {
         assertTrue(h.cover.areas.isEmpty())
     }
 
-    @Test fun `an app that ignores it gets three taps and then a cover that stays`() {
+    @Test fun `an app that ignores it gets two taps and a cover that stays`() {
         val h = onSuggested()
         h.open(); h.play(60_000)
-        assertEquals(3, h.phone.taps)
+        assertEquals(2, h.phone.taps)
         assertEquals(SUGGESTED.region, h.cover.areas.single().region)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.zipWithNext { a, b -> b - a }.min() >= 600)
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.last() <= 5_000)
         // Without a change it stays as it is, too.
         h.pass(60_000)
-        assertEquals(3, h.phone.taps)
+        assertEquals(2, h.phone.taps)
         assertTrue(h.cover.areas.isNotEmpty())
     }
 
@@ -54,7 +54,7 @@ class TapTest {
         h.open(); h.play(10_000)
         assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
         assertEquals(2, h.phone.taps)
-        assertTrue(h.cover.log.isEmpty())
+        assertTrue(h.cover.areas.isEmpty())
     }
 
     @Test fun `the menu may open in a window of its own`() {
@@ -80,7 +80,7 @@ class TapTest {
         h.open(); h.play(5_000)
         assertEquals(0, h.phone.tapsTried.size)
         assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
-        // Once there is something to press, the cover makes way for it.
+        // Once there is something to press, it is pressed.
         h.phone.switchesWhenTapped()
         h.show(SUGGESTED); h.play(5_000)
         assertEquals(1, h.phone.taps)
@@ -99,14 +99,6 @@ class TapTest {
         assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
     }
 
-    @Test fun `going back to the suggested feed later is answered again`() {
-        val h = onSuggested()
-        h.phone.switchesWhenTapped()
-        h.open(); h.play(5_000)
-        repeat(4) { h.show(SUGGESTED); h.play(3_000) }
-        assertEquals(5, h.phone.taps)
-    }
-
     @Test fun `losing sight of the feed for a moment gives no new taps`() {
         val h = Harness(following).start()
         h.open(); h.play(1_000)
@@ -114,7 +106,7 @@ class TapTest {
             h.show(SUGGESTED); h.play(700)
             h.show(); h.play(700)
         }
-        assertEquals(3, h.phone.taps)
+        assertTrue("${h.phone.taps}", h.phone.taps in 1..2)
     }
 
     @Test fun `only a read from after the last tap leads to the next one`() {
@@ -371,34 +363,6 @@ class TapTest {
         h.open(); h.play(20_000)
         val last = h.phone.tapsTried.last()
         assertTrue("A menu is never left open: ${h.phone.tapsTried}", last == FOLLOWING_ROW || h.phone.windows.size == 1)
-    }
-
-    @Test fun `when the other feed opens in the same place it isn't covered`() {
-        val h = withMenu(onRow = { window(false, SUGGESTED.copy(tap = MENU)) })
-        h.open(); h.play(30_000)
-        assertEquals(listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
-        assertTrue(h.cover.log.isEmpty())
-        // Its title scrolls away, and the bar with it.
-        h.show(SUGGESTED.copy(tap = null)); h.play(5_000)
-        assertTrue(h.cover.log.isEmpty())
-    }
-
-    @Test fun `going back from the other feed shows a cover, and no menu again`() {
-        val h = withMenu(onRow = { window(false) })
-        h.open(); h.play(10_000)
-        assertTrue(h.cover.log.isEmpty())
-        h.show(SUGGESTED.copy(tap = MENU)); h.play(10_000)
-        assertEquals(2, h.phone.tapsTried.size)
-        assertEquals(setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
-    }
-
-    @Test fun `nothing flashes up while the app still changes to the other feed`() {
-        val h = withMenu(onRow = { window(false, SUGGESTED.copy(tap = MENU)) })
-        h.open()
-        while (h.phone.tapsTried.size < 2 && h.now() < 20_000) h.play(50)
-        h.play(500)
-        h.show(); h.play(5_000)
-        assertTrue("${h.cover.log}", h.cover.log.isEmpty())
     }
 
     @Test fun `a read with gaps never leads to a press`() {

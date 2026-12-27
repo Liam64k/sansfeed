@@ -181,11 +181,11 @@ internal class AppSession(
         var wake: Job? = null
         /** The time that [settings] are for. */
         var decidedAt: ZonedDateTime = clock.now()
-        /** The menu that Dimmer opened to get to another feed, until it is used or gone, and how many there were. */
+        /** The menu that Dimmer opened to get to another feed, until it is used or gone. */
         var menu: OwnMenu? = null
-        var menusOpened = 0
-        /** Feeds that a menu already led away from. Being there again means the user went back. */
-        val leftByMenu = mutableSetOf<Section>()
+        /** What was given to the overlay last, and stays there while a menu is open over the suggested feed. */
+        var areas = emptyList<CoverArea>()
+        var held: Held? = null
     }
 
     /** Only good for the read that follows, on the same page. */
@@ -205,13 +205,19 @@ internal class AppSession(
         var refusals = 0
     }
 
+    /**
+     * Covers over the window [over] that stay while a menu of the app is in front. Without [menu] that is Dimmer's own,
+     * which the user doesn't get to see. Otherwise it is the window of one that the user opened.
+     */
+    private class Held(val areas: List<CoverArea>, val over: AppWindow, val section: Section, var until: Long, var menu: Int? = null)
+
     /** What to do about the engine's decision after the limits on presses are applied. */
     private sealed interface Wanted {
         data object Nothing : Wanted
         data class Cover(val areas: List<CoverArea>) : Wanted
         /** A page is only covered while Dimmer rests from too many presses. */
         data class Leave(val section: Section, val home: TapTarget?, val region: Bounds?) : Wanted
-        data class Tap(val section: Section, val target: TapTarget, val fallback: Bounds?) : Wanted
+        data class Tap(val section: Section, val target: TapTarget, val areas: List<CoverArea>) : Wanted
         /** Dimmer opened it and can't use it. */
         data object CloseMenu : Wanted
     }
@@ -221,6 +227,8 @@ internal class AppSession(
 
     private var settings: DimmerSettings? = null
     private var visit: Visit? = null
+    private val followingFeeds = mutableMapOf<SocialApp, FollowingFeed>()
+    private val Visit.following get() = followingFeeds.getOrPut(app) { FollowingFeed() }
     private var listening: Listening? = null
     private var grey = false
     private var lastReadAt = Long.MIN_VALUE / 2
@@ -311,6 +319,7 @@ internal class AppSession(
             it.outdated = true
             it.tapStands = false
             it.read = null
+            it.held = null
             hideCover(it)
             it.putAway.clear()
             requestRead(it)
@@ -357,6 +366,7 @@ internal class AppSession(
         val app = AppPackages.appOf(packageName) ?: return
         val visit = Visit(app, packageName, scene)
         this.visit = visit
+        visit.following.opened(clock.elapsed())
         count(visit)
         readAfresh(visit)
         // The app may finish drawing before Android starts reporting changes inside it.
@@ -369,6 +379,7 @@ internal class AppSession(
     private fun endVisit() {
         val ended = visit ?: return
         visit = null
+        ended.following.left(clock.elapsed())
         ended.scope.cancel()
         attempt("Hiding the cover") { overlays.cover.hide() }
         attempt("Ending greyscale") { setGrey(false) }
@@ -389,6 +400,7 @@ internal class AppSession(
             visit.read = null
             visit.outdated = true
             followMenuWindow(visit, scene)
+            holdUnderMenu(visit, before, scene)
             putAwayCover(visit, before)
         }
         if (visit.captured && (scene !is Scene.Here || scene.standing == Standing.UNDER_SYSTEM)) {
@@ -640,7 +652,10 @@ internal class AppSession(
                 missing.forEach { visit.seenWithout.putIfAbsent(it, read) }
             }
         }
-        if (snapshot != null && seen) followMenu(visit, read, windowId)
+        if (snapshot != null && seen) {
+            followMenu(visit, read, windowId)
+            followFeeds(visit, read, windowId)
+        }
         if (snapshot != null && seen) {
             visit.captured = true
             captures.onCapture(snapshot, read.detections)
@@ -802,6 +817,7 @@ internal class AppSession(
         if (visit.ringing) return makeWay(visit)
         val appSettings = settingsNow(visit) ?: return
         if (appSettings != visit.settings) {
+            if (visit.settings.let { it != null && suggested(visit)?.let { feed -> appSettings.blocks(feed) && !it.blocks(feed) } == true }) visit.following.renew()
             visit.settings = appSettings
             visit.tapStands = false
             // A schedule began or ended. Acting on it takes a read from now.
@@ -919,7 +935,7 @@ internal class AppSession(
         is Wanted.Leave ->
             if (wanted.home != null && visit.sections[wanted.section]?.nextExit(hasHomeButton = true) == Exit.HOME_BUTTON) leave(visit, wanted, scene, justRead)
             else showCover(visit, emptyList(), scene)
-        is Wanted.Tap -> showCover(visit, areaOf(wanted.section, wanted.fallback), scene)
+        is Wanted.Tap -> showCover(visit, wanted.areas, scene)
     }
 
     /**
@@ -928,11 +944,13 @@ internal class AppSession(
      */
     private fun cover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here, justRead: Boolean) {
         val open = areas.map { withWayOut(visit, it) }
-        val area = open.firstOrNull { hidesBars(visit, it) }
-        if (area == null || visit.barTries >= MOST_BAR_TRIES || area.section in visit.covered || !scene.focused || scene.keyboard != null) {
+        val untitled = open.firstOrNull { isEitherFeed(visit, it.section) }
+        val area = untitled ?: open.firstOrNull { hidesBars(visit, it) && it.section !in visit.covered }
+        if (area == null || visit.barTries >= MOST_BAR_TRIES || !scene.focused || scene.keyboard != null) {
             return showCover(visit, open, scene)
         }
-        surelyIn(visit, area.section, area.region, scene, justRead) ?: return
+        if (untitled != null) surelyIn(visit, area.section, null, scene, justRead, cover = open) ?: return
+        else surelyIn(visit, area.section, area.region, scene, justRead) ?: return
         visit.barTries++
         act(visit, area.section, scene, isHome = false, { phone.findList(scene.window, area.region) }) { result, _ ->
             val settles = if (result == Press.DONE) SETTLE_IN_APP_MILLIS else 0L
@@ -952,10 +970,14 @@ internal class AppSession(
     private fun areaOf(section: Section, region: Bounds?): List<CoverArea> =
         listOfNotNull(region?.takeUnless { it.isEmpty }?.let { CoverArea(section, it) })
 
+    private fun areaOf(tap: Action.Tap): List<CoverArea> = areaOf(tap.section, tap.fallback).map { it.copy(behindBar = tap.behindBar) }
+
     private fun hideCover(visit: Visit) {
         visit.shown = emptySet()
         visit.covered = emptySet()
         visit.unproven.clear()
+        if (showHeld(visit)) return
+        visit.areas = emptyList()
         overlays.cover.hide()
     }
 
@@ -979,6 +1001,7 @@ internal class AppSession(
      * found again for about a second. Until then the screen is read again even if Android reports no change.
      */
     private fun showCover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here) {
+        if (isHeld(visit)) return hideCover(visit)
         val now = clock.elapsed()
         val visible = (areas + visit.buttons).mapNotNull { area ->
             val stay = visit.sections[area.section] ?: return@mapNotNull null
@@ -1000,6 +1023,7 @@ internal class AppSession(
         visit.shown = visible.mapTo(mutableSetOf()) { it.section }
         visit.covered = visible.filter { it.style == CoverStyle.BLANK }.mapTo(mutableSetOf()) { it.section }
         visit.shown.forEach { visit.known += scene.window.id to it }
+        visit.areas = visible
         overlays.cover.show(visible, CoveredApp(visit.app, scene.window.id, scene.window.bounds))
     }
 
@@ -1076,29 +1100,22 @@ internal class AppSession(
 
     private fun wanted(visit: Visit, action: Action): Wanted = when (action) {
         Action.None -> if (inUselessMenu(visit)) Wanted.CloseMenu else Wanted.Nothing
-        // Without its title in sight, the other feed can look just like the suggested one.
-        is Action.Cover -> action.areas.filterNot { visit.sections[it.section]?.ledAway == true }
+        // Without its title in sight, the other feed looks just like the suggested one.
+        is Action.Cover -> action.areas.filterNot { it.section.kind == SectionKind.SUGGESTED && visit.following.isFollowed }
             .let { if (it.isEmpty()) Wanted.Nothing else Wanted.Cover(it) }
         is Action.Leave -> Wanted.Leave(action.section, action.home, action.region)
         is Action.Tap -> when {
             // A menu that the user opened.
             action.target.step == TapStep.IN_MENU && !inOwnMenu(visit) -> Wanted.Nothing
-            mayTap(visit, action) -> Wanted.Tap(action.section, action.target, action.fallback)
+            mayTap(visit, action) -> Wanted.Tap(action.section, action.target, areaOf(action))
             action.target.step == TapStep.IN_MENU -> Wanted.CloseMenu
-            // It is the other feed now, although it looks the same.
-            visit.sections[action.section]?.ledAway == true -> Wanted.Nothing
-            // The press may have worked. That can be seen in a moment.
-            action.section !in visit.covered && (visit.read?.startedAt ?: 0L) < visit.settledAt -> Wanted.Nothing
-            else -> Wanted.Cover(areaOf(action.section, action.fallback))
+            else -> Wanted.Cover(areaOf(action))
         }
     }
 
-    private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section]?.let { stay ->
-        // Opening a menu takes a second press in it.
-        if (tap.target.step == TapStep.OPENS_MENU) {
-            stay.mayTap(2) && !stay.ledAway && tap.section !in visit.leftByMenu && visit.menusOpened < MOST_MENUS
-        } else stay.mayTap(1)
-    } == true
+    /** While a menu is on its way, another press would close it again. */
+    private fun mayTap(visit: Visit, tap: Action.Tap): Boolean = visit.sections[tap.section] != null &&
+        visit.following.mayPress(tap.target.step) && (tap.target.step != TapStep.OPENS_MENU || visit.menu == null)
 
     private fun inOwnMenu(visit: Visit): Boolean = visit.menu?.window.let { it != null && it == (visit.scene as? Scene.Here)?.window?.id }
 
@@ -1117,9 +1134,7 @@ internal class AppSession(
         val menu = visit.menu
         if (!attempt("Closing a menu", false) { phone.back() } && menu != null && ++menu.refusals < SectionVisit.MOST_REFUSALS) return
         visit.menu = null
-        visit.menusOpened = MOST_MENUS
-        // Nothing in it worked.
-        visit.app.sections.forEach { visit.sections[it]?.ledAway = false }
+        visit.following.giveUp()
     }
 
     /**
@@ -1271,16 +1286,93 @@ internal class AppSession(
         }
     }
 
-    /** Presses the app's own way out, such as its Following tab. */
+    // Following only
+
+    private fun suggested(visit: Visit): Section? = visit.app.sections.firstOrNull { it.kind == SectionKind.SUGGESTED }
+
+    /** Presses the app's own way to the feed of people the user follows. The suggested feed is empty from the start. */
     private fun tap(visit: Visit, tap: Wanted.Tap, scene: Scene.Here, justRead: Boolean) {
-        val stay = surelyIn(visit, tap.section, tap.fallback, scene, justRead) ?: return
-        stay.taps++
+        val opensMenu = tap.target.step == TapStep.OPENS_MENU
+        // The menu will open over the app's top bar. While nothing may be pressed, the bar stays free.
+        val pressesSoon = scene.focused && scene.keyboard == null && visit.read?.hasGaps != true
+        val area = if (opensMenu && pressesSoon) tap.areas.map { it.copy(region = it.region.copy(top = scene.window.bounds.top)) } else tap.areas
+        surelyIn(visit, tap.section, null, scene, justRead, cover = area) ?: return
+        if (opensMenu) hold(visit, tap.section, area, scene)
         press(visit, tap.section, tap.target, scene, landmarks = emptySet()) { result, _ ->
             if (result == Press.DONE) pressed(visit, tap, scene.window.id)
-            // A slow app takes the press late, and what was read until then says nothing.
-            visit.settledAt = clock.elapsed() + SETTLE_MILLIS
-            readWhenSettled(visit)
+            else {
+                if (result != Press.DROPPED) visit.following.missed()
+                if (opensMenu) visit.held = null
+            }
+            // A slow app takes the press late, and what was read until then says nothing. A menu shows by itself that it is open.
+            val settles = if (opensMenu && result == Press.DONE) 0L else SETTLE_MILLIS
+            visit.settledAt = clock.elapsed() + settles
+            readWhenSettled(visit, settles)
         }
+    }
+
+    /** Keeps [areas] and the hidden buttons where they are while Dimmer uses a menu, so that the user doesn't see it. */
+    private fun hold(visit: Visit, section: Section, areas: List<CoverArea>, scene: Scene.Here) {
+        if (section !in visit.covered) return
+        visit.held = Held(areas + visit.areas.filter { it.section != section }, scene.window, section, clock.elapsed() + MENU_HELD_MILLIS)
+        hideCover(visit)
+    }
+
+    /** The user opens a small menu over the empty feed, which stays empty around it. */
+    private fun holdUnderMenu(visit: Visit, before: Scene, scene: Scene) {
+        val window = before.window() ?: return
+        val menu = scene.window() ?: return
+        val held = visit.held
+        if (held?.menu != null) {
+            // It is closed again, and the next read tells which feed is open now.
+            if (menu.id == held.over.id) { held.menu = null; held.until = clock.elapsed() + MENU_HELD_MILLIS } else if (menu.id != held.menu) visit.held = null
+            return
+        }
+        val section = suggested(visit)?.takeIf { it in visit.covered } ?: return
+        if (held != null || visit.menu != null || menu.packageName != window.packageName || menu.id == window.id) return
+        if (menu.bounds.height > window.bounds.height / 2 || menu.bounds.within(window.bounds) != menu.bounds) return
+        val areas = visit.areas.map { area ->
+            if (area.region.within(menu.bounds).isEmpty) area else area.copy(region = area.region.copy(top = menu.bounds.bottom))
+        }
+        if (areas.none { it.region.isEmpty }) visit.held = Held(areas, window, section, Long.MAX_VALUE, menu.id)
+    }
+
+    private fun isHeld(visit: Visit): Boolean {
+        val held = visit.held ?: return false
+        val scene = visit.scene
+        val inApp = scene == Scene.Unclear || scene is Scene.Here && scene.standing == Standing.IN_FRONT
+        val stays = inApp && !visit.ringing && clock.elapsed() < held.until && settingsNow(visit)?.blocks(held.section) == true
+        if (!stays) visit.held = null
+        return stays
+    }
+
+    private fun showHeld(visit: Visit): Boolean {
+        val held = visit.held?.takeIf { isHeld(visit) } ?: return false
+        visit.areas = held.areas
+        overlays.cover.show(held.areas, CoveredApp(visit.app, held.over.id, held.over.bounds))
+        return true
+    }
+
+    /** Which of the two feeds is open, and whether what is held can go. */
+    private fun followFeeds(visit: Visit, read: Read, windowId: Int) {
+        val section = suggested(visit) ?: return
+        val found = read.detections.firstOrNull { it.section == section }
+        val onHome = FollowingFeed.HOMES[section].let { home -> read.detections.any { it.section == home } }
+        visit.following.read(found, onHome, windowId, read.provesAbsence)
+        val held = visit.held ?: return
+        // A menu or dialog of the app says nothing about the page behind it.
+        val isPage = windowId == held.over.id || read.snapshot?.windowClass != null
+        if (held.menu != null || visit.menu != null || !isPage) return
+        val away = read.lacks(section) && (onHome || visit.readBefore.lacks(section))
+        if (away || read.startedAt >= visit.settledAt && found != null) visit.held = null
+        else if (read.lacks(section)) requestRead(visit, clock.elapsed() + READ_EVERY_MILLIS)
+    }
+
+    /** Its title is out of sight, and has been for a while. */
+    private fun isEitherFeed(visit: Visit, section: Section): Boolean {
+        val stay = visit.sections[section] ?: return false
+        return section.kind == SectionKind.SUGGESTED && stay.detection.escape == Escape.COVER && section in visit.covered &&
+            clock.elapsed() - (stay.foundSince ?: return false) >= EITHER_FEED_MILLIS
     }
 
     private enum class Press {
@@ -1351,17 +1443,17 @@ internal class AppSession(
     }
 
     private fun pressed(visit: Visit, tap: Wanted.Tap, windowId: Int) = when (tap.target.step) {
-        TapStep.ONLY -> Unit
+        TapStep.ONLY -> visit.following.pressed(TapStep.ONLY)
         TapStep.OPENS_MENU -> {
+            visit.following.pressed(TapStep.OPENS_MENU)
             visit.menu = OwnMenu(clock.elapsed(), windowId, visit.page)
             // It can have opened during the press.
             followMenuWindow(visit, visit.scene)
-            visit.menusOpened++
         }
         TapStep.IN_MENU -> {
-            // It is Dimmer's until it is gone, or it would stay open if this did nothing.
-            visit.leftByMenu += tap.section
-            visit.sections[tap.section]?.ledAway = true
+            // The menu is Dimmer's until it is gone, or it would stay open if this did nothing.
+            visit.following.pressed(TapStep.IN_MENU)
+            visit.held?.until = clock.elapsed() + MENU_HELD_MILLIS
         }
     }
 
@@ -1498,6 +1590,7 @@ internal class AppSession(
             Schedules.nextChange(settings?.schedules.orEmpty(), visit.decidedAt)?.let { Duration.between(clock.now(), it).toMillis() + 1 },
             visit.unclearSince?.let { it + UNCLEAR_LASTS_MILLIS - now }?.takeIf { it > 0 },
             visit.shown.mapNotNull { visit.sections[it] }.minOfOrNull { coverEnds(visit, it) - now },
+            visit.held?.takeIf { it.menu == null }?.let { it.until - now },
             // On a still page nothing else would end the time counted for a section that is gone.
             usage.section?.let { visit.sections[it]?.overAt }?.let { it - now }?.takeIf { it > 0 },
             UNSURE_CHECK_MILLIS.takeIf { grey && visit.read?.complete == false },
@@ -1551,8 +1644,10 @@ internal class AppSession(
         const val MENU_OPENS_MILLIS = 5_000L
         /** When the page is still there without a menu after this, none is coming. */
         const val MENU_COMES_MILLIS = 1_500L
-        /** For one visit to an app. */
-        const val MOST_MENUS = 2
+        /** The suggested feed and the menu over it stay hidden this long after a press. */
+        const val MENU_HELD_MILLIS = 3_000L
+        /** Without a title for this long, it isn't just the app still drawing it. */
+        const val EITHER_FEED_MILLIS = 1_000L
         /** Longer than the slowest read, and one more. */
         const val SECTION_COUNTS_UNSEEN_MILLIS = 10_000L
         const val UNCLEAR_LASTS_MILLIS = 2_000L
