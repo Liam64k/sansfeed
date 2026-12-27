@@ -61,6 +61,81 @@ class FollowingTest {
         assertTrue("${h.phone.tapTimes}", h.phone.tapTimes.last() <= 600)
     }
 
+    /** As measured on a phone: nothing has the focus for up to 780 ms, then the menu can be nameless, then it is listed alone. */
+    private fun Harness.slowly(gap: Long, vararg steps: () -> Unit) { steps.forEach { it(); play(gap) } }
+    private fun popup(focused: Boolean = true) = app(INSTAGRAM, menuBounds, layer = 2, focused = focused, id = 77)
+    private val nameless get() = popup(focused = false).copy(packageName = null, unnamed = true)
+    private val behind get() = app(INSTAGRAM, focused = false)
+
+    @Test fun `nothing is seen while Android doesn't know the menu's window yet, or nothing has the focus`() {
+        for (gap in listOf(20L, 100, 390)) for (byUser in listOf(false, true)) {
+            val h = instagram()
+            val steps = mutableListOf<Long>()
+            fun open() = h.slowly(gap,
+                { h.windows(behind) }, { h.windows(nameless) }, {
+                    h.phone.sections = listOf(menuOpen); h.phone.windowClass = null; h.windows(popup())
+                })
+            var next: (() -> Unit)? = null
+            h.phone.onTap = { next = if (it == MENU) ({ open() }) else ({
+                h.slowly(gap, { h.windows(popup(focused = false)) }, { h.main() })
+            }) }
+            if (byUser) h.phone.onTap = {}
+            h.open()
+            if (byUser) {
+                h.play(15_000); h.cover.log.clear()
+                open(); h.pass(60_000); h.main(titled); h.play(3_000)
+                assertEquals("every $gap ms", emptyList<Any>(), h.cover.log)
+                continue
+            }
+            repeat(100) { h.play(50); next?.let { act -> next = null; act() }; steps += h.now() }
+            assertEquals("every $gap ms", listOf(MENU, FOLLOWING_ROW), h.phone.tapsTried)
+            assertEquals("every $gap ms", listOf(setOf(INSTAGRAM_SUGGESTED), emptySet()), h.cover.log)
+        }
+    }
+
+    @Test fun `a menu that is closed and opened again at once leaves no gap`() {
+        val h = instagram()
+        h.phone.onTap = {}
+        h.open(); h.play(15_000); h.cover.log.clear()
+        for (id in 77..80) {
+            h.windows(behind); h.play(150)
+            h.phone.sections = listOf(menuOpen); h.phone.windowClass = null
+            h.windows(popup().copy(id = id)); h.play(150)
+            h.main(titled); h.play(20)
+        }
+        h.play(3_000)
+        assertEquals(emptyList<Any>(), h.cover.log)
+    }
+
+    @Test fun `whoever leaves is never held up, although it begins like a menu`() {
+        val next = mapOf(
+            "no app at all" to arrayOf(),
+            "the launcher over the page" to arrayOf(app(LAUNCHER, layer = 3), behind),
+            "another app without a name" to arrayOf(app(CHROME, layer = 3).copy(packageName = null, unnamed = true), behind),
+            "a call" to arrayOf(app(DIALER, layer = 5), behind),
+            "the shade" to arrayOf(shade()),
+            "messages in a large window" to arrayOf(app(INSTAGRAM, layer = 2, id = 77)),
+        )
+        for ((what, windows) in next) {
+            val h = instagram()
+            h.phone.onTap = {}
+            h.open(); h.play(15_000)
+            h.windows(behind); h.pass(270)
+            assertEquals(what, setOf(INSTAGRAM_SUGGESTED), h.cover.sections)
+            h.phone.sections = emptyList()
+            h.windows(*windows); h.pass(0)
+            assertTrue("$what: ${h.cover.areas}", h.cover.areas.isEmpty())
+        }
+    }
+
+    @Test fun `without the focus for long, the page is free`() {
+        val h = instagram()
+        h.phone.onTap = {}
+        h.open(); h.play(15_000)
+        h.windows(behind); h.pass(900)
+        assertTrue("${h.cover.areas}", h.cover.areas.isEmpty())
+    }
+
     @Test fun `a tab is pressed under the cover as well`() {
         val h = Harness(blocked(INSTAGRAM_SUGGESTED)).start()
         h.phone.sections = listOf(SUGGESTED)

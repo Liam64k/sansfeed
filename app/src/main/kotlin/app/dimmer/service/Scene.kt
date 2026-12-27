@@ -9,7 +9,7 @@ internal sealed interface Scene {
     data class Away(val front: String?) : Scene
 
     /** Android lists no app or a nameless one: the notification shade, the phone turning or a window just opening. */
-    data object Unclear : Scene
+    data class Unclear(/** The edges of the nameless window. */ val opening: Bounds? = null) : Scene
 
     /** A dialog from Android or another app is in front. The user hasn't left, but nothing may be done. [dialog] is one of Android's own. */
     data class Behind(val dialog: AppWindow? = null) : Scene
@@ -24,6 +24,8 @@ internal sealed interface Scene {
         val inUse: Bounds? = null,
         /** Another app is on screen next to this one, whichever is in use. */
         val hasNeighbour: Boolean = false,
+        /** Nothing has the focus, as for a moment whenever a window opens or closes. */
+        val noFocus: Boolean = false,
     ) : Scene
 }
 
@@ -41,7 +43,8 @@ internal object SceneReader {
     fun read(windows: List<WindowFacts>, controlled: Set<String>, current: String?): Scene {
         val apps = windows.filter { it.kind == WindowKind.APP && !it.pictureInPicture }.sortedByDescending { it.layer }
         // A new window is listed a moment before Android names its app. That is no reason to end the visit.
-        if (apps.isEmpty() || current != null && apps.first().unnamed) return Scene.Unclear
+        if (apps.isEmpty()) return Scene.Unclear()
+        if (current != null && apps.first().unnamed) return Scene.Unclear(apps.first().bounds)
         // Android can report two focused windows during a switch. The one on top is what the user sees.
         val focus = windows.filter { it.focused && !(it.kind == WindowKind.APP && it.pictureInPicture) }.maxByOrNull { it.layer }
 
@@ -75,7 +78,7 @@ internal object SceneReader {
             above != null && mine.packageName == current -> Scene.Behind()
             above != null -> Scene.Away(above.packageName)
             focus?.kind == WindowKind.OVERLAY -> mine.here(windows, Standing.IN_FRONT)
-            else -> mine.here(windows, Standing.UNDER_SYSTEM)
+            else -> mine.here(windows, Standing.UNDER_SYSTEM).copy(noFocus = focus == null)
         }
     }
 

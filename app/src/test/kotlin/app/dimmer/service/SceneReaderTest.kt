@@ -31,7 +31,7 @@ class SceneReaderTest {
 
     @Test fun `a window that is about to be named holds everything and keeps the pause`() {
         val new = WindowFacts(5, WindowKind.APP, null, SCREEN, 3, focused = true, unnamed = true)
-        assertEquals(Scene.Unclear, read(new, app(INSTAGRAM, focused = false)))
+        assertEquals(Scene.Unclear(SCREEN), read(new, app(INSTAGRAM, focused = false)))
         assertEquals(Scene.Away(null), read(new, current = null))
     }
 
@@ -57,13 +57,13 @@ class SceneReaderTest {
     @Test fun `the shade and no focus at all hold everything`() {
         assertEquals(Standing.UNDER_SYSTEM, standing(read(shade(), app(INSTAGRAM, focused = false))))
         assertEquals(Standing.UNDER_SYSTEM, standing(read(app(INSTAGRAM, focused = false))))
-        assertEquals(Scene.Unclear, read(shade()))
-        assertEquals(Scene.Unclear, read())
+        assertEquals(Scene.Unclear(), read(shade()))
+        assertEquals(Scene.Unclear(), read())
     }
 
     @Test fun `picture in picture never counts, even with the focus`() {
         val small = app(YOUTUBE, TOP_HALF, layer = 9, pip = true)
-        assertEquals(Scene.Unclear, read(small))
+        assertEquals(Scene.Unclear(), read(small))
         assertEquals(INSTAGRAM, (read(small, app(INSTAGRAM, focused = false)) as Scene.Here).window.packageName)
         assertEquals(Scene.Away(LAUNCHER), read(small, app(LAUNCHER, focused = false), current = YOUTUBE))
     }
