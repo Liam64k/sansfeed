@@ -74,6 +74,26 @@ class RuleSetTest {
         rejects(file(back, extra = chat("{}")))
     }
 
+    @Test fun `what comes after another element still says what it is, and after what`() {
+        fun after(match: String) = file("{\"escape\":\"GO_BACK\",\"all\":[$match]}")
+        assertTrue(RuleSet.parse(after("{\"ids\":[\"a\"],\"after\":{\"ids\":[\"b\"]}}")).supports(Section.INSTAGRAM_REELS))
+        rejects(after("{\"after\":{\"ids\":[\"b\"]}}"))
+        rejects(after("{\"ids\":[\"a\"],\"after\":{\"minWidth\":0.5}}"))
+    }
+
+    @Test fun `a feed can spare a row that belongs to a page of the same app`() {
+        fun rule(section: String, row: String = "{\"ids\":[\"b\"]}", escape: String = "COVER") = file(
+            "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}],\"region\":{\"of\":{\"ids\":[\"a\"]},\"spares\":{\"section\":\"$section\",\"row\":$row}}}",
+            section = "instagram_feed",
+        )
+        assertTrue(RuleSet.parse(rule("instagram_stories")).supports(Section.INSTAGRAM_FEED))
+        rejects(rule("facebook_stories"))
+        rejects(rule("instagram_feed"))
+        rejects(rule("instagram_reels_button"))
+        rejects(rule("instagram_stories", row = "{}"))
+        rejects(rule("instagram_stories", escape = "GO_BACK"))
+    }
+
     @Test fun `a button can only be covered`() {
         fun rule(escape: String, more: String) = "{\"escape\":\"$escape\",\"all\":[{\"ids\":[\"a\"]}]$more}"
         val cover = rule("COVER", ",\"region\":{\"of\":{\"ids\":[\"a\"]}}")

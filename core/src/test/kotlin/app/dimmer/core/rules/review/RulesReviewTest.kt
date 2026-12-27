@@ -22,11 +22,11 @@ class RulesReviewTest {
 
     // Odisej saw the sender markers. Scrolless reports transient disappearance.
     // Assumption: the composer remains and no bottom_sheet_container is exposed.
-    @Test fun `opening the comment keyboard on a shared Reel keeps it open`() {
+    @Test fun `opening the comment keyboard on a shared Reel doesn't hide that it is a Reel`() {
         val composer = node("comment_composer_text_view", row(1300, 1450))
         val sender = node("sender_username_or_fullname", row(100, 200))
-        assertNothing("from conversation", screen(INSTAGRAM, pager, sender, composer))
-        assertNothing("keyboard transition", screen(INSTAGRAM, pager, composer))
+        for (page in listOf(screen(INSTAGRAM, pager, sender, composer), screen(INSTAGRAM, pager, composer)))
+            assertEquals(listOf(Section.INSTAGRAM_REELS), page.sections())
     }
 
     @Test fun `a story with a message sender stays open`() {
