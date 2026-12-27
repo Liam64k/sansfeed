@@ -61,6 +61,7 @@ Updated: 27 December 2026. This is 0.3.0. The owner used 0.2.0 on their own Sams
 - Instagram, Snapchat, TikTok, Facebook and X were only checked live on rebuilt pages. This version hasn't run in the real apps.
 - YouTube: a Short opened from a link can't be told from one sent in a chat. Both are left the same way: with YouTube's Home button if it is on screen, else with Back.
 - Reddit: Following only works only while the top bar is in view, and only on accounts that have the Following tab.
+- Coming back from the home screen to a page with an empty feed: Dimmer covers the feed before it has read the page. If a home screen shortcut or widget opened something else, such as a chat, that is covered until the first read, at most 1.5 seconds.
 - Pinterest: a photo can show at the top of the search field on a blocked Explore.
 - Facebook: the "write a post" box stays visible above the stories row.
 - Snapchat: the Discover tiles stay on the Stories page. Blocking Discover closes a public story once it is open. Blocking Stories empties the whole page, tiles included, but a friend's story opened elsewhere still plays.

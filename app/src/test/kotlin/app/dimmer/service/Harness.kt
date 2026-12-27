@@ -263,6 +263,7 @@ internal class Harness(
             duringRead()
             return Reading(snapshot, hasGaps, fresh && !neverFresh).takeIf { readable }
         }
+        override fun isLauncher(packageName: String) = packageName == LAUNCHER
         override fun forgetScreen(packageName: String) { log += "forget $packageName" }
         /** Android won't press them. */
         var refusesBack = false

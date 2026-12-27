@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.media.AudioManager
@@ -76,6 +77,11 @@ internal class AndroidPhone(
         val moved = event.source ?: return@attempt null
         val sideways = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.scrollDeltaX !in -1..0 && event.scrollDeltaY in -1..0
         Scrolled(AndroidNode(moved).bounds, upOrDown = !sideways)
+    }
+
+    override fun isLauncher(packageName: String): Boolean = attempt("Asking for the home screen", otherwise = false) {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        service.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == packageName
     }
 
     override fun forgetScreen(packageName: String) {
