@@ -5,6 +5,7 @@ import app.dimmer.core.model.Section.INSTAGRAM_FEED
 import app.dimmer.core.model.Section.INSTAGRAM_REELS
 import app.dimmer.core.model.Section.INSTAGRAM_STORIES
 import app.dimmer.core.screen.Bounds
+import app.dimmer.core.screen.ScreenNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -66,6 +67,57 @@ class ReturnTest {
         assertTrue(h.cover.areas.isEmpty())
         h.play(5_000)
         assertTrue("${h.cover.log}", h.cover.log.size <= 2)
+    }
+
+    private fun screen(vararg parts: ScreenNode) = ScreenNode(bounds = SCREEN, children = parts.toList())
+    private val list = ScreenNode("feed", bounds = Bounds(0, 200, 1080, 2200))
+    private fun tab(left: Int, selected: Boolean = true) = ScreenNode("tab_icon", bounds = Bounds(left, 2211, left + 216, 2337), selected = selected)
+    private val whole = screen(list, tab(0), tab(216, selected = false))
+
+    /** Back in the app after its feed was left, with [first] and nothing blocked on it. */
+    private fun backOn(first: ScreenNode, readTakes: Long = 0) = Harness(blocked(INSTAGRAM_FEED)).apply {
+        phone.screen = whole; phone.sections = listOf(FEED)
+        start(); open(); play(6_000)
+        windows(app(LAUNCHER)); pass(5_000)
+        cover.log.clear()
+        phone.readTakes = readTakes
+        phone.screen = first; phone.sections = emptyList()
+        back()
+    }
+
+    @Test fun `it stays empty while the app shows its page in pieces`() {
+        val pieces = mapOf("nothing" to screen(), "the tabs" to screen(tab(0), tab(216, selected = false)), "the list" to screen(list), "a tab that isn't open yet" to screen(tab(0, selected = false)))
+        for ((what, first) in pieces) for (takes in listOf(0L, 250L)) {
+            val h = backOn(first, takes)
+            h.play(600)
+            h.phone.screen = whole; h.phone.sections = listOf(FEED)
+            h.play(5_000)
+            assertEquals("$what, reads of $takes ms", listOf(feed), h.cover.log)
+        }
+    }
+
+    @Test fun `but not for longer than a second and a half`() {
+        val h = backOn(screen(list))
+        h.play(1_600)
+        assertTrue(h.cover.areas.isEmpty())
+        h.play(5_000)
+        assertEquals(listOf(feed, emptySet()), h.cover.log)
+    }
+
+    @Test fun `another page is free with the first read that shows it, also a page with little on it`() {
+        val pages = mapOf(
+            "an element of its own" to screen(ScreenNode("messages", bounds = VIDEO)),
+            "a field to write in" to screen(ScreenNode(className = "android.widget.EditText", bounds = Bounds(0, 2200, 1080, 2337))),
+            "another tab" to screen(list, tab(0, selected = false), tab(216)),
+            "no names at all" to pageWith(),
+        )
+        for ((what, page) in pages) for (takes in listOf(0L, 250L, 700L)) {
+            val h = backOn(page, takes)
+            h.play(takes + 60, step = 10)
+            assertTrue("$what, reads of $takes ms: ${h.cover.log}", h.cover.areas.isEmpty())
+            h.play(5_000)
+            assertTrue("$what, reads of $takes ms: ${h.cover.log}", h.cover.log.size <= 2)
+        }
     }
 
     @Test fun `without a read it goes after a second and a half`() {
@@ -242,6 +294,26 @@ class ReturnTest {
             val wrong = sim.leftFor["not there"].orEmpty()
             assertTrue("${model.name}, left after $gap ms, reads of $read ms: $wrong" + sim.trace.joinToString("\n", "\n"), wrong.isEmpty())
         }
+    }
+
+    @Test fun `in every app the feed stays empty while its page is only partly there`() = everyApp { sim, what ->
+        val open = mutableListOf<String>()
+        val parts = sim.apps[0].root.all().filter { it.id != null }.map { it.key }.distinct().toList()
+        for (part in parts) {
+            sim.draw = { Drawing(late = { all -> all.filterTo(mutableSetOf()) { it == part } }, lateFor = 400) }
+            sim.open(0)
+            var covered = false
+            repeat(200) {
+                sim.pass(10)
+                val now = sim.cover.areas.any { it.region.height > 1_000 }
+                if (covered && !now) open += "$part after ${it * 10} ms"
+                covered = now
+            }
+            sim.draw = { Drawing() }
+            sim.pass(4_000)
+            sim.goHome(); sim.pass(5_000)
+        }
+        assertTrue("$what: $open", open.isEmpty())
     }
 
     /** Without a sign of what opened it, such as a shortcut on the home screen. */
