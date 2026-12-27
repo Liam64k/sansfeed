@@ -22,7 +22,13 @@ enum class CoverStyle {
     GUARD,
 }
 
-data class CoverArea(val section: Section, val region: Bounds, val style: CoverStyle = CoverStyle.BLANK)
+/** [tiles] are black on a blank cover, so that a grid of pictures stays a grid. In screen pixels, like [region]. */
+data class CoverArea(
+    val section: Section,
+    val region: Bounds,
+    val style: CoverStyle = CoverStyle.BLANK,
+    val tiles: List<Bounds> = emptyList(),
+)
 
 /** What to do about the page on screen. Whatever it doesn't mention must be hidden. */
 sealed interface Action {

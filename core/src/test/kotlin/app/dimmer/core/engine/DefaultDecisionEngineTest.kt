@@ -77,6 +77,12 @@ class DefaultDecisionEngineTest {
         ).action,
     )
 
+    @Test fun `the tiles of a grid come along with its cover`() {
+        val tiles = listOf(Bounds(0, 100, 358, 458), Bounds(361, 100, 719, 458))
+        assertAction(Action.Cover(listOf(CoverArea(INSTAGRAM_EXPLORE, page, tiles = tiles))),
+            blocking(INSTAGRAM_EXPLORE), cover(INSTAGRAM_EXPLORE).copy(tiles = tiles))
+    }
+
     @Test fun `nothing happens when there is no area to cover`() {
         assertAction(Action.None, blocking(INSTAGRAM_FEED), cover(INSTAGRAM_FEED, null))
         assertAction(Action.None, blocking(INSTAGRAM_FEED), cover(INSTAGRAM_FEED, empty))
