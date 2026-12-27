@@ -126,8 +126,6 @@ class BackgroundColourTest {
         known.learnBar(shorts, Section.YOUTUBE_SHORTS_BUTTON, List(9) { 0xFF212121.toInt() })
         assertEquals(usualBackground(SocialApp.YOUTUBE, true), known.page(shorts))
         assertEquals(white, known.page(shorts.copy(page = 2)))
-        known.learnBar(shorts, Section.YOUTUBE_SHORTS_BUTTON, null)
-        assertEquals(white, known.page(shorts))
     }
 
     @Test fun `without a picture a page has the app's own shade`() {

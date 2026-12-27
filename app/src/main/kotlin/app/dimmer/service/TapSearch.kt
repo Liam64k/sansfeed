@@ -111,6 +111,9 @@ internal class TapSearch(private val now: () -> Long) {
         return { !wasOpen && isOpen(tab) || there.any { !it.isThere() } }
     }
 
+    /** Whether one of a page's [landmarks] is gone. A page that opens again has new ones. */
+    fun hasGone(landmarks: List<UiNode>, window: Bounds): Boolean = landmarks.any { !(it.refresh() && it.visible && it.bounds.fillsMostOf(window)) }
+
     private fun isOpen(tab: UiNode): Boolean {
         var left = MOST_IN_BUTTON
         fun UiNode.hasSelected(): Boolean =

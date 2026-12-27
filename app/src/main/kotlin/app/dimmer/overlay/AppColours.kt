@@ -41,7 +41,7 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun isDark(at: Place): Boolean = known.isDark(at)
 
-    /** The rows of the bar beside [button], or null while they aren't known on this page. */
+    /** The rows of the bar beside [button], or null if they were never seen in this app and theme. */
     internal fun bar(at: Place, button: Section, height: Int): List<Int>? = known.bar(at, button, height)
 
     internal fun coverAppeared(newApp: Boolean = false) {
@@ -51,14 +51,12 @@ class AppColours internal constructor(private val later: Later) {
 
     internal fun coloursChange(now: Long) {
         round++
-        known.forgetBars()
         turns.coloursChange(now)
     }
 
-    /** The bar can have another colour now, so a picture of the page before says nothing. [isNamed] if this page can be told from others. */
-    internal fun pageChanged(isNamed: Boolean) {
+    /** The bar can have another colour now, so a picture of the page before says nothing. */
+    internal fun pageChanged() {
         round++
-        if (!isNamed) known.forgetBars()
         turns.pageChanged()
     }
 
@@ -104,10 +102,10 @@ class AppColours internal constructor(private val later: Later) {
         lookLater(now(), again)
     }
 
-    /** A bar that isn't clear is dimmed behind a menu, or another one than before. The colour from before would stand out in it. */
+    /** A bar that isn't clear, such as one dimmed behind a menu, changes nothing: a hidden button stays hidden. */
     private fun learn(at: Place, look: Look, found: Found) {
         found.page?.let { known.learnPage(at, it) }
-        for (button in look.buttons.keys) known.learnBar(at, button, found.bars[button])
+        found.bars.forEach { (button, rows) -> known.learnBar(at, button, rows) }
     }
 
     /** Call when nothing blank is on screen any more. */

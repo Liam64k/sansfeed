@@ -504,6 +504,10 @@ internal class Sim(
             val found = result.node ?: return Found.Nothing
             return if (result.hasLandmarks) button(found, target, window, landmarks) else Found.OtherPage
         }
+        override fun watch(window: AppWindow, landmarks: Set<String>): (() -> Boolean)? {
+            val page = kept?.takeIf { it.first == window.id }?.second.orEmpty().filter { (it.resourceName == null || it.resourceName?.substringAfter(":id/") in landmarks) && it.bounds.fillsMostOf(window.bounds) }
+            return if (page.isEmpty()) null else { { TapSearch { clock.elapsed() }.hasGone(page, window.bounds) } }
+        }
         override fun findList(window: AppWindow, region: Bounds): Found {
             val list = top(window, fresh = true)?.let { TapSearch { clock.elapsed() }.findList(it, region) } ?: return Found.Nothing
             return Found.Button { say("Dimmer scrolls ${list.key} back"); scrolls++; true }
@@ -613,6 +617,8 @@ internal class Sim(
         if (!screenOn || shade || dialog || keyboard) return false
         if (!touch((at.left + at.right) / 2, (at.top + at.bottom) / 2)) { say("taps $kind, which is guarded"); return false }
         say("taps $kind")
+        val tapped = Tapped(at, isOpen = app.top == kind)
+        after(20) { session.onTap(app.packageName) { tapped } }
         return app.click(key, "user")
     }
 
@@ -624,6 +630,7 @@ internal class Sim(
         val tray = app.model == Model.INSTAGRAM && app.top == Kind.HOME && kind == Kind.STORY
         if (!touch(b.left + b.width / 2, b.top + if (tray) 450 * b.height / SCREEN.height else b.height / 2)) return false
         say("opens $kind")
+        after(20) { session.onTap(app.packageName) { null } }
         val from = app.top
         app.input("user") { if (app.top == from) app.stack += kind }
         return true

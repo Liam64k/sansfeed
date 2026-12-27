@@ -305,6 +305,9 @@ internal class Harness(
                 true
             }
         }
+        /** Whether the page has gone since Back was pressed, and null when the phone can't tell. */
+        var hasGone: (() -> Boolean)? = { false }
+        override fun watch(window: AppWindow, landmarks: Set<String>) = hasGone
         /** When a list was scrolled back. */
         val scrolls = mutableListOf<Long>()
         var hasList = true
