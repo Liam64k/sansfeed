@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Opens captured pages of a real app on the virtual phone with Dimmer on, and joins what each looks like without and with
+# Dimmer into one picture in D:/AndroidDev/shots-v4/<app>. Git Bash. See lab/README.md.
+#   tools/replica.sh instagram explore                       one page
+#   tools/replica.sh instagram feed tap:clips_tab back       a journey: each step gives a picture
+#   tools/replica.sh instagram odisej/explore                any capture in D:/AndroidDev/captures
+# Steps: tap:<name of an element>, tap:<x>,<y>, back, down or up (scroll), down:5,
+# drag:<name> (scroll down with the finger starting on an element), left:<name> or right:<name> (move a row sideways), swipe (next video), type:<word>,
+# open:<page>, home, app (from the home screen back into it), wait:<seconds>.
+# BLOCK="instagram_reels instagram_feed" chooses what is blocked, BLOCK=pages (default), extras or none. DARK=1. VIDEO=1.
+# JOURNEY=floating takes lab/src/main/assets/replica/<app>/floating.json: Instagram 459, whose tab bar floats.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+fail() { printf 'FAIL %s\n' "$*"; exit 1; }
+(( $# >= 2 )) || fail 'usage: tools/replica.sh <app> <page or capture> [steps]'
+app=$1 page=$2
+shift 2
+[[ -f lab/src/main/assets/replica/$app/journey.json ]] || fail "no replica of $app"
+if [[ ${DIMMER_BUILT:-0} != 1 ]]; then
+    bash tools/gw.sh :app:assembleDebug ":lab:assemble${app^}Debug" >&2 || fail 'debug build'
+fi
+DIMMER_LIVE=1
+. tools/live.sh
+
+lab=app.dimmer.lab.$app
+work=$(mktemp -d)
+out=/d/AndroidDev/shots-v4/$app/$(date +%H%M%S)${JOURNEY:+-$JOURNEY}${DARK:+-dark}
+install_debug "$app" "lab/build/outputs/apk/$app/debug/lab-$app-debug.apk" || fail 'install'
+case ${BLOCK:-pages} in
+    pages|extras) block "${BLOCK:-pages}" "$app" ;;
+    none) block only "$app" ;;
+    *) block only "$app" $BLOCK ;;
+esac
+device 10 shell cmd uimode night "$([[ ${DARK:-0} == 1 ]] && echo yes || echo no)" >/dev/null
+
+inside() { device 10 shell "run-as $lab $1"; }
+picture() { timeout 20 "$adb" -s emulator-5554 exec-out "$1" > "$2"; }
+at() { # where an element is, from the app's own list
+    inside 'cat files/replica-state.json' | python -c '
+import json, sys
+found = json.load(sys.stdin)["targets"].get(sys.argv[1])
+print(*found) if found else sys.exit(1)' "$1"
+}
+last_page() { { inside 'cat files/replica-log.txt' 2>/dev/null || true; } | awk '$2 == "page" { n = $3 } END { print n + 0 }'; }
+open_page() {
+    local name=$1
+    if [[ $name == */* ]]; then
+        python tools/replica.py convert "$name" "$work/one.json" || fail "no capture $name"
+        device 10 shell "run-as $lab sh -c 'mkdir -p files/replica/$app; cat > files/replica/$app/${name//\//_}.json'" < "$work/one.json"
+    fi
+    device 20 shell am start -W -f 0x10008000 -n "$lab/app.dimmer.lab.replica.ReplicaActivity" --es page "$name" --es journey "${JOURNEY:-journey}" >/dev/null
+}
+step() {
+    local what=${1%%:*} with= count i x y
+    [[ $1 == *:* ]] && with=${1#*:}
+    case $what in
+        open) open_page "$with" ;;
+        tap)
+            if [[ $with == *,* ]]; then read -r x y <<< "${with/,/ }"
+            else read -r x y <<< "$(at "$with")" || true; [[ -n ${y:-} ]] || { printf 'FAIL no %s on this page\n' "$with"; failed=1; return; }; fi
+            device 10 shell input tap "$x" "$y" ;;
+        back) device 10 shell input keyevent BACK ;;
+        home) device 10 shell input keyevent HOME ;;
+        app) device 10 shell am start -f 0x10200000 -n "$lab/app.dimmer.lab.replica.ReplicaActivity" -a android.intent.action.MAIN >/dev/null ;;
+        down) for (( i = 0; i < ${with:-1}; i++ )); do device 10 shell input swipe 540 1700 540 700 250; done ;;
+        up) for (( i = 0; i < ${with:-1}; i++ )); do device 10 shell input swipe 540 700 540 1700 250; done ;;
+        swipe) device 10 shell input swipe 540 1700 540 500 120 ;;
+        drag|left|right)
+            read -r x y <<< "$(at "$with")" || true
+            [[ -n ${y:-} ]] || { printf 'FAIL no %s on this page\n' "$with"; failed=1; return; }
+            case $what in
+                drag) device 10 shell input swipe "$x" "$y" "$x" "$((y > 500 ? y - 400 : 100))" 400 ;;
+                left) device 10 shell input swipe 900 "$y" 250 "$y" 300 ;;
+                right) device 10 shell input swipe 250 "$y" 900 "$y" 300 ;;
+            esac ;;
+        type) device 10 shell input text "$with" ;;
+        wait) sleep "$with" ;;
+        *) fail "unknown step $1" ;;
+    esac
+}
+
+device 10 shell input keyevent HOME
+[[ ${VIDEO:-0} == 1 ]] && { device 175 shell screenrecord --time-limit 170 /data/local/tmp/replica.mp4 & }
+failed=0 number=0 lines=0
+for each in "open:$page" "$@"; do
+    number=$((number + 1))
+    before=$(last_page)
+    [[ $each == open:* ]] && before=-1
+    step "$each"
+    # At once, for what shows only for a moment, and when everything has come to rest.
+    picture "screencap -p" "$work/soon.png"
+    sleep 2.5
+    picture "screencap -p" "$work/rest.png"
+    after=$(last_page)
+    parts=()
+    [[ $each == open:* ]] && before=$((after - 1))
+    # Every page that was open during the step. Without a new one, the page as it is now.
+    first=$((before + 1)); (( first > after )) && first=$after
+    for (( n = first; n <= after; n++ )); do
+        picture "run-as $lab cat files/replica-$n.png" "$work/$n.png" 2>/dev/null || true
+        # Dimmer can leave a page before it has come to rest.
+        [[ $(head -c 4 "$work/$n.png" | tail -c 3) == PNG ]] || continue
+        parts+=("$work/$n.png" "without Dimmer: $(inside 'cat files/replica-log.txt' | awk -v n="$n" '$2 == "page" && $3 == n { print $4 }' | tail -1)")
+    done
+    file=$out-$(printf %02d "$number")-$(tr -c 'A-Za-z0-9_\n' - <<< "$each").png
+    python tools/replica.py join "$(cygpath -m "$file")" "$app  $number  $each   blocked: ${BLOCK:-pages}" "${parts[@]}" \
+        "$work/soon.png" 'with Dimmer, at once' "$work/rest.png" 'with Dimmer, 2.5 s later' || failed=1
+    printf 'SHOT %s\n' "$(cygpath -m "$file")"
+    log=$(inside 'cat files/replica-log.txt' 2>/dev/null || true)
+    # The time in milliseconds since the line before it.
+    [[ $each == open:* ]] && lines=0
+    awk -v from="$lines" 'NR > 1 { gap = $1 - last } { last = $1; $1 = ""; if (NR > from) printf "  +%d ms%s\n", gap, $0 }' <<< "$log"
+    lines=$(grep -c . <<< "$log" || true)
+done
+if [[ ${VIDEO:-0} == 1 ]]; then
+    device 10 shell pkill -INT screenrecord || true
+    wait %1 2>/dev/null || true
+    timeout 60 "$adb" -s emulator-5554 pull /data/local/tmp/replica.mp4 "$(cygpath -m "$out.mp4")" >/dev/null && printf 'VIDEO %s.mp4\n' "$(cygpath -m "$out")"
+fi
+rm -rf "$work"
+exit "$failed"

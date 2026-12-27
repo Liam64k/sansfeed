@@ -1,0 +1,40 @@
+{
+  "package": "com.instagram.android",
+  "light": "#ffffff",
+  "dark": "#0c1014",
+  "start": "feed",
+  "links": {
+    "feed_tab": "feed", "clips_tab": "reels", "direct_tab": "inbox", "search_tab": "explore", "profile_tab": "profile",
+    "action_bar_button_back": "back", "header_left_button": "back", "clips_action_bar_start_action_buttons": "back", "outer_container": "story"
+  },
+  "pages": {
+    "feed": {
+      "capture": "screenlimit/home_cold_start", "tab": true, "plays": true,
+      "once": ["gap_binder_group", "reels_tray_container"], "hides": ["main_feed_action_bar"],
+      "rows": [
+        ["app-blocker/ig_feed_scroll_3", [2]], ["screenlimit/home_scrolled", [1, 2]],
+        ["taktik-bot/ig410_en_feed_carousel_framed", ["netego_carousel_container_view"]], ["app-blocker/ig_feed_scroll_11", [2]], ["app-blocker/ig_feed_scroll_9", [1, 2]]
+      ],
+      "links": { "action_bar_title_view": "menu", "media_group": "reel" }
+    },
+    "menu": { "capture": "Hush/logo_menu_two_entries", "screen": [1080, 2412], "popup": true, "links": { "context_menu_options_list#0": "following", "context_menu_options_list#1": "favorites" } },
+    "following": { "capture": "Hush/following_feed", "once": ["gap_binder_group"], "links": { "media_group": "reel" } },
+    "favorites": { "capture": "Hush/favorites_feed" },
+    "reels": { "capture": "screenlimit/reels_tab", "tab": true, "dark": true, "plays": true },
+    "reel": { "capture": "screenlimit/reels_player", "dark": true, "plays": true },
+    "explore": {
+      "capture": "screenlimit/explore", "tab": true,
+      "links": { "grid_card_layout_container": "reel", "layout_container": "reel", "action_bar_search_edit_text": "search" }
+    },
+    "search": { "capture": "screenlimit/search_typing", "keyboard": true, "links": { "*": "results" } },
+    "results": { "capture": "screenlimit/serp_for_you", "links": { "grid_card_layout_container": "reel" } },
+    "inbox": { "capture": "screenlimit/dm_inbox", "tab": true, "links": { "*": "chat" } },
+    "chat": { "capture": "screenlimit/dm_thread", "window": true, "links": { "*": "chat_reel" } },
+    "chat_reel": { "capture": "screenlimit/reels_player_from_dm", "window": true, "dark": true, "plays": true, "next": "chat_reel_next" },
+    "chat_reel_next": { "capture": "Hush/reel_reply_box_hidden", "dark": true, "plays": true, "next": "chat_reel_next" },
+    "story": { "capture": "screenlimit/story", "dark": true, "plays": true },
+    "profile": { "capture": "screenlimit/own_profile", "tab": true, "links": { "grid_card_layout_container": "reel" } },
+    "profile_other": { "capture": "screenlimit/profile_grid" },
+    "comments": { "capture": "screenlimit/comments" }
+  }
+}

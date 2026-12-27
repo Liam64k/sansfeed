@@ -26,3 +26,15 @@ Each measured check prints its time and its limit, and every app its total. The 
 In Instagram, YouTube, Facebook and Snapchat the tabs switch pages in the same activity. The others open one, and there the checks return with Back. Every practice app has its own background colour in light and dark, also in its bars, and its posts have another one. The colours are within what Dimmer accepts from a picture and differ from its table of usual colours, so a pass shows that the colour was taken from the app.
 
 It expects overlay windows to expose a root owned by `app.dimmer.debug`. Actual display desaturation, schedules and saved usage are not part of it.
+
+## Replicas: pages of the real apps
+
+`tools/replica.sh instagram feed` opens a page made from a public capture of the real app, with Dimmer on, and joins the page without and with Dimmer into one picture in `D:/AndroidDev/shots-v4/<app>`. More steps walk on from there, one picture each: `tools/replica.sh instagram inbox tap:direct_inbox_action_bar tap:=Text back`. The script's first lines list the steps and settings. `DIMMER_BUILT=1` skips the build. It takes the same locks as e2e.sh.
+
+What Dimmer reads is the capture: names, classes, places, flags and hidden elements, scaled to this phone. What a person sees is drawn: photos and videos are loud invented pictures, words are neutral. A blue ring shows where a finger pressed, a red one where Dimmer did. The log after each picture has every page, press and Back with the milliseconds between them.
+
+- `lab/src/main/assets/replica/<app>/journey.json` says which capture each page is, where its buttons lead, which bars go away while scrolling and which rows from other captures follow in the list. After a change run `python tools/replica.py bundle <app>`.
+- The captures are in `D:/AndroidDev/captures`, never in git, because some hold names and messages. Converting keeps only labels that are the app's own words.
+- `JOURNEY=floating` for Instagram is version 459, whose tab bar floats over the page.
+
+Not from the captures, so no proof about the real apps: colours, timing, animations, the shade of the floating bar in dark mode, which rows follow each other in a feed, Facebook's tab labels and X's labels for Grok, Notifications, Chat and photos, and YouTube's selected Subs button. Some captures don't say what can be pressed (all of version 459 among them). There, buttons and everything that leads to another page can be. The page is the practice app's own window, so its outermost frames are Android's of this phone. Snapshots of a page that is still moving are Android's, not the app's.
