@@ -163,16 +163,17 @@ class ReplayTest {
         assertEquals("the feed is empty again, and only the Reels button guarded", home.toMap(), walk.covers())
     }
 
-    @Test fun `Instagram, the inbox, a chat and a Reel in it are left alone, the Reel after it isn't`() {
+    @Test fun `Instagram, the inbox and a chat are left alone, a Reel in it goes back to the chat`() {
         val walk = instagramWalk()
         walk.open(inbox).assertStays("inbox", Section.INSTAGRAM_REELS_BUTTON to reelsButton)
         walk.open(chat).assertStays("chat")
-        walk.open(reelFromMessage).assertStays("a Reel in a message")
-        walk.open(chat).assertStays("chat again")
-        walk.open(reelFromMessage)
-        walk.open(nextReelFromMessage)
-        assertEquals(listOf("back"), walk.h.phone.log)
-        assertTrue("left after ${walk.left} ms", walk.left <= 500)
+        listOf(reelFromMessage, nextReelFromMessage).forEachIndexed { i, reel ->
+            walk.open(reel)
+            assertEquals(List(i + 1) { "back" }, walk.h.phone.log)
+            assertTrue("left after ${walk.left} ms", walk.left <= 500)
+            assertEquals("the chat isn't covered", emptyMap<Section, Bounds>(), walk.covers())
+            walk.open(chat).assertStays("chat again")
+        }
     }
 
     @Test fun `Instagram, a Reel opened from Explore, a profile or a post goes back there`() {

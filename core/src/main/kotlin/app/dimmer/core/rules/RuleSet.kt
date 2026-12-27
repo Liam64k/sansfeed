@@ -104,7 +104,7 @@ internal data class Rule(
     /** What to press to leave. The element itself or the one around it that takes the press. */
     val tap: NodeMatch? = null,
     val tapStep: TapStep = TapStep.ONLY,
-    /** Only [unless] tells this page from one to leave alone, such as a video from a message. So it doesn't match when a part of the screen is missing. */
+    /** Only [unless] tells this page from one to leave alone, such as a video opened from a list. So it doesn't match when a part of the screen is missing. */
     val needsWhole: Boolean = false,
 ) {
     fun validate() {
@@ -120,6 +120,9 @@ internal data class Rule(
 }
 
 /**
+ * [tiles] are the pictures of a grid in the area. The cover shows them in black.
+ * [floats] are the buttons of a bar that can float over the page, which then goes on behind and beside it.
+ *
  * The area to cover: the largest element matching [of], cut off below and above other elements so that they
  * stay usable. There is no region when a [below] or [above] element is missing. The "IfShown" ones may be missing.
  */
@@ -131,8 +134,10 @@ internal data class RegionRule(
     val belowIfShown: List<NodeMatch> = emptyList(),
     val aboveIfShown: List<NodeMatch> = emptyList(),
     val spares: Spared? = null,
+    val tiles: NodeMatch? = null,
+    val floats: NodeMatch? = null,
 ) {
-    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row)).forEach { it.validate() }
+    fun validate() = (below + above + belowIfShown + aboveIfShown + of + listOfNotNull(spares?.row, tiles, floats)).forEach { it.validate() }
 }
 
 /** A [row] at the top of the area, which is covered only below it, unless [section] is blocked too. Nothing may lie above the row that has to be covered. */
