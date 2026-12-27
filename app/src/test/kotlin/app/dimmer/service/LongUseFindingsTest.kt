@@ -139,6 +139,48 @@ class LongUseFindingsTest {
         assertTrue("$took", took.all { it.second <= 1_000 })
     }
 
+    // PromisesTest: at 700 ms it can take four seconds until a sent video is left.
+    @Test fun `a sent video that takes long to leave is empty meanwhile`() {
+        val seen = listOf(false, true).flatMap { gaps -> listOf(60L, 250, 700, 1_570).flatMap { read -> listOf(null, 200L, 400, 600).map { every ->
+            val sim = phone(Model.INSTAGRAM, Section.INSTAGRAM_REELS, read)
+            if (gaps) sim.apps[0].ghosts = setOf("clip3", "message3")
+            sim.open(0, Kind.INBOX); sim.pass(12_000)
+            sim.openPage(Kind.CHAT); sim.pass(6_000)
+            sim.reportsEvery = every?.let { { it } }
+            sim.openPage(Kind.SHARED)
+            var open = 0L; var bare = 0L; var again = 0L; var wasEmpty = false
+            repeat(400) {
+                sim.pass(25)
+                if (sim.front?.shownKind != Kind.SHARED) return@repeat
+                open += 25
+                val empty = sim.cover.areas.any { it.section == Section.INSTAGRAM_REELS && it.region.height > 1_500 }
+                if (empty) wasEmpty = true else { bare += 25; if (wasEmpty) again += 25 }
+            }
+            sim.stop()
+            println("SIM sent, reads $read, ${if (gaps) "gaps" else "whole"}, a window every $every ms: open $open ms, in sight $bare ms, again $again ms")
+            Triple("$read $gaps $every", bare <= 500 + 2 * read, again)
+        } } }
+        assertTrue("$seen", seen.all { it.second && it.third == 0L })
+    }
+
+    // PromisesTest: a feed without its row is scrolled back, and the search for its list took longer than the cover lasted.
+    @Test fun `the cover of a feed stays while it is scrolled back on a slow phone`() {
+        val gone = listOf(700L, 1_100, 1_570).filter { read ->
+            val sim = phone(Model.FACEBOOK, Section.FACEBOOK_FEED, read)
+            sim.open(0, Kind.PROFILE); sim.pass(12_000)
+            sim.tapTab(Kind.HOME)
+            var covered = false; var blinks = false
+            repeat(800) {
+                sim.pass(25)
+                if (sim.cover.areas.isNotEmpty()) covered = true else if (covered) blinks = true
+            }
+            assertTrue("it was scrolled back", sim.scrolls > 0)
+            sim.stop()
+            blinks || !covered
+        }
+        assertTrue("$gone", gone.isEmpty())
+    }
+
     // LongUseTest, Reddit seed 2. Back worked, but the video is open again before a read has seen the page below it.
     @Test fun `a video opened again right after Back doesn't lead to the phone's Home`() {
         val left = mutableListOf<String>()

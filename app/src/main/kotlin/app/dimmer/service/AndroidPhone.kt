@@ -71,6 +71,13 @@ internal class AndroidPhone(
         Tapped(AndroidNode(pressed).bounds, pressed.isSelected || (0 until pressed.childCount).any { pressed.getChild(it)?.isSelected == true })
     }
 
+    /** Null when what moved is gone already. */
+    fun scrolled(event: AccessibilityEvent): Scrolled? = attempt("Looking at a list", otherwise = null) {
+        val moved = event.source ?: return@attempt null
+        val sideways = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && event.scrollDeltaX !in -1..0 && event.scrollDeltaY in -1..0
+        Scrolled(AndroidNode(moved).bounds, upOrDown = !sideways)
+    }
+
     override fun forgetScreen(packageName: String) {
         kept = null
         screen.forget(packageName)

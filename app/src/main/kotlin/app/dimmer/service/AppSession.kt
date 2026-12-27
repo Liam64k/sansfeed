@@ -100,6 +100,13 @@ internal class AppSession(
         var stirredAt = 0L
         /** When the changes began after a short pause, as they do when a tab is pressed. */
         var movedAt = 0L
+        /** When a covered feed with a free row was last scrolled. */
+        var scrolledAt = 0L
+        /** The most that was seen of that row, and how often the feed was scrolled back to get it back. */
+        var rowHeight = 0
+        var rowTries = 0
+        /** While Dimmer scrolls a feed back, its cover waits for the read after that. */
+        var scrollsUntil = 0L
         /** When Dimmer last pressed something in the app, and when the user did. */
         var pressedAt = Long.MIN_VALUE / 2
         var tappedAt = 0L
@@ -328,7 +335,16 @@ internal class AppSession(
         }
         requestRead(visit, now + TAP_TAKES_MILLIS, atOnce = true)
         if (visit.covered.isEmpty()) return
-        if (visit.freshTook > NORMAL_READ_MILLIS && pressed()?.isOpen != true) visit.scope.launch {
+        val tapped = pressed()
+        if (tapped?.isOpen == true) return
+        // The page that a tab leads to has no free row where this feed has one.
+        val rows = visit.covered.mapNotNull { visit.sections[it] }.filter { it.detection.spares != null }
+        if (tapped != null && rows.any { tapped.area.top >= (it.region?.bottom ?: Int.MAX_VALUE) }) {
+            // The read asked for above ends it.
+            visit.scrolledAt = now + TAP_TAKES_MILLIS - SCROLL_ENDS_MILLIS
+            apply(visit)
+        }
+        if (visit.freshTook > NORMAL_READ_MILLIS) visit.scope.launch {
             // Not before the page has gone, which would show what is covered.
             delay(TAP_TAKES_MILLIS)
             if (visit.tappedAt != now) return@launch
@@ -339,6 +355,35 @@ internal class AppSession(
             apply(visit)
         }
     }
+
+    /**
+     * Something in [packageName] was scrolled. When it is a covered feed with a free row at its top, posts move into
+     * the place of that row, so all of it is covered until the feed has come to rest. The row is a list of its own.
+     */
+    fun onScroll(packageName: String?, moved: () -> Scrolled?) {
+        val visit = visit ?: return
+        if (stopped || packageName != visit.packageName) return
+        val feeds = visit.covered.mapNotNull { visit.sections[it] }.filter { it.detection.spares != null }
+        if (feeds.isEmpty()) return
+        val scrolled = moved() ?: return
+        if (!scrolled.upOrDown || feeds.none { it.region?.shareIn(scrolled.area).let { share -> share != null && share > 0.5 } }) return
+        visit.scrolledAt = clock.elapsed()
+        apply(visit)
+        requestRead(visit, visit.scrolledAt + SCROLL_ENDS_MILLIS)
+    }
+
+    /** With all of a feed instead of the part below its row, while that row isn't where it belongs. */
+    private fun withRow(visit: Visit, found: Detection): Detection {
+        val whole = found.whole ?: return found
+        val rests = visit.read.let { it != null && it.startedAt >= visit.scrolledAt + SCROLL_ENDS_MILLIS } || visit.scrolledAt == 0L
+        return if (rests && !(visit.rowTries < MOST_ROW_TRIES && lacksRow(visit, found))) found else found.copy(region = whole)
+    }
+
+    /** The feed was scrolled, so the row at its top is gone or cut off. */
+    private fun lacksRow(visit: Visit, found: Detection): Boolean =
+        found.spares.let { it != null && settingsNow(visit)?.blocks(it) == false } && rowHeight(found) < maxOf(1, visit.rowHeight)
+
+    private fun rowHeight(found: Detection): Int = (found.region?.top ?: 0) - (found.whole?.top ?: 0)
 
     private fun moved(visit: Visit) {
         if (visit.still) visit.stillUntil = clock.elapsed()
@@ -673,6 +718,10 @@ internal class AppSession(
         }
         visit.readBefore = visit.read
         visit.read = read
+        read.detections.firstOrNull { it.whole != null }?.let {
+            visit.rowHeight = maxOf(visit.rowHeight, rowHeight(it))
+            if (rowHeight(it) in 1..visit.rowHeight && !lacksRow(visit, it)) visit.rowTries = 0
+        }
         // With gaps it could be any page.
         if (read.provesAbsence) visit.pageNumber = snapshot?.pageNumber() ?: 0
         if (snapshot != null) {
@@ -807,7 +856,7 @@ internal class AppSession(
             if (found[section]?.region?.isEmpty == false || now >= coverEnds(visit, stay)) continue
             found[section] = stay.detection.copy(region = stay.region)
         }
-        return found.values.toList()
+        return found.values.map { withRow(visit, it) }
     }
 
     private fun followMenuWindow(visit: Visit, scene: Scene) {
@@ -980,18 +1029,19 @@ internal class AppSession(
 
     /**
      * A feed that was scrolled before it was blocked has no bars, and a cover would leave no way out. It is scrolled
-     * back first, which mostly brings them. That is tried twice in a visit.
+     * back first, which mostly brings them. That is tried twice in a visit. The same brings back the row that stays free.
      */
     private fun cover(visit: Visit, areas: List<CoverArea>, scene: Scene.Here, justRead: Boolean) {
         val open = areas.map { withWayOut(visit, it) }
+        val scrolled = visit.read?.detections.orEmpty().filter { lacksRow(visit, it) }.map { it.section }
+        val withoutRow = open.firstOrNull { it.section in scrolled && visit.rowTries < MOST_ROW_TRIES && clock.elapsed() >= visit.scrolledAt + SCROLL_ENDS_MILLIS }
         val untitled = open.firstOrNull { isEitherFeed(visit, it.section) }
-        val area = untitled ?: open.firstOrNull { hidesBars(visit, it) && it.section !in visit.covered }
-        if (area == null || visit.barTries >= MOST_BAR_TRIES || !scene.focused || scene.keyboard != null) {
-            return showCover(visit, open, scene)
-        }
-        if (untitled != null) surelyIn(visit, area.section, null, scene, justRead, cover = open) ?: return
+        val area = withoutRow ?: (untitled ?: open.firstOrNull { hidesBars(visit, it) && it.section !in visit.covered })?.takeIf { visit.barTries < MOST_BAR_TRIES }
+        if (area == null || !scene.focused || scene.keyboard != null) return showCover(visit, open, scene)
+        if (withoutRow != null || untitled != null) surelyIn(visit, area.section, null, scene, justRead, cover = open) ?: return
         else surelyIn(visit, area.section, area.region, scene, justRead) ?: return
-        visit.barTries++
+        if (withoutRow != null) visit.rowTries++ else visit.barTries++
+        visit.scrollsUntil = clock.elapsed() + READ_LASTS_MILLIS
         act(visit, area.section, scene, isHome = false, { phone.findList(scene.window, area.region) }) { result, _ ->
             val settles = if (result == Press.DONE) SETTLE_IN_APP_MILLIS else 0L
             visit.settledAt = clock.elapsed() + settles
@@ -1116,7 +1166,7 @@ internal class AppSession(
             visit.read.lacks(section) && visit.readBefore.lacks(section) -> maxOf(stay.regionAt + COVER_LASTS_MILLIS, (stay.missingSince ?: 0L) + MISSING_LASTS_MILLIS)
             // A slow app is still being asked whether the area is there.
             visit.reading -> maxOf(ends, visit.readingSince + READ_LASTS_MILLIS)
-            there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS)
+            there -> maxOf(ends, visit.restUntil + COVER_LASTS_MILLIS, visit.scrollsUntil)
             else -> ends
         }
     }
@@ -1777,6 +1827,9 @@ internal class AppSession(
         /** About 9 dp on most phones, enough for a shared edge with rounded corners. */
         const val SHARED_EDGE_PIXELS = 24
         const val MOST_BAR_TRIES = 2
+        const val MOST_ROW_TRIES = 3
+        /** While a list moves, Android reports it about every 100 ms. */
+        const val SCROLL_ENDS_MILLIS = 300L
         /** About 56 to 64 dp on most phones. */
         const val BAR_PIXELS = 168
         const val COVER_CHECK_MILLIS = 500L
