@@ -1,5 +1,6 @@
 package app.dimmer.greyscale
 
+import android.app.Application
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -55,6 +56,7 @@ class ModeGreyscale(context: Context) : Greyscale by shared(context) {
             return GreyscaleController(greyRoutes(ColorCorrectionRoute(context), mode, shortcut, Build.MANUFACTURER), worker).also {
                 endBeforeCrash(it)
                 watch(context, it)
+                (context as? Application)?.registerActivityLifecycleCallbacks(OwnScreens(it::ownScreen))
             }
         }
 
