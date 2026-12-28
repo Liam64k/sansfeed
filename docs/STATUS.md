@@ -32,6 +32,8 @@ Updated: 27 December 2026. This is 0.3.1, see its [release notes](releases/0.3.1
 - Interface tests: not run on 0.3.1-test
 - Update from 0.2.0 with access on, blocking before the new question is answered: not run on 0.3.1-test
 
+**Real apps on a virtual phone.** `tools/real.sh` runs a separate virtual phone (`realapps`, connection 5556) with the genuine Play Store. It runs apps made for normal phones too. The owner signs in once; after that the real apps can be installed, opened, photographed and filmed with and without Dimmer. Never wipe it, sign out, or write, like, follow or post from it. The other scripts use `dimmer36` and don't touch it.
+
 **Rebuilt pages on the virtual phone.** `tools/replica.sh` opens pages rebuilt from public captures of Instagram, TikTok, YouTube, Snapchat, X, Facebook and Reddit. Names, places and sizes are those of the real app. Pictures, colours and timing are not, and Snapchat's chats are made up. There are none of Threads and Pinterest.
 
 - Results: not run on 0.3.1-test
