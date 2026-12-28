@@ -21,20 +21,20 @@ Updated: 27 December 2026. This is 0.3.1, see its [release notes](releases/0.3.1
 
 **Tests on the PC.** They cover the rules, decisions, session, saved data and texts, on made-up screens and public screen dumps.
 
-- `:core`: TODO-RESULTS
-- `:app`: TODO-RESULTS
+- `:core`: all 335 pass
+- `:app`: 956 of 973 pass, 4 switched off, 13 fail (known rare cases), on 70321a6
 
 **Practice apps on the virtual phone (Android 16).** They imitate the nine apps, so they show that Dimmer acts as intended, not that it recognises the real ones.
 
-- Normal pass: TODO-RESULTS
-- Live pass (pages left, buttons that do nothing, empty feeds): TODO-RESULTS
-- Time until an empty feed has the app's own colour: TODO-RESULTS
-- Interface tests: TODO-RESULTS
-- Update from 0.2.0 with access on, blocking before the new question is answered: TODO-RESULTS
+- Normal pass: not run on 0.3.1-test
+- Live pass (pages left, buttons that do nothing, empty feeds): not run on 0.3.1-test
+- Time until an empty feed has the app's own colour: not run on 0.3.1-test
+- Interface tests: not run on 0.3.1-test
+- Update from 0.2.0 with access on, blocking before the new question is answered: not run on 0.3.1-test
 
 **Rebuilt pages on the virtual phone.** `tools/replica.sh` opens pages rebuilt from public captures of Instagram, TikTok, YouTube, Snapchat, X, Facebook and Reddit. Names, places and sizes are those of the real app. Pictures, colours and timing are not, and Snapchat's chats are made up. There are none of Threads and Pinterest.
 
-- Results: TODO-RESULTS
+- Results: not run on 0.3.1-test
 
 **Only a real phone can show:**
 
