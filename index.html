@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Landing and download page of Sansfeed, an Android app that takes Reels, Shorts, home feeds and Explore out of social apps. A phone with an endless strip of videos grows into a wall of feeds while scrolling, is cut in two and leaves one message in daylight; then switches to try, privacy, questions and a download section with a GitHub download.">
+<title>Sansfeed: quit the feed, keep your friends</title>
+<meta name="description" content="An Android app that takes Reels, Shorts, home feeds and Explore out of the social apps you already have. Stories, messages and friends stay.">
+<meta name="theme-color" content="#0c0b0b">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="canonical" href="https://sansfeed.liamstier.com/">
+<meta property="og:url" content="https://sansfeed.liamstier.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Quit the feed. Keep your friends.">
+<meta property="og:description" content="An Android app that takes Reels, Shorts, home feeds and Explore out of the social apps you already have.">
+<meta property="og:image" content="https://sansfeed.liamstier.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sansfeed. Quit the feed. Keep your friends. A phone in evening light with one message, beside a wall of short videos that has been cut away.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/text.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.className='js';if(window.WebGL2RenderingContext&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.className='js live'</script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to download</a>
+<header class="top dark" id="top"><a class="mark" href="#top">Sansfeed</a><a class="btn small" href="#download">Download</a></header>
+<main>
+<section class="strip" aria-label="Sansfeed">
+  <div class="pin">
+    <div class="night">
+      <picture class="still"><source media="(max-aspect-ratio: 17/20)" srcset="scene/night-tall.avif"><img src="scene/night.avif" alt="A strip of short videos runs through the screen of a phone in a dark studio." width="2900" height="1000" fetchpriority="high"></picture>
+    </div>
+    <div class="dayscene">
+      <picture class="still"><source media="(max-aspect-ratio: 17/20)" srcset="scene/day-tall.avif"><img src="scene/day.avif" alt="The same phone in evening sunlight. The strip is gone and one message is on the screen: you coming tonight?" width="2900" height="1000" loading="lazy"></picture>
+    </div>
+    <canvas aria-hidden="true"></canvas>
+    <div class="say one">
+      <h1>Quit the feed.<br>Keep your <br class="wide">friends.</h1>
+      <p>Sansfeed takes Reels, Shorts, home feeds and Explore out of the social apps on your Android phone. Stories and messages stay.</p>
+      <a class="btn" href="#download">Download</a>
+    </div>
+    <div class="say two">
+      <h2>Take your evenings off the market.</h2>
+      <p>That message was under the feed the whole time.</p>
+    </div>
+  </div>
+</section>
+
+<section class="choose" aria-labelledby="choose-h">
+  <div class="choose-in">
+    <h2 id="choose-h">You choose what goes.</h2>
+    <form class="rows" autocomplete="off">
+      <fieldset><legend>Home feed</legend><div class="seg"><label><input type="radio" name="feed" value="0" checked><span>Allow</span></label><label><input type="radio" name="feed" value="1"><span>Block</span></label></div></fieldset>
+      <fieldset><legend>Reels</legend><div class="seg"><label><input type="radio" name="reels" value="0"><span>Allow</span></label><label><input type="radio" name="reels" value="1" checked><span>Block</span></label></div></fieldset>
+      <fieldset><legend>Explore</legend><div class="seg"><label><input type="radio" name="explore" value="0" checked><span>Allow</span></label><label><input type="radio" name="explore" value="1"><span>Block</span></label></div></fieldset>
+      <fieldset><legend>Reels button</legend><div class="seg"><label><input type="radio" name="button" value="0" checked><span>Show</span></label><label><input type="radio" name="button" value="1"><span>Hide</span></label></div></fieldset>
+      <fieldset><legend>Colour</legend><div class="seg"><label><input type="radio" name="grey" value="0" checked><span>Full</span></label><label><input type="radio" name="grey" value="1"><span>Grey</span></label></div></fieldset>
+    </form>
+    <p class="note">Set it separately for Instagram, TikTok, YouTube, Snapchat, Facebook, X, Reddit, Pinterest and Threads. Sansfeed is still a test version, so it can miss a part. Grey needs a one-time setup on some phones, and a computer on Android 10 and 11.</p>
+    <div class="phone" role="group" aria-label="Example phone">
+      <img class="body" src="scene/front.avif" alt="" width="1400" height="1900" loading="lazy">
+      <div class="screen" data-view="home">
+        <div class="view v-home">
+          <div class="bar"><b>Home</b><svg aria-hidden="true"><use href="#i-heart"/></svg></div>
+          <ul class="stories"><li><i style="--f:0"></i>Mia</li><li><i style="--f:1"></i>Jonas</li><li><i style="--f:6"></i>Lea</li><li><i style="--f:4"></i>Sam</li><li><i style="--f:5"></i>Noor</li></ul>
+          <div class="feed">
+            <div class="who"><i style="--f:2"></i><b>Burgers, last order</b></div><img src="media/feed-a.avif" alt="A burger" width="640" height="800" loading="lazy"><div class="act"><svg aria-hidden="true"><use href="#i-heart"/></svg><svg aria-hidden="true"><use href="#i-talk"/></svg><svg aria-hidden="true"><use href="#i-share"/></svg></div><p><b>Burgers, last order</b> two left in the box</p>
+            <div class="who"><i style="--f:5"></i><b>Beach walk, 6 am</b></div><img src="media/feed-b.avif" alt="A collie" width="640" height="800" loading="lazy"><div class="act"><svg aria-hidden="true"><use href="#i-heart"/></svg><svg aria-hidden="true"><use href="#i-talk"/></svg><svg aria-hidden="true"><use href="#i-share"/></svg></div><p><b>Beach walk, 6 am</b> he heard the lead from two rooms away</p>
+          </div>
+        </div>
+        <div class="view v-explore"><div class="find"><svg aria-hidden="true"><use href="#i-find"/></svg>Search</div><div class="grid"></div></div>
+        <div class="view v-reels"><div class="reel"></div></div>
+        <div class="view v-chat"><div class="who"><i style="--f:0"></i><b>Mia</b></div><p class="in">you coming tonight?</p><p class="out">yes, leaving now</p><p class="in">bring Jonas</p></div>
+        <div class="tabs">
+          <button type="button" data-go="home" aria-label="Home"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
+          <button type="button" data-go="reels" aria-label="Reels"><svg aria-hidden="true"><use href="#i-reel"/></svg></button>
+          <button type="button" data-go="chat" aria-label="Messages"><svg aria-hidden="true"><use href="#i-talk"/></svg></button>
+          <button type="button" data-go="explore" aria-label="Explore"><svg aria-hidden="true"><use href="#i-find"/></svg></button>
+        </div>
+        <span class="hole"></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="honest" aria-labelledby="honest-h">
+  <div class="honest-in">
+    <div class="lead">
+      <h2 id="honest-h">Sansfeed has no internet permission.</h2>
+      <p>There is no account, and there are no ads or analytics. Your settings and your usage times stay on your phone, and you can delete them in the app.</p>
+      <p>To find the parts you block, it uses Android’s accessibility access. That is a powerful permission: Sansfeed can read the layout of the apps you add, and some descriptions in it contain names or parts of posts. It doesn’t save them.</p>
+      <p><a href="privacy.html">Read the privacy policy</a></p>
+    </div>
+    <div class="ask">
+      <details><summary>Does it touch my account or my messages?</summary><p>It never signs in anywhere, and it saves nothing you read or write. If Reels are blocked and a friend sends you one, you land back in the chat.</p></details>
+      <details><summary>Does it take pictures of my screen?</summary><p>Only if you agree. It matches the background colour of an app when it empties a feed, then discards the picture. Pictures are never saved or sent. On Android 11 to 13 a picture shows the whole screen, from Android 14 only that app.</p></details>
+      <details><summary>What happens when Instagram changes?</summary><p>A part you blocked may show up again, or the wrong thing may be covered, until you install a new version of Sansfeed. The same goes for the other apps. Until then you can allow that part or pause everything.</p></details>
+      <details><summary>What if I want my feed back?</summary><p>Switch it to Allow. Nothing is locked.</p></details>
+      <details><summary>Is there an iPhone version?</summary><p>Not today. Sansfeed runs on Android 10 and newer.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="get" id="download" aria-labelledby="get-h" tabindex="-1">
+  <picture class="table"><source media="(max-width: 860px)" srcset="scene/table-tall.avif" width="1200" height="1560"><img src="scene/table.avif" alt="The phone lies face down in the evening sun, next to a cup of coffee." width="2400" height="1350" loading="lazy"></picture>
+  <div class="get-in">
+    <h2 id="get-h">Get Sansfeed, then put the phone down.</h2>
+    <a class="btn main" href="download/Sansfeed-0.3.1-test.apk" download>Download for Android</a>
+    <p class="need">For Android 10 and newer. About 5 MB.</p>
+    <ol class="steps">
+      <li>On your phone, tap the file that ends in .apk.</li>
+      <li>Open it, and allow your browser to install it when Android asks.</li>
+      <li>Open Sansfeed, read what it looks at, and switch it on in Android’s accessibility settings. If it is grey there, Sansfeed shows you how to allow it.</li>
+    </ol>
+    <ul class="stores" aria-label="Not in the stores yet">
+      <li class="store"><svg aria-hidden="true"><use href="#i-apple"/></svg><span><small>Coming soon</small>App Store</span></li>
+      <li class="store"><svg aria-hidden="true"><use href="#i-play"/></svg><span><small>Coming soon</small>Google Play</span></li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <ul aria-label="Sansfeed elsewhere"><li><button type="button" data-soon>Instagram</button></li><li><button type="button" data-soon>TikTok</button></li><li><button type="button" data-soon>X</button></li><li><button type="button" data-soon>Facebook</button></li><li><button type="button" data-soon>YouTube</button></li></ul>
+  <p><a href="privacy.html">Privacy</a><a href="credits.html">Credits</a><span>Contact: [contact email]</span></p>
+</footer>
+<p class="sr" role="status" id="status"></p>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.3C5.500 15.800 3 12.600 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.600-2.500 6.800-9 11.300z"/></symbol>
+<symbol id="i-talk" viewBox="0 0 24 24"><path d="M4 5.500h16v11.500h-8.500L7 20.500V17H4z"/></symbol>
+<symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.800 8.200M12 4l4.200 4.200M5 13v6.500h14V13"/></symbol>
+<symbol id="i-find" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.300"/><path d="m15.300 15.300 5 5"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.500 12 4l8 6.500V20h-5.500v-5.500h-5V20H4z"/></symbol>
+<symbol id="i-reel" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4.500"/><path d="M10 8.800v6.400l5.200-3.200z"/></symbol>
+<symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.630 0-12 5.373-12 12 0 5.303 3.438 9.800 8.205 11.385.6.113.820-.258.820-.577 0-.285-.010-1.040-.015-2.040-3.338.724-4.042-1.610-4.042-1.610C4.422 18.070 3.633 17.700 3.633 17.700c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.070 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.760-1.605-2.665-.300-5.466-1.332-5.466-5.930 0-1.310.465-2.380 1.235-3.220-.135-.303-.540-1.523.105-3.176 0 0 1.005-.322 3.300 1.230.960-.267 1.980-.399 3-.405 1.020.006 2.040.138 3 .405 2.280-1.552 3.285-1.230 3.285-1.230.645 1.653.240 2.873.120 3.176.765.840 1.230 1.910 1.230 3.220 0 4.610-2.805 5.625-5.475 5.920.420.360.810 1.096.810 2.220 0 1.606-.015 2.896-.015 3.286 0 .315.210.690.825.570C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
+<symbol id="i-apple" viewBox="0 0 24 24"><path fill="#fff" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+<symbol id="i-play" viewBox="0 0 512 512"><path fill="#4285F4" d="M47 0C34 6.8 25.3 19.2 25.3 35.3v441.3c0 16.1 8.7 28.5 21.7 35.3l256.6-256z"/><path fill="#EA4335" d="M325.300 234.300 104.600 13l280.800 161.200z"/><path fill="#FBBC04" d="m472.200 225.600-58.900-34.100-65.700 64.500 65.700 64.500 60.100-34.100c18-14.300 18-46.500-1.200-60.800z"/><path fill="#34A853" d="m104.600 499 280.800-161.200-60.100-60.100z"/></symbol>
+</svg>
+<script src="js/data.js" defer></script>
+<script src="js/strip.js" defer></script>
+<script src="js/page.js" defer></script>
+</body>
+</html>
