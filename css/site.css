@@ -114,6 +114,9 @@ html:not(.js) .top { position: absolute; }
 .store { display: flex; align-items: center; gap: 10px; height: 54px; width: 184px; padding: 0 15px; border-radius: 11px; background: #6f6860; color: #fff; font-size: 20px; font-weight: 540; letter-spacing: -.03em; line-height: 1; white-space: nowrap; cursor: default; }
 .store svg { width: 25px; height: 27px; flex: none; filter: grayscale(1) brightness(1.7); opacity: .8; } .store small { display: block; font-size: 12px; font-weight: 480; letter-spacing: 0; margin-bottom: 4px; }
 .btn.main { display: inline-flex; align-items: center; justify-content: center; gap: 14px; align-self: flex-start; margin: 38px 0 16px; padding: 21px 38px 22px 32px; font-size: 24px; } .btn.main svg { width: 32px; height: 32px; flex: none; } .btn.main:hover { background: #000; }
+.cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 38px 0 16px; } .cta .btn.main { margin: 0; }
+.btn.alt { background: #8250df; color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 6px 18px -6px rgba(102,57,186,.55); transition: background .15s, transform .15s; }
+.btn.alt:hover { background: #6639ba; transform: translateY(-1px); } .btn.alt:active { transform: none; } .btn.alt:focus-visible { outline-color: #6639ba; }
 .steps { counter-reset: s; margin: 22px 0 0; padding: 0; list-style: none; } .steps li { counter-increment: s; position: relative; padding: 4px 0 4px 30px; line-height: 1.4; } .steps li::before { content: counter(s) "."; position: absolute; left: 0; font-weight: 560; }
 
 .foot { background: #17130f; color: #efe9df; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 40px; padding: 34px var(--side) 38px; font-size: 17px; }
@@ -146,6 +149,7 @@ html:not(.js) .top { position: absolute; }
   .table { position: static; } .table img { height: auto; aspect-ratio: 1200 / 1300; }
   .get { background: #d9ccb6; } .get-in { min-height: 0; padding-top: 36px; padding-bottom: 60px; } .get-in > * { max-width: 560px; }
   .foot ul { column-gap: 14px; } 
+  .cta { flex-direction: column; align-items: stretch; gap: 12px; margin-top: 26px; } .cta .btn.main { align-self: stretch; }
   .btn.main { align-self: stretch; margin-top: 26px; padding: 19px 16px 20px; font-size: clamp(19px, 5.6vw, 23px); white-space: nowrap; } .stores { flex-wrap: nowrap; gap: 9px; margin-top: 30px; } .store { width: auto; flex: 1 1 0; padding: 0 12px; gap: 9px; font-size: clamp(15px, 4.6vw, 19px); }
 }
 @media (max-height: 480px) and (orientation: landscape) {
